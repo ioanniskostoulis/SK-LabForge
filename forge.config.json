@@ -1,0 +1,141 @@
+{
+  "identity": {
+    "name": "LabForge",
+    "id": "labforge",
+    "purpose": "LaTeX report workspace",
+    "wordmarkPath": "logo.txt",
+    "versionSource": "VERSION",
+    "port": 4185,
+    "productName": "SK LabForge",
+    "summary": "a desktop workspace for writing LaTeX reports and producing their PDF, plots and tables",
+    "author": "Ioannis Kostoulis",
+    "repository": "ioanniskostoulis/SK-LabForge"
+  },
+  "environment": "editor",
+  "blocks": [
+    "documents",
+    "updates"
+  ],
+  "document": {
+    "noun": "report project",
+    "plural": "report projects",
+    "extension": "lfg",
+    "containsMultipleFiles": true,
+    "welcome": {
+      "title": "No report open",
+      "newLabel": "New report",
+      "openLabel": "Open…",
+      "detail": "Create or open a self-contained .lfg project"
+    },
+    "tabs": {
+      "noun": "report project",
+      "newTitle": "New report",
+      "closeTitle": "Close report"
+    }
+  },
+  "theme": {
+    "dark": {
+      "accent": "#e84c4c",
+      "accentLight": "#e84c4c",
+      "accentAbout": "#e84c4c",
+      "accentFill": "#a82a2d",
+      "accentHover": "#8e2225"
+    },
+    "light": {
+      "accent": "#b92d30",
+      "accentLight": "#b92d30",
+      "accentAbout": "#b92d30",
+      "accentFill": "#a82a2d",
+      "accentHover": "#8e2225"
+    }
+  },
+  "storageLegacy": {
+    "documents.recent": "settings.recent",
+    "documents.drafts": "settings.drafts",
+    "updates.preferences": "settings.updates"
+  },
+  "dataColors": ["#000000"],
+  "html": {
+    "center": "public/center.html",
+    "panes": "public/panes.html"
+  },
+  "desktop": {
+    "iconColour": "#d6492e",
+    "appId": "com.labforge.app",
+    "copyright": "Copyright © Ioannis Kostoulis. GPL-2.0-or-later.",
+    "macCategory": "public.app-category.productivity",
+    "extraResources": [
+      {
+        "from": "assets/framework",
+        "to": "framework"
+      },
+      {
+        "from": "assets/templates/report",
+        "to": "templates/report"
+      },
+      {
+        "from": "assets/spelling",
+        "to": "spelling"
+      },
+      {
+        "from": "node_modules/xlsx/LICENSE",
+        "to": "licenses/SHEETJS_LICENSE"
+      },
+      {
+        "from": "node_modules/pdfjs-dist/LICENSE",
+        "to": "licenses/PDFJS_LICENSE"
+      },
+      {
+        "from": "node_modules/katex/LICENSE",
+        "to": "licenses/KATEX_LICENSE"
+      },
+      {
+        "from": "node_modules/@codemirror/view/LICENSE",
+        "to": "licenses/CODEMIRROR_LICENSE"
+      },
+      {
+        "from": "node_modules/@lezer/common/LICENSE",
+        "to": "licenses/LEZER_LICENSE"
+      },
+      {
+        "from": "node_modules/style-mod/LICENSE",
+        "to": "licenses/STYLE_MOD_LICENSE"
+      },
+      {
+        "from": "node_modules/w3c-keyname/LICENSE",
+        "to": "licenses/W3C_KEYNAME_LICENSE"
+      },
+      {
+        "from": "node_modules/crelt/LICENSE",
+        "to": "licenses/CRELT_LICENSE"
+      }
+    ],
+    "document": {
+      "name": "LabForge Project",
+      "description": "LabForge report project",
+      "iconStem": "lfg",
+      "iconLabel": "LFG",
+      "iconInk": "#d93b3b",
+      "role": "Editor",
+      "typeIdentifier": "com.labforge.project",
+      "conformsTo": [
+        "com.apple.package"
+      ],
+      "mimeType": "application/vnd.labforge.project"
+    },
+    "splash": {
+      "tiles": [
+        {
+          "image": "assets/splash/text.png",
+          "frame": "none",
+          "alt": "A LabForge report section in Greek on UV-Vis spectroscopy: a heading, a paragraph with units, the numbered Beer-Lambert formula and the dissociation of KMnO4"
+        },
+        {
+          "image": "assets/splash/table.png",
+          "frame": "none",
+          "alt": "A LabForge table: Jominy hardness of Ck45 steel against distance, with the structure at each point"
+        }
+      ]
+    }
+  }
+}
