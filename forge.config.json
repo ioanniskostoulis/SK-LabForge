@@ -58,10 +58,6 @@
   "dataColors": [
     "#000000"
   ],
-  "html": {
-    "center": "public/center.html",
-    "panes": "public/panes.html"
-  },
   "desktop": {
     "iconColour": "#d6492e",
     "appId": "com.labforge.app",
@@ -75,10 +71,6 @@
       {
         "from": "assets/templates/report",
         "to": "templates/report"
-      },
-      {
-        "from": "assets/spelling",
-        "to": "spelling"
       },
       {
         "from": "node_modules/xlsx/LICENSE",

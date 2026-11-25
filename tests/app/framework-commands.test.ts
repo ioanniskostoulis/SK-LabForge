@@ -38,10 +38,11 @@ test("the hover finds the command under the pointer", () => {
 
 test("the latex verb lists commands and shows one entry", () => {
   assert.equal(latexHelp("")!.length, frameworkCommands.length + 2);
-  const entry = latexHelp("\\mytable")!.map(line => typeof line === "string" ? line : `${line.indent ?? 0}|${line.label}`);
-  assert.equal(entry[0], "0|\\mytable[<keys>]{<file>}");
+  // Typed Terminal rows: the entry, its keys as usage rows of depth 1, then the example.
+  const entry = latexHelp("\\mytable")!.map(line => typeof line === "string" ? line : line.type === "usage" ? `${line.depth}|${line.label}` : `${line.type}|${"label" in line ? line.label : ""}`);
+  assert.equal(entry[0], "entry|\\mytable[<keys>]{<file>}");
   assert.ok(entry.includes("1|place"));
-  assert.equal(entry.at(-1), "0|Example");
+  assert.equal(entry.at(-1), "example|");
   assert.equal(latexHelp("nothing"), null);
 });
 

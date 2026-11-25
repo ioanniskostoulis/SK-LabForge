@@ -1,70 +1,53 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { DocumentTabs } from "forge-shell/app/tabs";
+// The interface of LabForge. The shell wires the whole frame (createApp): menus and keys, tool strip, document tabs and
+// welcome screen, panels, Terminal and Messages, status bar, Settings, Help and About. LabForge gives what is its own:
+// its report projects (documents), the LaTeX editor and PDF preview (stage), the Build, Project and Files sections
+// (inspector), the Plots and Tables panes, its menu actions (run) and its Terminal commands (command). Its menus,
+// Settings rows and commands are defined in app-menus.ts, app-settings.ts and commands.ts.
+import { createApp, type ForgeApp } from "forge-shell/app/create-app";
+import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { attachFileDrop } from "forge-shell/app/file-drop";
 import { createButton, createButtonGroup, createCheckRow, createField, createRow } from "forge-shell/app/builders";
-import { createBottomTabs } from "forge-shell/app/bottom-tabs";
-import { createPanelLayout } from "forge-shell/app/panel-layout";
-import { createToolStrip } from "forge-shell/app/tool-strip";
-import { StatusBar } from "forge-shell/app/status-bar";
-import { ConditionWatch, MessageLog, MessagesPanel, type MessageKind } from "forge-shell/app/messages";
-import { TerminalPanel, type ConsoleResult } from "forge-shell/app/terminal";
+import { ConditionWatch, ProblemLocation, ProblemReporter, type MessageKind } from "forge-shell/app/messages";
+import type { ConsoleResult } from "forge-shell/app/terminal";
 import { createSettingsStore } from "forge-shell/app/settings";
-import { applyAppearance, APPEARANCES, type Appearance } from "forge-shell/app/shell-preferences";
-import { shareSettings, type SharedSettings } from "forge-shell/app/shared-settings";
-import { InspectorSections, SECTION_CHEVRON } from "forge-shell/app/inspector-sections";
-import { createEmptyState } from "forge-shell/app/empty-state";
+import { InspectorSections } from "forge-shell/app/inspector-sections";
 import { showContextMenu, showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
 import { workspaceMenu } from "forge-shell/app/properties";
-import { shellPreferenceCommand } from "forge-shell/app/shell-preferences";
 import { setTip } from "forge-shell/app/tips";
-import { attachRename, validateName } from "forge-shell/app/rename";
-import { applyDesktopClasses } from "forge-shell/app/desktop-classes";
-import { commandHelp, generalHelp, helpAlias, invalidUsage } from "forge-shell/app/command-help";
-import { ACTIONS, BLOCKS, PANES, availableOnWelcome, commands, findCommand, firstArguments, generatorCommands, generatorTerminal, helpCatalog, shared } from "./commands";
 import { runSharedCommand } from "forge-shell/app/shared-commands";
 import { editorTarget } from "forge-shell/app/editor-target";
-import { blockStorageKey, migrateBlockStorage } from "forge-shell/app/block-storage";
 import { askExternalChange, externalAction } from "forge-shell/app/external-change";
 import { classLineChange, fontSizes, presetNames, readClassOptions, type ClassOptions } from "./document-class";
-import { renderMenubar, matchesKey, collectShortcuts, drawsMenubar, shortcutText, titleBarColors, type MenuNode } from "forge-shell/app/menus";
+import { collectShortcuts, shortcutText, type MenuNode } from "forge-shell/app/menus";
+import { menuBarMenus } from "forge-shell/app/menu-bar";
 import { newEntryName } from "forge-shell/app/file-tree";
-import { moveItem } from "forge-shell/app/content-selection";
-import { askToChoose, askToSave } from "forge-shell/app/dialogs";
+import { askToApply, askToSave } from "forge-shell/app/dialogs";
 import { exportFiles, type ExportBridge } from "forge-shell/app/export-files";
 import type { ExportFormat } from "forge-shell/app/export-plan";
-import { TOOL_ICONS, UI_ICONS } from "forge-shell/app/tool-icons";
+import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { createFlyoutGroup } from "forge-shell/app/tool-flyout";
-import { createToolSearch } from "forge-shell/app/tool-search";
 import { createSelectControl } from "forge-shell/app/select-control";
 import { customTools, figureTools, insertFamilies, searchCommands, type InsertTool } from "./insert-tools";
 import { commandDefinition, commandProblem, parseCustomCommands } from "./tex-commands";
 import { addToPreamble, withPlotColors } from "../engine/preamble";
 import { findFrameworkCommand, getCustomCommands, latexHelp, setCustomCommands, setReportPackageSource } from "./framework-commands";
-import { editorPreferencesStorageKey, settingsStorageKey, terminalHistoryStorageKey, terminalPreferencesStorageKey } from "forge-shell/app/profile";
-import { installScrollbars } from "forge-shell/app/scrollbars";
-import { installTextCaret } from "forge-shell/app/text-caret";
-import { createEditorPreferences, type EditorPreferenceValues } from "forge-shell/app/editor-preferences";
-import { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
-import { AUTOSAVE_CHOICES, createAutosave, createRecovery, askToRecover, type AutosaveChoice } from "forge-shell/app/saving";
-import { hasUnsavedWork, removeDocument, untitledName } from "forge-shell/app/documents";
-import { createHealthTracker, healthCommand, healthPage, type HealthTracker } from "forge-shell/app/health";
-import { forgeApp } from "./profile";
-import { infoOptions, showAbout, showLicenses, showWritingHelper } from "./about";
-import { menuShortcutGroups, showShortcuts, showWhatsNew } from "forge-shell/app/about";
-import { showUpdateNotice, type InstallResult, type ReleaseAsset } from "forge-shell/app/updates";
-import { shellSettingsPages, showSettings, visiblePages, type SettingsPage } from "forge-shell/app/settings-dialog";
-import { createRecentFiles } from "forge-shell/app/saving";
-import { menuForState, type MenuState } from "./menu-definition";
+import { editorPreferencesStorageKey, settingsStorageKey } from "forge-shell/app/profile";
+import { addToDictionary, createEditorPreferences, editorPreferenceCommand, type EditorPreferenceValues } from "forge-shell/app/editor-preferences";
+import { createAutosave, createRecovery, askToRecover } from "forge-shell/app/saving";
+import { hasUnsavedWork, untitledName } from "forge-shell/app/documents";
+import { createHealthTracker, healthCommand, type HealthTracker } from "forge-shell/app/health";
+import { showAbout, showLicenses, showWritingHelper } from "./about";
 import { PdfViewer } from "./pdf-viewer";
 import type { PdfView } from "./pdf-stage";
 import { filesDefaults, renderFileArea, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
-import { LatexEditor, bracketDepths, latexRuns, setCitationSource } from "./latex-editor";
+import { LatexEditor, bracketDepths, connectSpelling, latexRuns, setCitationSource } from "./latex-editor";
 import { flashLine } from "./line-flash";
 import { entryAt, indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { renderOutline } from "./outline";
 import { renderBlockForm, type BlockEdit } from "./block-form";
 import { applyFindTips, type FindBar } from "forge-shell/app/find-bar";
-import { editorDefaults, latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
+import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
 import type { EditorState } from "@codemirror/state";
 import { redo as redoSupporting, selectAll as selectAllSupporting, undo as undoSupporting } from "@codemirror/commands";
 import { SupportingViews, type SupportingView } from "./supporting-views";
@@ -77,19 +60,25 @@ import { codeShare, optionsShare, restoreShare } from "./generator-layout";
 import { includeLine } from "./generator-form";
 import { isDataSpreadsheet } from "../engine/project-paths";
 import { smartOn } from "../engine/smart-formatting";
-import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotFromArguments, plotPaletteRow, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "./generator-commands";
+import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotFromArguments, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "./generator-commands";
+import { ACTIONS, APP_COMMANDS, ITEMS, PROFILE, SHARED, WORKSPACE, catalog, generatorCommands, generatorTerminal } from "./commands";
+import { MENU_BAR, menuState } from "./app-menus";
+import { SETTINGS, settingsHost } from "./app-settings";
+
+/** The profile as the shell's storage keys and the report code read it. */
+const forgeApp = PROFILE;
 
 declare const __FORGE_VERSION__: string;
 declare const __LABFORGE_LOGO__: string;
 declare const __LABFORGE_WELCOME__: string;
+/** The Stage's markup (public/center.html): the editor, its find tile and the PDF preview. */
+declare const __LABFORGE_CENTER__: string;
 
 type ProjectBuilder = "xelatex" | "pdflatex" | "lualatex";
 type Snapshot = { id: string; name: string; projectName: string; builder: ProjectBuilder; archive: string | null; files: ProjectFile[]; inputs: string[]; presets: string[]; hasPdf: boolean; building: boolean; pdfStale: boolean; staleGenerated?: string[] };
-type ProjectView = Snapshot & { path: string | null; dirty: boolean; text: string; revision: number; pdfBuiltRevision: number; /** What main.tex held when LabForge last read or wrote it. */ diskText: string; /** What main.tex held when the report was first read; it never follows later writes, so an untitled report built or saved to its scratch folder still has work. */ startText: string; asking: boolean; loaded: boolean; editorState: EditorState | null; pdfOpen: boolean; pdfWidth: number; pdfView: PdfView | null; pdfBuildState: "idle" | "succeeded" | "failed"; buildProblem: string; logs: MessageLog };
+type ProjectView = Snapshot & { path: string | null; dirty: boolean; text: string; revision: number; pdfBuiltRevision: number; /** What main.tex held when LabForge last read or wrote it. */ diskText: string; /** What main.tex held when the report was first read; it never follows later writes, so an untitled report built or saved to its scratch folder still has work. */ startText: string; asking: boolean; loaded: boolean; editorState: EditorState | null; pdfOpen: boolean; pdfWidth: number; pdfView: PdfView | null; pdfBuildState: "idle" | "succeeded" | "failed"; buildProblem: string };
 type Api = {
   platform: string; preview?: boolean;
-  /** The settings every installed child app shares (desktop only). */
-  sharedSettings?: SharedSettings;
   listOpen(): Promise<Snapshot[]>; create(options?: { plotColors?: string }): Promise<Snapshot | null>; open(): Promise<string[]>; activate(id: string): Promise<Snapshot>;
   /** Whether a path is an older ZIP report that needs the in-page conversion choice. */
   isLegacyArchive?(file: string): Promise<boolean>;
@@ -98,27 +87,16 @@ type Api = {
   onOpenRequest?(callback: (file: string) => void): void;
   /** The path on disk of a file dropped on the window (Electron's `webUtils`). Desktop only. */
   pathForFile?(file: File): string;
-  /** Download and install an update, then restart into it (the shell's `registerUpdater`). Desktop only. */
-  installUpdate?(asset: ReleaseAsset): Promise<InstallResult>;
-  onUpdateProgress?(listener: (progress: { done: number; total: number }) => void): void;
   exportZipBytes?(id: string): Promise<Uint8Array>;
-  exportDialog?(name: string, formats?: readonly string[]): Promise<string | null>;
-  exportFolder?(title?: string): Promise<{ folder: string; names: string[] } | null>;
-  exportFolderNames?(path: string): Promise<string[]>;
-  writeExport?(path: string, bytes: Uint8Array, originals?: readonly string[], replace?: boolean): Promise<void>;
   save(id: string): Promise<Snapshot | null>; saveAs(id: string): Promise<Snapshot | null>; configure(id: string, patch: { name?: string; builder?: ProjectBuilder }): Promise<Snapshot>; close(id: string): Promise<boolean>; files(id: string): Promise<ProjectFile[]>;
   read(id: string, file: string): Promise<string>; write(id: string, file: string, content: string): Promise<Snapshot>;
   copyText(text: string): Promise<void>;
-  misspelledWords?(words: string[]): Promise<string[]>;
-  wordSuggestions?(word: string): Promise<string[]>;
-  addWord?(word: string): Promise<void>;
-  ignoreWord?(word: string): Promise<void>;
+  /** The words of LabForge's dictionary before the shell's spelling, moved once into the editor preferences. Desktop only. */
+  legacyWords?(): Promise<string[]>;
   commandInputSource(action: "begin" | "restore"): boolean;
   commandInputContext(active: boolean): void;
   rename(id: string, from: string, to: string): Promise<Snapshot>; add(id: string, folder: string): Promise<Snapshot>;
   mkdir(id: string, folder: string): Promise<Snapshot>; copy(id: string, from: string, to: string): Promise<Snapshot>;
-  /** Recolour the Windows window controls beside the drawn menu bar. */
-  setTitleBar?(colors: { color: string; symbolColor: string }): void;
   addDropped(id: string, folder: string, files: File[]): Promise<Snapshot>;
   /** SyncTeX: the source line at a point of the PDF, and the boxes a line was set in. Desktop only. */
   sourceAt?(id: string, page: number, x: number, y: number): Promise<{ file: string; line: number } | null>;
@@ -126,9 +104,7 @@ type Api = {
   external(id: string, file: string): Promise<void>; reveal(id: string, file: string): Promise<void>; trash(id: string, file: string): Promise<Snapshot>; contents(id: string): Promise<void>; pdf(id: string): Promise<string | null>; build(id: string): Promise<{ success: boolean; summary: string; hasPdf: boolean; stale: boolean; diagnostics: string[]; issues: BuildDiagnostic[]; cancelled?: boolean }>; cancelBuild(id: string): Promise<boolean>; checkTex(builder: ProjectBuilder): Promise<{ ok: boolean; missing: string[]; message: string; url: string }>; openLink(url: string): Promise<void>;
   onOpened(callback: (project: Snapshot) => void): void; onChanged(callback: (project: Snapshot) => void): void;
   onError(callback: (id: string, error: string) => void): void;
-  onCommand(callback: (id: string) => void): void; onCloseRequest(callback: () => void): void; closeReady(): void; closeCancel(): void;
-  onFullScreen(callback: (on: boolean) => void): void;
-  updateMenuState(state: MenuState): void;
+  onCloseRequest(callback: () => void): void; closeReady(): void; closeCancel(): void;
   /** Tells the main process whether a report has unsaved work, so an update neither downloads nor quits over it. */
   setEdited?(edited: boolean): void;
   generated(id: string, kind: "plot" | "table"): Promise<GeneratedListing[]>; regenerate(id: string, files: string[]): Promise<{ file: string; changed?: boolean; error?: string }[]>;
@@ -137,7 +113,7 @@ type Api = {
   saveGenerated(id: string, kind: "plot" | "table", code: string, source?: string): Promise<string>;
   createGenerated(id: string, settings: GeneratorSettings): Promise<string>; rewriteGenerated(id: string, file: string, settings: GeneratorSettings): Promise<void>;
 };
-declare global { interface Window { labforge?: Api } }
+declare global { interface Window { labforge?: Api; forge?: ForgeDesktopBridge } }
 
 function browserAdapter(): Api {
   const sample = new Map<string, { snapshot: Snapshot; text: string; others: Map<string, string> }>();
@@ -185,33 +161,21 @@ function browserAdapter(): Api {
     },
     async rename() { return unavailable(); }, async mkdir() { return unavailable(); }, async copy() { return unavailable(); }, async add() { return unavailable(); }, async addDropped() { return unavailable(); }, async external() { return unavailable(); }, async reveal() { return unavailable(); }, async trash() { return unavailable(); }, async contents() { return unavailable(); },
     async pdf() { return null; }, async build() { return unavailable(); }, async cancelBuild() { return false; }, async checkTex() { return new URLSearchParams(location.search).has("tex-missing") ? { ok: false, missing: ["latexmk", "xelatex", "biber"], message: "TeX is not fully installed (missing: latexmk, xelatex, biber), so PDFs cannot be built. Editing and saving still work. Install a TeX distribution from https://tug.org/mactex/, restart LabForge, then build again. The smaller BasicTeX also works, with latexmk and biber added through tlmgr.", url: "https://tug.org/mactex/" } : { ok: true, missing: [], message: "", url: "" }; }, async openLink() {},
-    async generated() { return []; }, async regenerate() { return unavailable(); }, async previewGenerated() { return unavailable(); }, async pickSpreadsheet() { return null; }, async sheets() { return []; }, async generatedCode() { return unavailable(); }, async saveGenerated() { return unavailable(); }, async createGenerated() { return unavailable(); }, async rewriteGenerated() { return unavailable(); }, onOpened() {}, onChanged() {}, onError() {}, onFullScreen() {}, onCommand() {}, onCloseRequest() {}, closeReady() {}, closeCancel() {}, updateMenuState() {} };
+    async generated() { return []; }, async regenerate() { return unavailable(); }, async previewGenerated() { return unavailable(); }, async pickSpreadsheet() { return null; }, async sheets() { return []; }, async generatedCode() { return unavailable(); }, async saveGenerated() { return unavailable(); }, async createGenerated() { return unavailable(); }, async rewriteGenerated() { return unavailable(); }, onOpened() {}, onChanged() {}, onError() {}, onCloseRequest() {}, closeReady() {}, closeCancel() {} };
 }
 const api = window.labforge ?? browserAdapter();
 /** Menus, tips and the Shortcuts dialog name the keys of this platform (the browser preview on a Mac counts as macOS). */
 const isMac = api.platform === "darwin";
-/** Recent reports, drafts and update preferences move once to the block keys from LabForge's own keys (`storageLegacy` in forge.config.json). */
-migrateBlockStorage(forgeApp, localStorage);
-/** Reports opened or saved lately, for File › Open recent (desktop). */
-const recentReports = createRecentFiles(blockStorageKey(forgeApp, "documents", "recent"));
-function rememberReport(value: Snapshot): void {
-  if (api.preview || !value.archive) return;
-  recentReports.add(value.archive);
-  refreshMenu();
-}
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const projects: ProjectView[] = [];
+/** The running frame (createApp, at the end of this file). The hooks it calls while it starts find it not yet set. */
+let app: ForgeApp<ProjectView> | undefined;
+/** The open reports, in tab order: the frame's documents. */
+const projects = (): readonly ProjectView[] => app?.documents() ?? [];
 let active: ProjectView | null = null;
 /** True while an outside change is being put into the editor, or a saved fold is being restored: neither is a user edit. */
 let importing = false;
 let statusTimer: number | undefined;
 let editorSize = 14;
-let terminal: TerminalPanel;
-let status: StatusBar;
-let tabs: DocumentTabs<ProjectView>;
-/** Pane names are lowercase: the shell's CSS matches `data-tab="terminal"` and `data-active="messages"`, and shows them in capitals. */
-let selectBottom: (name: "terminal" | "tables" | "plots" | "messages") => void;
-let applyLayout: () => void;
 let generatorPanes: GeneratorPane[] = [];
 /** The report the Plots and Tables panes show. */
 let paneProject: string | null = null;
@@ -222,24 +186,24 @@ const inspectorSections: Record<"build" | "project" | "files", boolean> = { buil
 const collapsedFolders = new Map<string, Set<string>>();
 /** The selected row of the Files tree, per report. */
 const selectedFiles = new Map<string, { path: string | null }>();
-const findBar: FindBar = {
-  root: $("editor-find"), find: $<HTMLInputElement>("editor-find-input"), replace: $<HTMLInputElement>("editor-replace-input"), replaceRow: $("editor-replace-row"), replaceToggle: $<HTMLButtonElement>("editor-replace-toggle"),
-  count: $("editor-find-count"), caseSensitive: $<HTMLButtonElement>("editor-find-case"), wholeWord: $<HTMLButtonElement>("editor-find-word"), regexp: $<HTMLButtonElement>("editor-find-regexp"),
-  previous: $<HTMLButtonElement>("editor-find-previous"), next: $<HTMLButtonElement>("editor-find-next"), close: $<HTMLButtonElement>("editor-find-close"),
-  replaceOne: $<HTMLButtonElement>("editor-replace-one"), replaceEvery: $<HTMLButtonElement>("editor-replace-all"),
-};
-findBar.replaceToggle.innerHTML = UI_ICONS.chevronRight;
-findBar.previous.innerHTML = UI_ICONS.chevronUp;
-findBar.next.innerHTML = UI_ICONS.chevronDown;
-findBar.close.innerHTML = UI_ICONS.close;
-{
-  // Find tile tips name the action and its shortcut from the menu registry, written out for the platform.
-  // The shell's tips still read the bare ids (`replace`, `findNext`, `findPrevious`), so the standard ids are given without `edit.`.
-  const keys = new Map(collectShortcuts(menuForState({ hasReport: true, showInspector: true, showBottomPanel: true, editor: editorDefaults, files: filesDefaults, appearance: "dark" }, { desktop: false, mac: isMac })).map(item => [item.id.replace(/^edit\./, ""), item.key]));
-  applyFindTips(findBar, keys);
+/** The Stage's parts, made when the frame draws the Stage (mountStage). */
+let findBar!: FindBar;
+let pdfViewer!: PdfViewer;
+let supportingViews!: SupportingViews;
+let editor!: LatexEditor;
+/** The Inspector's element, given by the frame. */
+let inspectorHost: HTMLElement | null = null;
+/** A report that is being opened, before the frame has its tab (include adds it). */
+const pending = new Map<string, ProjectView>();
+let reporter: ProblemReporter | undefined;
+/** Build problems at a line of a file, logged once each while they stay (the shell's diagnostics bridge). */
+const problemReporter = (): ProblemReporter => reporter ??= new ProblemReporter(app!.messages);
+/** The menus as the frame draws them now, for the context menus, the find tips and the editor's reserved keys. */
+function menuNodes(hasDocument = !!active): MenuNode[] {
+  const frame = app?.store.settings;
+  return menuBarMenus(MENU_BAR, { hasDocument, hasSelection: false, appearance: frame?.appearance ?? "dark", showInspector: frame?.showInspector ?? true,
+    showBottomPanel: frame?.showBottomPanel ?? true, desktop: !api.preview, nativeAppMenu: false, mac: isMac });
 }
-const pdfViewer = new PdfViewer();
-pdfViewer.onSource = (page, x, y) => { void jumpFromPdf(page, x, y); };
 /** The PDF was built from older text, so a SyncTeX position can be a line or two off. */
 const pdfBehind = (project: ProjectView): boolean => project.pdfStale || project.revision !== project.pdfBuiltRevision;
 /** ⌘-click on the PDF: put the cursor on the source line of that spot, in main.tex or the file it comes from. */
@@ -326,7 +290,7 @@ async function openCodeTarget(target: CodeTarget): Promise<void> {
 /** Why `from` cannot be renamed to `to`, or null. */
 function renameProblem(from: string | undefined, to: string | undefined): string | null {
   const index = sourceIndex();
-  if (!index || !from || !to) return helpCatalog.noDocumentMessage;
+  if (!index || !from || !to) return catalog.noDocumentMessage;
   if (!index.labels.has(from)) return `No label named ${from} in main.tex.`;
   if (/[\s,{}\\%#\[\]]/.test(to)) return "A label cannot contain spaces, commas, brackets, braces, backslashes or % and #.";
   if (to !== from && index.labels.has(to)) return `Label ${to} already exists. Choose another name.`;
@@ -357,8 +321,6 @@ function renameLabelAtCursor(): void {
   });
 }
 
-type ReferenceSubject = { projectId: string; name: string; problem: "undefined" | "duplicate" | "unused" };
-function isReferenceSubject(subject: object): subject is ReferenceSubject { return "projectId" in subject && "problem" in subject && "name" in subject; }
 /** Reference problems go to Messages as standing conditions, after Save and after a build. */
 function checkReferences(project: ProjectView): void {
   if (project !== active) return;
@@ -366,15 +328,10 @@ function checkReferences(project: ProjectView): void {
   if (!index) return;
   let watch = conditionWatches.get(project); if (!watch) conditionWatches.set(project, watch = new ConditionWatch());
   const texts = { undefined: (name: string) => `Reference to ${name}, which no label defines.`, duplicate: (name: string) => `Label ${name} is defined more than once.`, unused: (name: string) => `Label ${name} is never referenced.` };
-  watch.update(project.logs, referenceProblems(index).map(problem => [`reference-${problem.kind}:${problem.name}`, problem.kind === "unused" ? "info" : "warning",
-    texts[problem.kind](problem.name), { projectId: project.id, name: problem.name, problem: problem.kind } satisfies ReferenceSubject]));
-  messages.refresh(true);
-}
-function selectReferenceProblem(subject: ReferenceSubject): void {
-  const index = sourceIndex();
-  const found = index && referenceProblems(index).find(problem => problem.kind === subject.problem && problem.name === subject.name);
-  if (!found) { updateStatus("This finding no longer applies to the current text.", "info"); return; }
-  editor.selectProblem({ from: found.span.from, to: found.span.to, message: "" });
+  // Each finding names main.tex at its line, which a click opens (openProblem).
+  watch.update(app!.messages, referenceProblems(index).map(problem => [`reference-${problem.kind}:${problem.name}`, problem.kind === "unused" ? "info" : "warning",
+    texts[problem.kind](problem.name), new ProblemLocation("main.tex", editor.state.doc.lineAt(problem.span.from).number)]));
+  renderStatus();
 }
 
 let followTimer: number | undefined, followed = 0;
@@ -414,27 +371,25 @@ async function showInPdf(): Promise<void> {
   if (pdfBehind(project)) updateStatus("The PDF is older than the text, so the place may be off. Build PDF to update it.", "info");
 }
 
-type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; appearance: Appearance; showInspector: boolean; inspectorSide: "left" | "right"; inspectorWidth: number; showBottomPanel: boolean; bottomPanelHeight: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; terminalFontSize: number; smoothFieldCaret: boolean; autosave: AutosaveChoice; pdfFollow: boolean; buildOnSave: boolean; dataPalette: string };
-const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, appearance: "dark", showInspector: true, inspectorSide: "right", inspectorWidth: 246, showBottomPanel: true, bottomPanelHeight: 246, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, terminalFontSize: 12, smoothFieldCaret: true, autosave: "off", pdfFollow: false, buildOnSave: false, dataPalette: "black" };
+/** LabForge's own preferences, apart from the frame's (appearance, panels, Terminal, autosave: `labforge.settings`, kept by createApp). */
+type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; pdfFollow: boolean; buildOnSave: boolean; dataPalette: string };
+const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, pdfFollow: false, buildOnSave: false, dataPalette: "black" };
+const appSettingsKey = `${settingsStorageKey(forgeApp)}.app`;
+/** Before the frame kept its own settings, LabForge kept these beside them in `labforge.settings`; they move here once. */
+const legacySettings: Record<string, unknown> = (() => {
+  try { return localStorage.getItem(appSettingsKey) === null ? JSON.parse(localStorage.getItem(settingsStorageKey(forgeApp)) ?? "{}") : {}; } catch { return {}; }
+})();
 /** The shared editor options LabForge stored itself before forge-shell 8, moved into the shell's store once (below). */
 let legacyEditor: Partial<EditorPreferenceValues> | null = null;
-const settingsStore = createSettingsStore<Preferences>(settingsStorageKey(forgeApp), defaults, stored => {
+const settingsStore = createSettingsStore<Preferences>(appSettingsKey, defaults, saved => {
+  const stored: Record<string, unknown> = Object.keys(saved).length ? saved : legacySettings;
   const validNumber = (value: unknown, min: number, max: number, fallback: number): number =>
     typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
   return {
-    appearance: (APPEARANCES as readonly unknown[]).includes(stored.appearance) ? stored.appearance as Appearance : defaults.appearance,
-    showInspector: typeof stored.showInspector === "boolean" ? stored.showInspector : defaults.showInspector,
-    inspectorSide: stored.inspectorSide === "left" ? "left" : defaults.inspectorSide,
-    inspectorWidth: validNumber(stored.inspectorWidth, 246, 420, defaults.inspectorWidth),
-    showBottomPanel: typeof stored.showBottomPanel === "boolean" ? stored.showBottomPanel : defaults.showBottomPanel,
-    bottomPanelHeight: validNumber(stored.bottomPanelHeight, 246, 640, defaults.bottomPanelHeight),
     editorFontSize: validNumber(stored.editorFontSize, 10, 24, defaults.editorFontSize),
     // The shared options in `editor` (and the earlier top-level `editorWrap`) belong to the shell's editor preferences now.
-    editor: (legacyEditor = legacyEditorPreferences(stored.editor, (stored as Record<string, unknown>).editorWrap), restoreEditorSettings(stored.editor)),
+    editor: (legacyEditor = legacyEditorPreferences(stored.editor, stored.editorWrap), restoreEditorSettings(stored.editor)),
     files: restoreFilesSettings(stored.files),
-    terminalFontSize: validNumber(stored.terminalFontSize, 10, 24, defaults.terminalFontSize),
-    smoothFieldCaret: stored.smoothFieldCaret !== false,
-    autosave: (stored.autosave === "1m" || stored.autosave === "5m" || stored.autosave === "focus" ? stored.autosave : defaults.autosave),
     pdfFollow: stored.pdfFollow === true,
     buildOnSave: stored.buildOnSave === true,
     // The plot colours a new report starts with; the Settings row reads an id it does not offer as Black.
@@ -444,39 +399,31 @@ const settingsStore = createSettingsStore<Preferences>(settingsStorageKey(forgeA
   };
 });
 const prefs = settingsStore.settings;
-const recovery = createRecovery(blockStorageKey(forgeApp, "documents", "drafts"));
-// The Terminal's history limit, banner, caret, spacing and wrapping, shared by the Terminal and Settings › Terminal.
-const terminalPreferences = createTerminalPreferences(terminalPreferencesStorageKey(forgeApp));
+const recovery = createRecovery(`${settingsStorageKey(forgeApp)}.documents.drafts`);
 const health: HealthTracker = createHealthTracker({ storageKey: `${settingsStorageKey(forgeApp)}.health` });
-// The caret, brackets, highlight and text options of every editor, the shell's (Settings › Editor, the `editor` command).
+// The caret, brackets, highlight, gutter, view and text options of every editor, the shell's (Settings › Editor, the `editor` command).
 const editorPreferences = createEditorPreferences(editorPreferencesStorageKey(forgeApp));
 try { if (legacyEditor && localStorage.getItem(editorPreferencesStorageKey(forgeApp)) === null) editorPreferences.update(legacyEditor); } catch { /* No storage: the defaults stay. */ }
 /** What the editors are drawn with: the shell's editor preferences and LabForge's own options. */
 const editorSettings = (): EditorSettings => ({ ...editorPreferences.get(), ...prefs.editor });
-const supportingViews = new SupportingViews(editorSettings(), prefs.editorFontSize,
-  file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); });
-const editor = new LatexEditor({
-  parent: $("editor-surface"),
-  // Menu accelerators reach the app's own handler, so the editor does not bind them (CodeMirror binds Mod-i, for one).
-  reservedKeys: collectShortcuts(menuForState({ hasReport: true, showInspector: true, showBottomPanel: true, editor: editorDefaults, files: filesDefaults, appearance: "dark" }, { desktop: false, mac: isMac })).map(item => item.key),
-  findBar,
-  settings: editorSettings(),
-  onChange: text => editorChanged(text),
-  onCommandInputSource: action => api.commandInputSource(action),
-  onCommandInputContext: active => api.commandInputContext(active),
-  onSelection: () => { renderStatus(); scheduleNavigation(); scheduleFollow(); },
-  onCodeClick: offset => followCode(offset),
-  contextMenu: () => editorMenu(),
-});
+// LabForge's own Settings rows (app-settings.ts) read and change these preferences.
+settingsHost.latex = () => prefs.editor;
+settingsHost.setLatex = change => setEditorSettings(change);
+settingsHost.plotColours = () => prefs.dataPalette;
+settingsHost.setPlotColours = id => updatePrefs({ dataPalette: id });
+settingsHost.showHidden = () => prefs.files.showHidden;
+settingsHost.setShowHidden = show => setFilesSettings({ showHidden: show });
+// Spell check is the shell's, through the desktop bridge; set before the first editor is made.
+connectSpelling(window.forge?.spelling ?? null, editorPreferences);
 /** A menu bar item as a context-menu entry, with its label, key and check mark; null when the menus lack it or it is off. */
 function menuEntry(id: string): MenuEntry | null {
   const find = (nodes: readonly MenuNode[]): MenuNode | undefined => {
     for (const node of nodes) { if (node.id === id) return node; const inner = node.submenu && find(node.submenu); if (inner) return inner; }
     return undefined;
   };
-  const node = find(menuForState(currentMenuState(), { desktop: !api.preview, mac: isMac }));
+  const node = find(menuNodes());
   if (!node || node.enabled === false) return null;
-  return { label: node.label ?? id, ...(node.key ? { key: node.key } : {}), ...(node.checked !== undefined ? { checked: node.checked } : {}), action: () => { void runAction(id); } };
+  return { label: node.label ?? id, ...(node.key ? { key: node.key } : {}), ...(node.checked !== undefined ? { checked: node.checked } : {}), action: () => { runAction(id); } };
 }
 const menuEntries = (ids: readonly string[]): MenuEntry[] => ids.map(menuEntry).filter((entry): entry is MenuEntry => !!entry);
 /** The editor's right-click: add, edit and view, then Project properties…. */
@@ -486,49 +433,31 @@ function editorMenu(): MenuEntry[] {
   return workspaceMenu({
     add: [{ label: "Add files…", action: () => { void api.add(project.id, "graphics").then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); } }],
     edit: menuEntries(["edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.selectAll", "edit.toggleComment"]),
-    view: menuEntries(["wrapText", "foldAll", "unfoldAll", "pdf"]),
+    view: menuEntries(["view.wrap", "view.fold-all", "view.unfold-all", "view.pdf"]),
     project: () => projectProperties(),
   });
 }
 /** The file tree's empty space: the tree's own New and Add come first, then view and Project properties…. */
 function filesMenu(): MenuEntry[] {
-  return active ? workspaceMenu({ view: menuEntries(["files.hidden"]), project: () => projectProperties() }) : [];
+  return active ? workspaceMenu({ view: menuEntries(["view.hidden-files"]), project: () => projectProperties() }) : [];
 }
 function projectProperties(): void {
-  if (!prefs.showInspector) updatePrefs({ showInspector: true });
+  if (app && !app.store.settings.showInspector) app.store.updateSettings({ showInspector: true });
   inspectorReveal("project");
 }
 function updatePrefs(patch: Partial<Preferences>): void {
   settingsStore.updateSettings(patch);
-  applyTheme();
-  document.body.dataset.inspectorSide = prefs.inspectorSide;
-  if (patch.appearance) editor.refreshDiagnosticColors();
-  applyLayout?.(); refreshMenu();
-  if (prefs.showBottomPanel && $("bottom-tabs").dataset.active === "messages") { active?.logs.markSeen(); renderStatus(); }
+  refreshMenu();
 }
-
-/** Draws the page in the chosen appearance; System follows the system's light or dark while it is chosen. */
-function applyTheme(): void {
-  applyAppearance(prefs.appearance, document.body, () => { editor.refreshDiagnosticColors(); if (!api.preview) api.setTitleBar?.(titleBarColors()); });
-}
-function currentMenuState(): MenuState {
-  return { hasReport: !!active, showInspector: prefs.showInspector, showBottomPanel: prefs.showBottomPanel, editor: editorSettings(), files: prefs.files, appearance: prefs.appearance, building: !!active?.building, pdfFollow: prefs.pdfFollow, buildOnSave: prefs.buildOnSave, recent: api.preview ? [] : recentReports.list(), autosave: prefs.autosave };
-}
+/** LabForge's toggles in the menus (app-menus.ts) read `menuState`; the frame then draws the menus, tabs and status again. */
 function refreshMenu(): void {
-  const state = currentMenuState();
-  // The browser and Windows draw the menus in the page; on Windows the bar is the title bar, beside the window controls.
-  if (drawsMenubar(api.platform, !api.preview)) {
-    renderMenubar($("menubar"), menuForState(state, { desktop: !api.preview, mac: isMac }), id => { void runAction(id); }, { titleBar: !api.preview });
-    if (!api.preview) api.setTitleBar?.(titleBarColors());
-  } else api.updateMenuState(state);
+  Object.assign(menuState, { wrap: editorSettings().wrap, showHidden: prefs.files.showHidden, pdfFollow: prefs.pdfFollow, buildOnSave: prefs.buildOnSave });
+  app?.refresh();
 }
 
-function report(text: string, kind: MessageKind = "info", target = active): void {
-  if (target) {
-    target.logs.add(kind, text);
-    if (prefs.showBottomPanel && $("bottom-tabs").dataset.active === "messages" && target === active) target.logs.markSeen();
-    messages.refresh(true);
-  }
+/** A line in Messages, for every report (the frame keeps one log), and the same sentence in the status bar for a while. */
+function report(text: string, kind: MessageKind = "info", _target: ProjectView | null = active): void {
+  app?.messages.add(kind, text);
   updateStatus(text, kind);
 }
 let statusDetail = "", statusKind: MessageKind = "info";
@@ -538,12 +467,17 @@ function editorReadouts(): string[] {
   const selection = editor.state.selection.main, line = editor.state.doc.lineAt(selection.head);
   return [`Ln ${line.number}, Col ${selection.head - line.from + 1}`, ...(selection.empty ? [] : [`${Math.abs(selection.to - selection.from)} selected`]), `${Math.round(editorSize / 14 * 100)}%`];
 }
-function renderStatus(): void {
-  if (!status) return;
+/** LabForge's part of the status bar (the frame adds the document's name, the problems count and the line ending). */
+function frameStatus() {
   const persistentProblem = active?.building ? "" : active?.buildProblem ?? "";
-  status.render({ stateLabel: active?.building ? "Building" : "Ready", stateColor: statusKind === "error" || persistentProblem ? "var(--error)" : active?.building ? "var(--accent-light)" : "var(--text3)",
-    summary: active?.name ?? "", detail: statusDetail || persistentProblem || active?.archive || "", hint: statusDetail || persistentProblem || null, unseenProblems: active?.logs.unseen ?? 0, problemKind: active?.logs.worstUnseen ?? undefined,
-    readouts: editorReadouts() });
+  return { stateLabel: active?.building ? "Building" : "Ready", stateColor: statusKind === "error" || persistentProblem ? "var(--error)" : active?.building ? "var(--accent-light)" : "var(--text3)",
+    summary: active?.name ?? "", hint: statusDetail || persistentProblem || null, readouts: editorReadouts() };
+}
+let statusFrame = 0;
+/** The frame draws the status bar with its menus and tabs (refresh), so caret moves are gathered into one drawing per frame. */
+function renderStatus(): void {
+  if (statusFrame) return;
+  statusFrame = requestAnimationFrame(() => { statusFrame = 0; app?.refresh(); });
 }
 function updateStatus(detail = "", kind: MessageKind = "info"): void {
   if (statusTimer) clearTimeout(statusTimer);
@@ -551,35 +485,17 @@ function updateStatus(detail = "", kind: MessageKind = "info"): void {
   renderStatus();
   if (detail) statusTimer = window.setTimeout(() => updateStatus(), 4000);
 }
-const clearMessages = Object.assign(document.createElement("button"), { className: "tab-action messages-clear", textContent: "Clear" });
-type DiagnosticSubject = { projectId: string; revision: number; file: string; line: number; token?: string };
-function isDiagnosticSubject(subject: object): subject is DiagnosticSubject { return "projectId" in subject && "file" in subject && "line" in subject; }
-const messages = new MessagesPanel($("messages-pane"), {
-  subjectName: subject => subject === texLink ? "Download TeX" : isDiagnosticSubject(subject) ? `${subject.file}:${subject.line}` : isReferenceSubject(subject) ? subject.name : null,
-  selectSubject: subject => {
-    if (subject === texLink && texLink) { void api.openLink(texLink.url); return; }
-    if (isReferenceSubject(subject)) { if (active?.id === subject.projectId) selectReferenceProblem(subject); return; }
-    if (!isDiagnosticSubject(subject) || active?.id !== subject.projectId) return;
-    if (active.revision !== subject.revision) { updateStatus("This finding is for older text. Build PDF again to check the current report.", "warning"); return; }
-    if (subject.file === "main.tex") {
-      const line = editor.state.doc.line(Math.min(subject.line, editor.state.doc.lines));
-      const index = subject.token ? line.text.lastIndexOf(subject.token) : -1;
-      editor.selectProblem({ from: line.from + Math.max(0, index), to: line.from + (index < 0 ? 0 : index + subject.token!.length), message: "" });
-    } else {
-      const project = projects.find(item => item.id === subject.projectId);
-      if (project) void openSupportingFile(project, subject.file).then(() => {
-        const file = supportingViews.find(project.id, subject.file);
-        if (!file) return;
-        const line = file.view.state.doc.line(Math.min(subject.line, file.view.state.doc.lines));
-        file.view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
-        file.view.focus();
-      }).catch(error => report(`Could not open ${subject.file}: ${problemText(error)}`, "error", project));
-    }
-  },
-}, clearMessages);
-
+/** Messages lines `file:line` (build problems, reference findings) open the file at the line. */
+async function openLocation(location: ProblemLocation): Promise<void> {
+  const project = active;
+  if (!project) return;
+  if (location.file === "main.tex") { flashLine(editor.view, Math.min(location.line, editor.state.doc.lines)); return; }
+  try { await openSupportingFile(project, location.file); } catch (error) { report(`Could not open ${location.file}: ${problemText(error)}`, "error", project); return; }
+  const file = supportingViews.find(project.id, location.file);
+  if (file) flashLine(file.view, Math.min(location.line, file.view.state.doc.lines));
+}
 function wrapSnapshot(value: Snapshot): ProjectView {
-  return { ...value, path: value.archive, dirty: false, text: "", revision: 0, pdfBuiltRevision: 0, diskText: "", startText: "", asking: false, loaded: false, editorState: null, pdfOpen: false, pdfWidth: 48, pdfView: null, pdfBuildState: "idle", buildProblem: "", logs: new MessageLog() };
+  return { ...value, path: value.archive, dirty: false, text: "", revision: 0, pdfBuiltRevision: 0, diskText: "", startText: "", asking: false, loaded: false, editorState: null, pdfOpen: false, pdfWidth: 48, pdfView: null, pdfBuildState: "idle", buildProblem: "" };
 }
 function renderPdfBuildState(project: ProjectView | null = active): void {
   const indicator = $("pdf-build-state");
@@ -591,8 +507,8 @@ function renderPdfBuildState(project: ProjectView | null = active): void {
   indicator.hidden = !text;
 }
 function updateSnapshot(value: Snapshot): ProjectView {
-  let project = projects.find(item => item.id === value.id);
-  if (!project) { project = wrapSnapshot(value); projects.push(project); }
+  const project = projects().find(item => item.id === value.id) ?? pending.get(value.id) ?? wrapSnapshot(value);
+  if (!projects().includes(project)) pending.set(value.id, project);
   Object.assign(project, value);
   project.path = value.archive;
   if (project === active) { editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path)); refreshCitations(); refreshMenu(); document.title = `${project.name}: ${forgeApp.identity.name}`; if (figureTools(project.files).map(item => item.id).join("\n") !== figuresShown) { buildInsertFamilies(); setInsertEnabled(true); } renderTree(); renderTabs(); updateStatus(); renderPdfBuildState(); for (const pane of generatorPanes) pane.refreshSources(); }
@@ -601,15 +517,16 @@ function updateSnapshot(value: Snapshot): ProjectView {
 /** The edited state last sent to the main process. */
 let sentEdited = false;
 function syncEdited(): void {
-  const edited = projects.some(project => project.dirty || supportingViews.hasDirty(project.id));
+  const edited = projects().some(project => project.dirty || supportingViews.hasDirty(project.id));
   if (edited !== sentEdited) { sentEdited = edited; api.setEdited?.(edited); }
 }
 function renderTabs(): void {
   syncEdited();
-  const mainDirty = projects.map(project => project.dirty);
-  projects.forEach(project => { project.dirty ||= supportingViews.hasDirty(project.id); });
-  try { tabs.render(projects, active); }
-  finally { projects.forEach((project, index) => { project.dirty = mainDirty[index]; }); }
+  // A tab is marked unsaved while main.tex or a file beside it is; the frame draws the tabs at once (refresh).
+  const open = projects(), mainDirty = open.map(project => project.dirty);
+  open.forEach(project => { project.dirty ||= supportingViews.hasDirty(project.id); });
+  try { app?.refresh(); }
+  finally { open.forEach((project, index) => { project.dirty = mainDirty[index]; }); }
 }
 function writingLanguage(project: ProjectView): string { return readClassOptions(project.text)?.language === "english" ? "en" : "el"; }
 async function openSupportingFile(project: ProjectView, path: string): Promise<void> {
@@ -625,7 +542,7 @@ async function openSupportingFile(project: ProjectView, path: string): Promise<v
 }
 async function saveSupportingFile(file: SupportingView): Promise<boolean> {
   if (!file.dirty) return true;
-  const project = projects.find(item => item.id === file.projectId);
+  const project = projects().find(item => item.id === file.projectId);
   if (!project) return false;
   try {
     const written = file.view.state.doc.toString();
@@ -674,7 +591,6 @@ async function checkSupportingExternal(project: ProjectView): Promise<void> {
 }
 function setWorkspace(): void {
   const open = !!active;
-  $("empty-state").hidden = open;
   $("writing-workspace").hidden = !open;
   document.body.classList.toggle("no-docs", !open);
   $("inspector").inert = !open;
@@ -682,8 +598,6 @@ function setWorkspace(): void {
   if (!open) renderTree();
   supportingViews.showProject(active?.id ?? null, active?.pdfOpen ?? false, active ? writingLanguage(active) : "el");
   document.title = active ? `${active.name}: ${forgeApp.identity.name}` : forgeApp.identity.name;
-  toolbar.setMode(open ? "LaTeX editor" : "");
-  for (const id of Object.keys(TOOL_LABELS)) toolbar.setEnabled(id, open);
   buildInsertFamilies(); setInsertEnabled(open);
   renderTabs(); updateStatus(); refreshMenu();
 }
@@ -698,9 +612,7 @@ async function activate(project: ProjectView): Promise<void> {
   editor.setState(project.editorState ?? (project.editorState = editor.createState(project.text)));
   editor.view.contentDOM.lang = writingLanguage(project);
   editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path));
-  messages.setLog(project.logs);
-  terminal?.clearHistory();
-  selectBottom("terminal");
+  app?.selectPane("terminal");
   setWorkspace(); renderTree(); await loadPdf();
   rebuildCustomCommands(true);
   refreshCitations();
@@ -743,16 +655,16 @@ let texLink: { url: string } | null = null;
 function warnTex(project: ProjectView): void {
   if (!texWarning) return;
   let watch = conditionWatches.get(project); if (!watch) conditionWatches.set(project, watch = new ConditionWatch());
-  watch.update(project.logs, [["tex-missing", "warning", texWarning, texLink ?? undefined]]);
-  if (project === active) { messages.refresh(true); updateStatus(); }
+  watch.update(app!.messages, [["tex-missing", "warning", texLink ? `${texWarning} Download it from ${texLink.url}.` : texWarning]]);
+  if (project === active) updateStatus();
 }
 async function include(value: Snapshot): Promise<void> {
-  const existing = projects.some(item => item.id === value.id);
-  // A new report goes after the last tab (updateSnapshot appends it), as insertDocument places New and Open.
+  const existing = projects().some(item => item.id === value.id);
   const project = updateSnapshot(value);
+  // A new report goes after the active tab; the frame shows it, which activates it (documents.show).
+  if (!existing) { pending.delete(project.id); app!.addDocument(project); }
   await activate(project);
   warnTex(project);
-  rememberReport(value);
   // Sent once, when the report opens: plots and tables whose data file changed since they were generated.
   const stale = existing ? [] : value.staleGenerated ?? [];
   // A standing condition: logged once under its key, and again only after it has been gone for 30 s (shell ConditionWatch).
@@ -760,15 +672,15 @@ async function include(value: Snapshot): Promise<void> {
     const text = stale.length === 1 ? `The data of ${stale[0]} changed or is missing since it was generated. Regenerate it to update it.`
       : `The data of ${stale.length} plots and tables changed or is missing since they were generated: ${stale.join(", ")}. Regenerate them to update them.`;
     let watch = conditionWatches.get(project); if (!watch) conditionWatches.set(project, watch = new ConditionWatch());
-    watch.update(project.logs, [["generated-data-stale", "warning", text]]);
-    if (project === active) { messages.refresh(true); updateStatus(); }
+    watch.update(app!.messages, [["generated-data-stale", "warning", text]]);
+    if (project === active) updateStatus();
   }
   // Reports made before the preamble held everything may still have these files; the class no longer reads them.
   const legacy = ["custom.tex", "custom-commands.tex"].filter(name => value.files.some(file => file.path === name));
   if (legacy.length && !existing) {
     let watch = conditionWatches.get(project); if (!watch) conditionWatches.set(project, watch = new ConditionWatch());
-    watch.update(project.logs, [["legacy-custom-files", "warning", `${legacy.join(" and ")} ${legacy.length === 1 ? "is" : "are"} no longer read. Move its settings and commands into the preamble of main.tex, above the main writing section, then remove ${legacy.length === 1 ? "the file" : "the files"}.`]]);
-    if (project === active) { messages.refresh(true); updateStatus(); }
+    watch.update(app!.messages, [["legacy-custom-files", "warning", `${legacy.join(" and ")} ${legacy.length === 1 ? "is" : "are"} no longer read. Move its settings and commands into the preamble of main.tex, above the main writing section, then remove ${legacy.length === 1 ? "the file" : "the files"}.`]]);
+    if (project === active) updateStatus();
   }
 }
 async function create(): Promise<void> {
@@ -788,10 +700,10 @@ async function restoreDrafts(): Promise<void> {
       let project: ProjectView | undefined;
       if (draft.path && api.openPath) {
         await openReportAt(draft.path);
-        project = projects.find(item => item.path === draft.path);
+        project = projects().find(item => item.path === draft.path);
       } else if (!draft.path) {
         const value = await api.create();
-        if (value) { await include(value); project = projects.find(item => item.id === value.id); }
+        if (value) { await include(value); project = projects().find(item => item.id === value.id); }
       }
       if (!project) continue;
       await activate(project);
@@ -805,7 +717,8 @@ async function restoreDrafts(): Promise<void> {
 /** Open reports from the Open dialog; returns how many were opened. */
 async function open(): Promise<number> {
   const files = await api.open();
-  if (files.length && projects.length === 1 && !projects[0].archive && !projects[0].dirty) await close(projects[0]);
+  const only = projects().length === 1 ? projects()[0] : null;
+  if (files.length && only && !only.archive && !only.dirty) await close(only);
   let opened = 0;
   for (const file of files) if (await openReportAt(file)) opened++;
   return opened;
@@ -831,7 +744,6 @@ async function save(project = active, announce = true, as = false): Promise<bool
     const result = await (as ? api.saveAs(project.id) : api.save(project.id));
     if (!result) return false;
     updateSnapshot(result);
-    rememberReport(result);
     project.dirty = false;
     recovery.clear(project.id);
     renderTabs();
@@ -842,7 +754,7 @@ async function save(project = active, announce = true, as = false): Promise<bool
   } catch (error) { report(`Could not save the report: ${problemText(error)}`, "error", project); return false; }
 }
 const autosave = createAutosave<ProjectView>({
-  choice: () => prefs.autosave,
+  choice: () => app?.store.settings.autosave ?? "off",
   canSave: project => !!project.path,
   save: project => save(project, false),
 });
@@ -856,27 +768,31 @@ function hasWork(project: ProjectView): boolean {
   const work = hasUnsavedWork({ path: project.path, dirty: project.dirty, text: project.text, startText: project.startText });
   return work || supportingViews.hasDirty(project.id);
 }
-async function close(project = active, ask = true): Promise<boolean> {
-  if (!project) return true;
+/** Close a report's project, after asking about unsaved work; the frame then takes its tab away (documents.close, or close below). */
+async function closeReport(project: ProjectView, ask = true): Promise<boolean> {
   if (ask && hasWork(project)) {
     const choice = await askToSave(project.name);
     if (choice === "cancel" || (choice === "save" && !(await save(project)))) return false;
   }
   try { await api.close(project.id); }
   catch (error) { report(`Could not close the report: ${problemText(error)}`, "error", project); return false; }
-  if (project === active) pdfViewer.close();
+  // The frame shows the next tab, which activates it; the closed report's editor state is not kept.
+  if (project === active) { pdfViewer.close(); active = null; }
   supportingViews.forget(project.id);
   autosave.forget(project);
   recovery.clear(project.id);
   for (const pane of generatorPanes) pane.forget(project.id);
-  const next = removeDocument(projects, active ?? project, project).active;
-  if (active === project) { active = null; if (next) await activate(next); else setWorkspace(); }
-  else renderTabs();
+  return true;
+}
+async function close(project = active, ask = true): Promise<boolean> {
+  if (!project) return true;
+  if (!(await closeReport(project, ask))) return false;
+  app?.removeDocument(project);
   return true;
 }
 /** Before an update downloads: save each report with unsaved work, or close it unsaved, as the close prompt asks. */
 async function prepareForUpdate(): Promise<boolean> {
-  for (const project of [...projects]) {
+  for (const project of [...projects()]) {
     if (!hasWork(project)) continue;
     const choice = await askToSave(project.name);
     if (choice === "cancel") return false;
@@ -989,7 +905,9 @@ function plotColorsField(): HTMLLabelElement {
   return field;
 }
 function renderTree(): void {
-  const inspector = $("inspector"); inspector.replaceChildren();
+  const inspector = inspectorHost;
+  if (!inspector) return;
+  inspector.replaceChildren();
   const sections = new InspectorSections({ root: inspector, keys: ["build", "project", "files"] as const,
     isOpen: key => inspectorSections[key], setOpen: (key, open) => { inspectorSections[key] = open; } });
   inspectorReveal = key => sections.reveal(key);
@@ -1105,7 +1023,7 @@ async function cancelBuild(): Promise<string> {
 }
 /** Build the active report's PDF; returns the result as a sentence for the Terminal. `signal` (Ctrl+C in Terminal) cancels it. */
 async function buildPdf(signal?: AbortSignal): Promise<string> {
-  if (!active) return helpCatalog.noDocumentMessage;
+  if (!active) return catalog.noDocumentMessage;
   const project = active;
   signal?.addEventListener("abort", () => { void api.cancelBuild(project.id); }, { once: true });
   if (!(await saveText(project))) return "Could not save main.tex, so the PDF was not built. See Messages.";
@@ -1123,12 +1041,11 @@ async function buildPdf(signal?: AbortSignal): Promise<string> {
     project.buildProblem = result.success || result.cancelled ? "" : result.issues.find(issue => issue.severity === "error")?.message ?? result.summary;
     const current = project.revision === builtRevision && project.text === builtText;
     if (current && project === active) editor.setBuildDiagnostics(result.issues);
-    for (const issue of result.issues) {
-      const subject: DiagnosticSubject | undefined = current && issue.file && issue.line ? { projectId: project.id, revision: builtRevision, file: issue.file.replace(/^\.\//, ""), line: issue.line, token: issue.token } : undefined;
-      const location = issue.file && issue.line ? `${issue.file}:${issue.line}: ` : "";
-      project.logs.add(issue.severity, `${location}${issue.message}`, subject);
-    }
-    if (result.issues.length) { messages.refresh(true); updateStatus(result.issues[0].message, result.issues[0].severity); }
+    // Problems at a line of a file are the shell's diagnostics: a Messages line `main.tex:12` that opens the file there.
+    const located = current ? result.issues.filter(issue => issue.file && issue.line) : [];
+    problemReporter().report(located.map(issue => ({ file: issue.file!.replace(/^\.\//, ""), line: issue.line!, kind: issue.severity, text: issue.message })));
+    for (const issue of result.issues) if (!located.includes(issue)) app!.messages.add(issue.severity, issue.file && issue.line ? `${issue.file}:${issue.line}: ${issue.message}` : issue.message);
+    if (result.issues.length) updateStatus(result.issues[0].message, result.issues[0].severity);
     if (!current && result.issues.length) report("The report changed during the build. Build again to check the current text.", "warning", project);
     report(result.summary, result.success || result.cancelled ? "info" : "error", project);
     checkReferences(project);
@@ -1145,37 +1062,18 @@ async function buildPdf(signal?: AbortSignal): Promise<string> {
     if (project === active) { renderPdfBuildState(project); renderStatus(); }
   }
 }
-
-const toolbar = createToolStrip($("toolstrip"), id => { void runAction(id); });
-/** The tool strip's actions, by their menu ids; a tool takes its label and shortcut from the same menu item. */
-const TOOL_LABELS = { "edit.undo": "Undo", "edit.redo": "Redo", "edit.cut": "Cut", "edit.copy": "Copy", "edit.paste": "Paste", "view.actualSize": "Actual size", "view.zoomIn": "Zoom in", "view.zoomOut": "Zoom out" } as const;
-type ToolAction = keyof typeof TOOL_LABELS;
-function setupToolbar(): void {
-  // Read accelerators from the open-report menu: on welcome the view items are disabled and carry none.
-  const keys = new Map(collectShortcuts(menuForState({ ...currentMenuState(), hasReport: true }, { desktop: false, mac: isMac })).map(item => [item.id, item.key]));
-  const tool = (id: ToolAction, icon: keyof typeof TOOL_ICONS) => toolbar.tool({ id, icon: TOOL_ICONS[icon], label: TOOL_LABELS[id], shortcut: keys.get(id), enabled: false });
-  toolbar.group([tool("edit.undo", "undo"), tool("edit.redo", "redo")], "", "history");
-  toolbar.group([tool("edit.cut", "cut"), tool("edit.copy", "copy"), tool("edit.paste", "paste")], "", "clipboard");
-  toolbar.group([tool("view.zoomOut", "zoomOut"), tool("view.zoomIn", "zoomIn"), tool("view.actualSize", "fit")], "", "view");
-  // Families of report commands: choosing one writes it at the cursor, and the button then shows the last one used.
+/** The report command families and Custom commands, beside the shell's tools: choosing one writes it at the cursor, and its
+ * button then shows the last one used. The shell's tool search (createApp's toolbar) finds the same commands. */
+function setupInsertTools(): void {
+  const strip = $("toolstrip");
+  const group = document.createElement("div"); group.className = "tool-group flyout-group";
   for (const id of [...insertFamilies.map(family => family.id), "insert-custom"]) {
     const slot = document.createElement("span"); slot.className = "flyout-slot"; slot.dataset.family = id;
-    insertSlots.set(id, slot);
+    insertSlots.set(id, slot); group.append(slot);
   }
-  toolbar.group([...insertSlots.values()], "flyout-group");
+  strip.insertBefore(group, strip.querySelector("#toolstrip-search"));
+  insertSearch = strip.querySelector<HTMLInputElement>("#toolstrip-search input") ?? undefined;
   buildInsertFamilies();
-  const search = createToolSearch({ name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands())
-    .map(hit => ({ id: hit.id, label: hit.label, category: hit.detail })), onSelect: id => insertById(id), icon: UI_ICONS.search });
-  insertSearch = search.input;
-  $("toolstrip").append(search.root);
-  // A result lives in the shell's overlay, outside the input. Keep it clickable;
-  // a pointer press anywhere else clears both the query and the results list.
-  document.addEventListener("pointerdown", event => {
-    if (!search.input.value || !(event.target instanceof Element) || event.target.closest("#toolstrip-search, #tool-search-results")) return;
-    search.input.value = "";
-    search.input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  toolbar.finish();
   setInsertEnabled(false);
 }
 const insertSlots = new Map<string, HTMLElement>();
@@ -1220,7 +1118,7 @@ function scheduleCustomMain(): void {
 /** Write a new command at the end of the preamble of main.tex, as one undoable edit. Returns the reason it cannot, or null. */
 async function addCustomCommand(name: string, args: string, body: string, description: string): Promise<string | null> {
   const project = active;
-  if (!project) return helpCatalog.noDocumentMessage;
+  if (!project) return catalog.noDocumentMessage;
   const problem = commandProblem(name, args, body, word => !!findFrameworkCommand(word));
   if (problem) return problem;
   const added = addToPreamble(editor.text, commandDefinition(name, Number(args), body, description));
@@ -1244,6 +1142,8 @@ function newCommandForm(): void {
       return null;
     });
 }
+/** A report command as a flyout tool: it writes once at the cursor (an action, never in use). */
+const flyoutTool = (item: InsertTool) => ({ id: item.id, icon: item.icon, label: item.label, iconWidth: null, shortcut: null, disabled: false, use: "action" as const, active: false });
 function buildInsertFamilies(): void {
   const files = active?.files ?? [];
   figuresShown = figureTools(files).map(item => item.id).join("\n");
@@ -1251,14 +1151,14 @@ function buildInsertFamilies(): void {
   for (const family of insertFamilies) {
     const tools = family.id === "insert-figures" ? figureTools(files) : family.tools;
     for (const item of tools) insertTools.set(item.id, item);
-    const group = createFlyoutGroup({ id: family.id, label: family.label, tools: tools.map(item => ({ id: item.id, icon: item.icon, label: item.label })), onSelect: id => insertById(id) });
+    const group = createFlyoutGroup({ id: family.id, label: family.label, tools: tools.map(flyoutTool), onSelect: id => insertById(id), overlay: null });
     group.button.disabled = !active;
     insertSlots.get(family.id)!.replaceChildren(group.button);
   }
   const custom = customTools(getCustomCommands());
   for (const item of custom) insertTools.set(item.id, item);
-  const customGroup = createFlyoutGroup({ id: "insert-custom", label: "Custom commands", tools: custom.map(item => ({ id: item.id, icon: item.icon, label: item.label })),
-    onSelect: id => { insertById(id); customGroup.setTool("custom:new"); } });
+  const customGroup = createFlyoutGroup({ id: "insert-custom", label: "Custom commands", tools: custom.map(flyoutTool),
+    onSelect: id => { insertById(id); customGroup.setTool("custom:new"); }, overlay: null });
   customGroup.button.disabled = !active;
   insertSlots.get("insert-custom")!.replaceChildren(customGroup.button);
 }
@@ -1282,7 +1182,7 @@ function setEditorSize(size: number): void {
   document.documentElement.style.setProperty("--editor-size", `${editorSize}px`);
   editor.setFontSize(editorSize);
   supportingViews.configure(editorSettings(), editorSize);
-  if (status) renderStatus();
+  renderStatus();
   for (const pane of generatorPanes) pane.configureEditor();
   updatePrefs({ editorFontSize: editorSize });
 }
@@ -1309,161 +1209,121 @@ function revealFiles(paths: string[]): void {
   if (!project) return;
   for (const path of paths) void api.reveal(project.id, path).catch(error => report(`Could not show ${path}: ${problemText(error)}`, "error", project));
 }
-async function runAction(id: string): Promise<void> {
-  try {
-    if (id === "file.new") await create();
-    else if (id === "file.open") await open();
-    else if (id === "file.save") await save();
-    else if (id === "file.saveAs") await save(active, true, true);
-    else if (id.startsWith("file.autosave.") && AUTOSAVE_CHOICES.includes(id.slice("file.autosave.".length) as AutosaveChoice)) updatePrefs({ autosave: id.slice("file.autosave.".length) as AutosaveChoice });
-    else if (id === "file.close") await close();
-    else if (id === "app.settings") showSettings({ pages: settingsPages() });
-    else if (id === "showContents" && active) await api.contents(active.id);
-    else if (id === "showInFinder" && active) revealFiles([supportingViews.focused()?.path ?? "main.tex"]);
-    else if (id === "exportZip" && active && api.exportZipBytes) {
-      const project = active;
-      const format: ExportFormat = { id: "zip", name: "ZIP archive", extensions: ["zip"], mime: "application/zip" };
-      const result = await exportFiles({ bridge: api.preview ? null : api as ExportBridge, formats: [format], overwrite: "ask", protectedPaths: () => [] },
-        [{ name: project.name, format, bytes: () => api.exportZipBytes!(project.id) }]);
-      if (result?.written[0]) report(`Exported ${result.written[0]}.`, "info", project);
-    }
-    else if (id === "build" && !api.preview && !active?.building) await buildPdf();
-    else if (id === "cancelBuild" && !api.preview) await cancelBuild();
-    else if (id === "edit.find" || id === "edit.replace") findTarget()?.openFind(id === "edit.replace");
-    else if (id === "edit.findNext") findTarget()?.findNext();
-    else if (id === "edit.findPrevious") findTarget()?.findPrevious();
-    else if (id === "edit.goToLine" && active) editor.gotoLine();
-    // Select all follows the focus: the Terminal's transcript or prompt, the editor's whole document, or the focused field.
-    else if (id === "edit.selectAll") {
-      // Choosing it from a drawn menu leaves the page with no focused element, so the last one that had focus is the target.
-      const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : lastFocus;
-      if (target && $("terminal-pane").contains(target)) terminal.selectAll();
-      else if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) target.select();
-      else if (editor.hasFocus || (target && $("editor-surface").contains(target))) editor.selectAll(); else {
-        const side = supportingViews.focused() ?? (target ? supportingViews.files(active?.id ?? "").find(file => file.root.contains(target)) : undefined);
-        if (side) { side.view.focus(); selectAllSupporting(side.view); } else document.execCommand("selectAll");
-      }
-    }
-    else if (id === "edit.toggleComment" && active) { editor.focus(); editor.toggleComment(); }
-    else if (id === "joinLines" && active) { editor.focus(); editor.joinLines(); }
-    else if (id === "sortLines" && active) { editor.focus(); editor.sortLines(); }
-    else if (id === "trimWhitespace" && active) { editor.focus(); editor.trimWhitespace(); }
-    else if (id === "foldAll" && active) editor.foldAll();
-    else if (id === "unfoldAll" && active) editor.unfoldAll();
-    else if (id === "wrapText") setEditorSettings({ wrap: !editorSettings().wrap });
-    else if (id === "files.hidden") setFilesSettings({ showHidden: !prefs.files.showHidden });
-    else if (id.startsWith("editor.tabSize.")) setEditorSettings({ tabSize: Number(id.slice(15)) as EditorPreferenceValues["tabSize"] });
-    else if (id.startsWith("editor.")) { const key = id.slice(7) as keyof EditorSettings; const now = editorSettings(); if (key !== "tabSize" && typeof now[key] === "boolean") setEditorSettings({ [key]: !now[key] }); }
-    else if (id === "pdf" && active) { active.pdfOpen = true; renderTree(); await loadPdf(); }
-    else if (id === "showInPdf" && active && !api.preview) await showInPdf();
-    else if (id === "renameLabel" && active) renameLabelAtCursor();
-    else if (id === "pdfFollow") { updatePrefs({ pdfFollow: !prefs.pdfFollow }); followed = 0; scheduleFollow(); }
-    else if (id === "buildOnSave") updatePrefs({ buildOnSave: !prefs.buildOnSave });
-    else if (id === "view.actualSize") setEditorSize(14);
-    else if (id === "view.zoomIn") setEditorSize(editorSize + 1);
-    else if (id === "view.zoomOut") setEditorSize(editorSize - 1);
-    else if (id === "edit.undo" || id === "edit.redo") editAction(id === "edit.undo" ? "undo" : "redo");
-    else if (id === "edit.cut" || id === "edit.copy" || id === "edit.paste") editAction(id.slice(5) as "cut" | "copy" | "paste");
-    else if (id === "view.inspector") updatePrefs({ showInspector: !prefs.showInspector });
-    else if (id === "view.bottomPanel") updatePrefs({ showBottomPanel: !prefs.showBottomPanel });
-    else if (id.startsWith("theme")) updatePrefs({ appearance: id.slice(5).toLowerCase() as Preferences["appearance"] });
-    else if (id.startsWith("file.recent.")) await openRecent(id.slice("file.recent.".length));
-    else if (["about", "about.whatsNew", "writingHelper", "about.shortcuts", "about.licenses"].includes(id)) showInfo(id);
-  } catch (error) { report(problemText(error), "error"); }
+/** ZIP is the export of a report (File › Export…, the shell's export dialog); Save writes the .lfg itself. */
+const ZIP: ExportFormat = { id: "zip", name: "ZIP archive", extensions: ["zip"], mime: "application/zip" };
+async function exportZip(): Promise<void> {
+  const project = active;
+  if (!project) return;
+  if (!api.exportZipBytes || !app?.desktop) { report("Exporting needs the LabForge desktop app.", "warning"); return; }
+  const result = await exportFiles({ bridge: app.desktop as unknown as ExportBridge, formats: [ZIP], overwrite: "ask", protectedPaths: () => [] },
+    [{ name: project.name, format: ZIP, bytes: () => api.exportZipBytes!(project.id) }]);
+  if (result?.written[0]) report(`Exported ${result.written[0]}.`, "info", project);
 }
-function showInfo(id: string): void {
-  const info = infoOptions(__LABFORGE_LOGO__.trimEnd(), __FORGE_VERSION__);
-  if (id === "about") showAbout(info);
-  else if (id === "about.whatsNew") void showWhatsNew(info);
-  else if (id === "writingHelper") showWritingHelper(info);
-  else if (id === "about.licenses") void showLicenses(info);
-  else if (id === "about.shortcuts") showShortcuts(info, shortcutGroups());
-  // The shell's dialogs leave the focus where it was; from the Terminal, Esc would then only leave the prompt.
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(".about button.close")?.focus());
+/**
+ * LabForge's own menu actions (app-menus.ts) and the standard ones it does itself: Edit and Find on the focused text,
+ * the zooms on the editor's text size, Export as ZIP, and About and Licenses with the works LabForge includes. True when
+ * handled; every other id (New, Open, Save, Close, the panels, Appearance, Settings, the other Help items) is the frame's.
+ */
+function runAction(id: string): boolean {
+  const work = (task: () => unknown): true => {
+    void Promise.resolve().then(task).catch(error => report(problemText(error), "error"));
+    return true;
+  };
+  const report_ = active;
+  switch (id) {
+    case "file.show-contents": return work(() => report_ && api.contents(report_.id));
+    case "file.show-in-finder": return work(() => revealFiles([supportingViews.focused()?.path ?? "main.tex"]));
+    case "file.export": return work(exportZip);
+    case "document.build":
+      if (api.preview) { report("Building needs the LabForge desktop app.", "warning"); return true; }
+      // The key that builds also cancels a running build.
+      return work(() => active?.building ? cancelBuild() : buildPdf());
+    case "document.show-in-pdf": return work(() => !api.preview && showInPdf());
+    case "document.build-on-save": updatePrefs({ buildOnSave: !prefs.buildOnSave }); return true;
+    case "edit.find": case "edit.replace": findTarget()?.openFind(id === "edit.replace"); return true;
+    case "edit.findNext": findTarget()?.findNext(); return true;
+    case "edit.findPrevious": findTarget()?.findPrevious(); return true;
+    case "edit.goToLine": if (active) editor.gotoLine(); return true;
+    case "edit.selectAll": selectAll(); return true;
+    case "edit.toggleComment": if (active) { editor.focus(); editor.toggleComment(); } return true;
+    case "edit.join-lines": if (active) { editor.focus(); editor.joinLines(); } return true;
+    case "edit.sort-lines": if (active) { editor.focus(); editor.sortLines(); } return true;
+    case "edit.trim-whitespace": if (active) { editor.focus(); editor.trimWhitespace(); } return true;
+    case "edit.rename-label": if (active) renameLabelAtCursor(); return true;
+    case "edit.undo": case "edit.redo": editAction(id === "edit.undo" ? "undo" : "redo"); return true;
+    case "edit.cut": case "edit.copy": case "edit.paste": editAction(id.slice(5) as "cut" | "copy" | "paste"); return true;
+    case "view.fold-all": if (active) editor.foldAll(); return true;
+    case "view.unfold-all": if (active) editor.unfoldAll(); return true;
+    case "view.wrap": setEditorSettings({ wrap: !editorSettings().wrap }); return true;
+    case "view.hidden-files": setFilesSettings({ showHidden: !prefs.files.showHidden }); return true;
+    case "view.pdf-follow": updatePrefs({ pdfFollow: !prefs.pdfFollow }); followed = 0; scheduleFollow(); return true;
+    case "view.actualSize": setEditorSize(14); return true;
+    case "view.zoomIn": setEditorSize(editorSize + 1); return true;
+    case "view.zoomOut": setEditorSize(editorSize - 1); return true;
+    case "about": if (app) showAbout(app.info); return true;
+    case "about.licenses": return work(() => app && showLicenses(app.info));
+    case "writing.helper": if (app) showWritingHelper(app.info); return true;
+    default: return false;
+  }
 }
-/** Shortcut rows per top-level menu, read from the same menu definition the menu bar renders, then the editor's own keys. */
-function shortcutGroups(): [string, [string, string][]][] {
-  const groups = menuShortcutGroups(menuForState({ ...currentMenuState(), hasReport: true }, { desktop: false, mac: isMac }), shortcutText);
-  return [...groups, ["Editor", [["Tab", "Insert an indent or accept a completion"], [shortcutText("Enter"), "After \\begin{…}, add the matching \\end{…}"], [shortcutText("Escape"), "Close completions or Find"]]], ["PDF", [[shortcutText("CmdOrCtrl+Click"), "Show the source line of a spot"]]], ["Code", [[shortcutText("CmdOrCtrl+Click"), "Go to a reference's label, a file or a citation"]]]];
+/** Select all follows the focus: the Terminal's transcript or prompt, the editor's whole document, or the focused field. */
+function selectAll(): void {
+  // Choosing it from a drawn menu leaves the page with no focused element, so the last one that had focus is the target.
+  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : lastFocus;
+  if (target && $("terminal-pane").contains(target)) app?.terminal.selectAll();
+  else if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) target.select();
+  else if (editor.hasFocus || (target && $("editor-surface").contains(target))) editor.selectAll(); else {
+    const side = supportingViews.focused() ?? (target ? supportingViews.files(active?.id ?? "").find(file => file.root.contains(target)) : undefined);
+    if (side) { side.view.focus(); selectAllSupporting(side.view); } else document.execCommand("selectAll");
+  }
 }
-/** Settings pages supplied by LabForge and the shell. */
-function settingsPages(): SettingsPage[] {
-  const info = infoOptions(__LABFORGE_LOGO__.trimEnd(), __FORGE_VERSION__);
-  const subscribe = (listener: () => void) => settingsStore.onSettingsChange(listener);
-  // LabForge's own LaTeX options follow the shell's on Settings › Editor.
-  const latexSection = { title: "LaTeX", rows: latexToggles.map(item => ({ kind: "check" as const, key: item.name, label: item.label, tip: item.tip, value: () => prefs.editor[item.key],
-    set: (value: boolean) => setEditorSettings({ [item.key]: value }), command: (value: boolean) => `${item.name} ${value ? "on" : "off"}`, default: latexEditorDefaults[item.key] })) };
-  const appPages: SettingsPage[] = [
-    { id: "files", title: "Files", icon: UI_ICONS.settings, subscribe, sections: [{ rows: [{ kind: "check", key: "hidden-files", label: "Show hidden files", value: () => prefs.files.showHidden, set: (value: boolean) => setFilesSettings({ showHidden: value }), command: (value: boolean) => `files hidden ${value ? "on" : "off"}` }] }] },
-    healthPage(health),
-  ];
-  const pages = shellSettingsPages(forgeApp, {
-    general: { settings: prefs, update: updatePrefs, subscribe, dataPalette: plotPaletteRow },
-    terminal: { fontSize: () => prefs.terminalFontSize, setFontSize: size => updatePrefs({ terminalFontSize: size }), preferences: terminalPreferences, subscribe },
-    updates: { info, platform: api.preview ? undefined : api.platform, install: api.installUpdate, onProgress: api.onUpdateProgress, prepare: prepareForUpdate },
-    editor: { preferences: editorPreferences, sections: [latexSection] },
-  }, appPages);
-  return pages;
-}
-/** File › Open recent: the report at `index`, or Clear menu. A report that is gone leaves the list. */
-async function openRecent(index: string): Promise<void> {
-  if (index === "clear") { recentReports.clear(); refreshMenu(); return; }
-  const file = recentReports.list()[Number(index)];
-  if (file) await openReportAt(file, true);
-}
+
 /** Open the report at `file`, from File › Open recent or a drop on the window. A recent report that is gone leaves the list. */
 async function openReportAt(file: string, recent = false): Promise<boolean> {
   if (!api.openPath) return false;
   try {
     let convertLegacy = false;
     if (await api.isLegacyArchive?.(file)) {
-      const choice = await askToChoose({ title: "Convert this older ZIP report?",
-        detail: "LabForge will convert it to a package and keep the original ZIP beside it.",
-        buttons: [{ id: "convert", label: "Convert", role: "primary" }, { id: "cancel", label: "Cancel", role: "cancel" }] });
-      if (choice !== "convert") return false;
+      const apply = await askToApply("Convert this older ZIP report?", ["LabForge will convert it to a package and keep the original ZIP beside it."],
+        [["Format", "ZIP archive", "Package folder"]]);
+      if (!apply) return false;
       convertLegacy = true;
     }
     const value = await api.openPath(file, convertLegacy);
     if (!value) return false;
-    if (projects.length === 1 && !projects[0].archive && !projects[0].dirty && projects[0].id !== value.id) await close(projects[0]);
+    const only = projects().length === 1 ? projects()[0] : null;
+    if (only && !only.archive && !only.dirty && only.id !== value.id) await close(only);
     await include(value);
     return true;
   } catch (error) {
-    if (recent) { recentReports.remove(file); refreshMenu(); }
     report(problemText(error), "error");
     return false;
   }
 }
-async function consoleCommand(input: string, signal?: AbortSignal): Promise<ConsoleResult> {
-  // `<command> -h`, `--help` and `?` mean `help <command>`.
-  const line = helpAlias(input) ?? input.trim();
-  const [typed, ...args] = line.split(/\s+/); const arg = args.join(" ");
-  const verb = typed.toLowerCase();
-  const entry = findCommand(verb);
-  if (!entry) return { lines: [`Unknown command: ${typed}. Type help to list commands.`] };
-  const welcome = !active;
-  if (verb === "help") return arg ? commandHelp(arg.toLowerCase(), welcome, helpCatalog) : generalHelp(welcome, helpCatalog);
-  const documentOnly = !availableOnWelcome.has(verb) || (verb === "files" && !arg) || (verb === "panel" && ["plots", "tables", "messages"].includes(arg));
-  if (welcome && documentOnly) return { lines: [helpCatalog.noDocumentMessage] };
-  // A bare `theme` reports the appearance (GUIDELINES-CORE, Appearance), which the shared syntax does not accept yet.
-  if (verb === "theme" && !arg) return { lines: [`Appearance is ${prefs.appearance}.`] };
-  if (!entry.args.test(arg)) return invalidUsage(entry);
-  if (verb === "clear") return { clear: true };
-  if (verb === "health") return healthCommand(arg, health);
-  // The shared commands run their menu actions; the preferences go to the shell's own verbs.
-  const sharedResult = runSharedCommand(verb, arg, {
-    run: action => { void runAction(action); }, actions: ACTIONS, hasDocument: !!active, noun: forgeApp.document.noun,
-    productName: forgeApp.identity.name, version: __FORGE_VERSION__,
-    openSettings: page => showSettings({ pages: settingsPages(), page }), settingsPages: () => visiblePages(settingsPages()),
-    recent: () => api.preview ? [] : recentReports.list(), openPath: path => { void openRecent(String(recentReports.list().indexOf(path))); },
+/** LabForge's own commands by name, as defined in commands.ts. */
+const OWN_COMMANDS = new Map(APP_COMMANDS.map(command => [command.definition.name, command.definition]));
+/**
+ * The Terminal commands the frame leaves to LabForge, after their arguments were checked: goto, find and replace in the
+ * focused file, the shell's `editor` preferences, and LabForge's own. Null leaves a command to the shell.
+ */
+async function appCommand(verb: string, arg: string): Promise<ConsoleResult | null> {
+  const args = arg ? arg.split(/\s+/) : [];
+  if (verb === "goto" || verb === "find" || verb === "replace") {
     // goto, find and replace work in the focused supporting file, or else in main.tex.
-    editor: () => active ? editorTarget(supportingViews.focused()?.view ?? editor.view) : null,
-  }) ?? shellPreferenceCommand(verb, arg, { settings: prefs, update: updatePrefs, panes: PANES, selectPane: pane => selectBottom(pane) });
-  if (sharedResult) return sharedResult;
-  if (shared.some(item => item.spec.name === verb)) return invalidUsage(entry);
+    return runSharedCommand(verb, arg, {
+      run: action => { runAction(action); }, actions: ACTIONS, hasDocument: !!active, noun: forgeApp.document.noun,
+      productName: forgeApp.identity.name, version: __FORGE_VERSION__,
+      editor: () => active ? editorTarget(supportingViews.focused()?.view ?? editor.view) : null,
+    });
+  }
+  if (verb === "editor") return editorPreferenceCommand(arg ? `editor ${arg}` : "editor", editorPreferences);
+  const own = OWN_COMMANDS.get(verb);
+  if (!own) return null;
+  if (own.document && !active) return { lines: [catalog.noDocumentMessage] };
+  if (verb === "health") return healthCommand(arg, health);
   if (latexToggles.some(item => item.name === verb)) {
     const result = latexOptionCommand(verb, args, prefs.editor);
-    if (!result) return invalidUsage(entry);
+    if (!result) return null;
     if (result.patch?.commandLanguage && (api.preview || !["darwin", "win32"].includes(api.platform))) return { lines: ["English input for LaTeX commands needs the LabForge desktop app on macOS or Windows."] };
     if (result.patch) setEditorSettings(result.patch);
     return { lines: result.lines };
@@ -1475,43 +1335,45 @@ async function consoleCommand(input: string, signal?: AbortSignal): Promise<Cons
     if (prefs.files.showHidden === show) return { lines: [`Hidden files are already ${show ? "shown" : "hidden"}.`] };
     setFilesSettings({ showHidden: show }); return { lines: [show ? "Hidden files shown." : "Hidden files hidden."] };
   }
+  if (verb === "tabs") {
+    const open = projects();
+    return { lines: open.length ? open.map((project, index) => ({ type: "numbered" as const, number: index + 1, label: project.name, comment: [project === active ? "active" : "", project.dirty ? "unsaved" : ""].filter(Boolean).join(", ") })) : [`No ${forgeApp.document.tabs.noun} tabs open.`] };
+  }
+  if (!active) return { lines: [catalog.noDocumentMessage] };
   if (verb === "latex" && args[0] === "new") {
     const added = await addCustomCommand(args[1], args[2], args.slice(3).join(" "), "");
     return { lines: [added ?? `Added \\${args[1]} to the preamble of main.tex.`] };
   }
   if (verb === "latex") {
-    if (arg === "packages") setReportPackageSource(active?.text ?? "\\documentclass{.labforge}");
+    if (arg === "packages") setReportPackageSource(active.text);
     const lines = latexHelp(arg);
     return { lines: lines ?? [`Unknown report command: ${arg}. Type latex to list them.`] };
   }
-  if (verb === "tabs") {
-    return { lines: projects.length ? projects.map((project, index) => ({ marker: `[${index + 1}]`, label: project.name, comment: [project === active ? "active" : "", project.dirty ? "unsaved" : ""].filter(Boolean).join(", ") })) : [`No ${forgeApp.document.tabs.noun} tabs open.`] };
-  }
-  if (!active) return { lines: [helpCatalog.noDocumentMessage] };
   if (verb === "tab") {
-    const target = projects[Number(arg) - 1];
+    const target = projects()[Number(arg) - 1];
     if (!target) return { lines: [`There is no report ${arg}. Type tabs to list them.`] };
     await activate(target);
+    app?.refresh();
     return { lines: [`Switched to ${target.name}.`] };
   }
   if (verb === "pdf" && args[0] === "follow") {
     if (args[1]) { updatePrefs({ pdfFollow: args[1] === "on" }); followed = 0; scheduleFollow(); }
     return { lines: [`PDF follows cursor is ${prefs.pdfFollow ? "on" : "off"}.`] };
   }
-  if (verb === "pdf") { await runAction("pdf"); return { lines: ["Showing PDF preview."] }; }
+  if (verb === "pdf") { active.pdfOpen = true; renderTree(); await loadPdf(); return { lines: ["Showing PDF preview."] }; }
   if (verb === "build" && args[0] === "save") {
     if (args[1]) updatePrefs({ buildOnSave: args[1] === "on" });
     return { lines: [`Build on save is ${prefs.buildOnSave ? "on" : "off"}.`] };
   }
-  if (verb === "label") {
-    const [, from, to] = args;
+  if (verb === "relabel") {
+    const [from, to] = args;
     const problem = renameProblem(from, to);
     if (problem) return { lines: [problem] };
     return { lines: [applyRename(from, to)] };
   }
   if (verb === "build") {
     if (api.preview) return { lines: ["Building needs the LabForge desktop app."] };
-    return { lines: [await buildPdf(signal)] };
+    return { lines: [await buildPdf()] };
   }
   if (verb === "cancel") {
     if (api.preview) return { lines: ["Building needs the LabForge desktop app."] };
@@ -1530,7 +1392,7 @@ async function consoleCommand(input: string, signal?: AbortSignal): Promise<Cons
   }
   if (verb === "files") {
     const visible = active.files.filter(file => file.kind !== "folder" && (prefs.files.showHidden || !file.hidden));
-    return { lines: visible.length ? visible.map((file, index) => ({ marker: `[${index + 1}]`, label: file.path, comment: file.kind })) : ["No files."] };
+    return { lines: visible.length ? visible.map((file, index) => ({ type: "numbered" as const, number: index + 1, label: file.path, comment: file.kind })) : ["No files."] };
   }
   if (verb === "preset" || verb === "language" || verb === "bibliography") return classCommand(verb, arg);
   if (verb === "plots" || verb === "tables") {
@@ -1541,14 +1403,15 @@ async function consoleCommand(input: string, signal?: AbortSignal): Promise<Cons
     // The shell's itemCommand makes list and remove; the report's files are read first, since its items are synchronous.
     try { generatorTerminal.items[verb] = await api.generated(active.id, verb); }
     catch (error) { return { lines: [problemText(error)] }; }
-    return generatorCommands[verb].run(arg, signal);
+    return generatorCommands[verb].run(arg);
   }
   if (verb === "status") {
     const count = active.files.filter(file => file.kind !== "folder" && !file.hidden).length;
     return { lines: [`${active.name}: ${count} ${count === 1 ? "file" : "files"}${active.dirty ? ", unsaved changes" : ""}.`] };
   }
-  return { lines: [`Unknown command: ${typed}. Type help to list commands.`] };
+  return null;
 }
+
 /** What the Plots and Tables panes need from the app: the active report's data files, its desktop calls and Messages. */
 function generatorHost(): GeneratorHost {
   return {
@@ -1588,7 +1451,7 @@ async function generatorCommand(verb: "plots" | "tables" | "plot" | "table", arg
   const items = await api.generated(project.id, kind);
   if (verb === "plots" || verb === "tables") {
     if (!items.length) return { lines: [`No ${folder} yet. Add one with ${kind} add.`] };
-    return { lines: items.map((item, index) => ({ marker: `[${index + 1}]`, label: item.file, comment: listingComment(item) })) };
+    return { lines: items.map((item, index) => ({ type: "numbered" as const, number: index + 1, label: item.file, comment: listingComment(item) })) };
   }
   if (api.preview) return { lines: [`${kind === "plot" ? "Plots" : "Tables"} need the LabForge desktop app.`] };
   const [action, target, ...rest] = args;
@@ -1601,7 +1464,7 @@ async function generatorCommand(verb: "plots" | "tables" | "plot" | "table", arg
   }
   if (kind === "plot" && action === "defaults") {
     const values = readPlotDefaults(editor.text, await api.read(project.id, ".settings.tex"));
-    return { lines: plotDefaults.map(item => { const value = values.get(item.key)!; return { label: item.key, comment: value.custom ? `${value.value}, report override` : value.value }; }) };
+    return { lines: plotDefaults.map(item => { const value = values.get(item.key)!; return { type: "entry" as const, label: item.key, comment: value.custom ? `${value.value}, report override` : value.value }; }) };
   }
   if (kind === "plot" && action === "default") {
     if (!target) return { lines: [`Plot defaults: ${plotDefaults.map(item => item.key).join(", ")}. Type plot defaults to see their values.`] };
@@ -1678,20 +1541,6 @@ function classCommand(verb: "preset" | "language" | "bibliography", arg: string)
   setClassOptions(verb === "bibliography" ? { bibliography: arg === "on" } : { [verb]: arg });
   return { lines: [`${name} set to ${arg}.`] };
 }
-/** Tab completion from the command catalogue: verbs available now, then their first and second words. */
-function complete(line: string): string[] {
-  const welcome = !active;
-  if (!line.includes(" ")) return commands.filter(command => !welcome || availableOnWelcome.has(command.name)).map(command => command.name).filter(name => name.startsWith(line));
-  const parts = line.split(" ");
-  const verb = parts[0];
-  if (parts.length === 3 && verb === "files") {
-    const choices = parts[1] === "hidden" ? ["on", "off"] : [];
-    return choices.map(choice => `files ${parts[1]} ${choice}`).filter(item => item.startsWith(line));
-  }
-  if (parts.length !== 2) return [];
-  return (verb === "preset" ? active?.presets ?? [] : firstArguments(verb, welcome)).map(choice => `${verb} ${choice}`).filter(item => item.startsWith(line));
-}
-
 function setupPdfSplitter(): void {
   const split = $("pdf-split");
   split.addEventListener("pointerdown", event => {
@@ -1762,81 +1611,113 @@ function trackWelcomeBox(welcome: HTMLElement, backdrop: HTMLElement): void {
   for (const child of welcome.children) if (child !== backdrop) observer.observe(child);
   measure();
 }
-async function boot(): Promise<void> {
-  window.addEventListener("blur", () => autosave.blurred(projects));
-  window.addEventListener("unload", () => health.dispose(), { once: true });
+/** The Stage: main.tex in the LaTeX editor, the files beside it, and the PDF preview, drawn once into the frame's element. */
+function mountStage(host: HTMLElement): void {
+  host.innerHTML = __LABFORGE_CENTER__;
+  findBar = {
+    root: $("editor-find"), find: $<HTMLInputElement>("editor-find-input"), replace: $<HTMLInputElement>("editor-replace-input"), replaceRow: $("editor-replace-row"), replaceToggle: $<HTMLButtonElement>("editor-replace-toggle"),
+    count: $("editor-find-count"), caseSensitive: $<HTMLButtonElement>("editor-find-case"), wholeWord: $<HTMLButtonElement>("editor-find-word"), regexp: $<HTMLButtonElement>("editor-find-regexp"),
+    previous: $<HTMLButtonElement>("editor-find-previous"), next: $<HTMLButtonElement>("editor-find-next"), close: $<HTMLButtonElement>("editor-find-close"),
+    replaceOne: $<HTMLButtonElement>("editor-replace-one"), replaceEvery: $<HTMLButtonElement>("editor-replace-all"),
+  };
+  findBar.replaceToggle.innerHTML = UI_ICONS.chevronRight;
+  findBar.previous.innerHTML = UI_ICONS.chevronUp;
+  findBar.next.innerHTML = UI_ICONS.chevronDown;
+  findBar.close.innerHTML = UI_ICONS.close;
+  // The menus' keys, read with a report open (the view items carry none on the welcome screen).
+  const shortcuts = collectShortcuts(menuNodes(true));
+  // Find tile tips name the action and its shortcut; the shell's tips read the bare ids (`replace`, `findNext`, `findPrevious`).
+  applyFindTips(findBar, new Map(shortcuts.map(item => [item.id.replace(/^edit\./, ""), item.key])));
+  pdfViewer = new PdfViewer();
+  pdfViewer.onSource = (page, x, y) => { void jumpFromPdf(page, x, y); };
+  supportingViews = new SupportingViews(editorSettings(), prefs.editorFontSize,
+    file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); });
+  editor = new LatexEditor({
+    parent: $("editor-surface"),
+    // Menu accelerators reach the frame's handler, so the editor does not bind them (CodeMirror binds Mod-i, for one).
+    reservedKeys: shortcuts.map(item => item.key),
+    findBar,
+    settings: editorSettings(),
+    onChange: text => editorChanged(text),
+    onCommandInputSource: action => api.commandInputSource(action),
+    onCommandInputContext: active => api.commandInputContext(active),
+    onSelection: () => { renderStatus(); scheduleNavigation(); scheduleFollow(); },
+    onCodeClick: offset => followCode(offset),
+    contextMenu: () => editorMenu(),
+  });
   const closePdf = $<HTMLButtonElement>("pdf-close");
   closePdf.innerHTML = UI_ICONS.close;
   $("pdf-prev").innerHTML = UI_ICONS.chevronLeft; $("pdf-next").innerHTML = UI_ICONS.chevronRight;
   setTip(closePdf, "Close PDF preview.");
   closePdf.addEventListener("click", () => { if (!active) return; active.pdfOpen = false; renderTree(); void loadPdf(); });
-  const welcome = createEmptyState($("canvas-wrap"), { ...forgeApp.document.welcome, newShortcut: shortcutText("CmdOrCtrl+N"),
-    openShortcut: shortcutText("CmdOrCtrl+O"), onNew: () => { void create(); }, onOpen: () => { void open(); } });
-  if (forgeApp.identity.repository) void showUpdateNotice(welcome, infoOptions(__LABFORGE_LOGO__.trimEnd(), __FORGE_VERSION__), forgeApp.identity.repository,
-    { platform: api.preview ? undefined : api.platform, install: api.installUpdate, onProgress: api.onUpdateProgress,
-      storageKey: blockStorageKey(forgeApp, "updates", "preferences"), openSettings: page => showSettings({ pages: settingsPages(), page }) });
-  const backdrop = welcomeSketch();
-  welcome.prepend(backdrop);
-  trackWelcomeBox(welcome, backdrop);
+  setupPdfSplitter();
+}
+
+app = createApp<ProjectView>(PROFILE, {
+  menuBar: MENU_BAR, settings: SETTINGS, logo: __LABFORGE_LOGO__.trimEnd(), version: __FORGE_VERSION__,
+  commands: { catalog, actions: ACTIONS, items: ITEMS, shared: SHARED, workspace: WORKSPACE },
+  // A report is a project in the main process; LabForge opens and adds its tab itself, so create and open give none back.
+  documents: {
+    create: async () => { await create(); return null; },
+    open: async path => { if (path) await openReportAt(path, true); else await open(); return null; },
+    save: async (project, as) => { await save(project, true, as); },
+    close: project => closeReport(project),
+    show: project => { if (project) void activate(project); else if (active) { active = null; setWorkspace(); } },
+  },
+  stage: mountStage,
+  inspector: host => { inspectorHost = host; },
+  // Plots and Tables, between Terminal and Messages: options on the left, code and preview on the right.
+  consolePanes: (["plot", "table"] as const).map(kind => ({
+    name: `${kind}s`, kind: "generator" as const,
+    mount: (host: HTMLElement) => { generatorPanes.push(new GeneratorPane(host, kind, generatorHost())); },
+  })),
+  run: id => runAction(id),
+  command: (verb, arg) => appCommand(verb, arg),
+  toolbar: { search: { name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands()).map(hit => ({ id: hit.id, label: hit.label, category: hit.detail })), onSelect: id => insertById(id) } },
+  status: () => frameStatus(),
+  settingsHosts: { editor: editorPreferences, health },
+  openProblem: location => { void openLocation(location); },
+});
+
+async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
+  window.addEventListener("blur", () => autosave.blurred([...projects()]));
+  window.addEventListener("unload", () => health.dispose(), { once: true });
+  // The welcome page's backdrop: the LaTeX of assets/welcome.tex as the editor draws it.
+  const welcome = $("empty-state");
+  if (welcome) { const backdrop = welcomeSketch(); welcome.prepend(backdrop); trackWelcomeBox(welcome, backdrop); }
   // Reports dropped from Finder or File Explorer open, one after another; the file tree takes the drops made on it.
-  if (api.pathForFile) attachFileDrop($("canvas-wrap"), { accept: [".lfg"], label: "Drop a report to open it.", pathFor: file => api.pathForFile!(file),
+  const pathFor = api.pathForFile ?? frame.desktop?.pathForFile;
+  if (pathFor) attachFileDrop($("center"), { accept: [".lfg"], label: "Drop a report to open it.", pathFor: file => pathFor(file),
     onRefused: text => report(text, "error"),
     onFiles: async dropped => { for (const item of dropped) if (item.path) await openReportAt(item.path); } });
-  applyTheme();
-  document.body.dataset.inspectorSide = prefs.inspectorSide;
-  // macOS desktop: room for the window buttons, except in full screen.
-  applyDesktopClasses(window.labforge);
-  installScrollbars();
-  installTextCaret({ smoothBlink: () => prefs.smoothFieldCaret });
-  setupToolbar();
-  tabs = new DocumentTabs<ProjectView>($("doc-tabs"), { newTitle: forgeApp.document.tabs.newTitle, closeTitle: forgeApp.document.tabs.closeTitle, onNew: () => { void create(); }, onActivate: project => { void activate(project); }, onClose: project => { void close(project); },
-    // Dragging a tab rearranges the open reports; the order is kept for this window only.
-    onReorder: (from, to) => { projects.splice(0, projects.length, ...moveItem(projects, from, to)); renderTabs(); } });
-  status = new StatusBar($("statusbar"), () => { if (!prefs.showBottomPanel) updatePrefs({ showBottomPanel: true }); selectBottom("messages"); });
-  selectBottom = createBottomTabs($("bottom-tabs"), [
-    { name: "terminal", element: $("terminal-pane"), onSelect: () => terminal?.show() },
-    { name: "plots", element: $("plots-pane") }, { name: "tables", element: $("tables-pane") },
-    { name: "messages", element: $("messages-pane"), onSelect: () => { if (prefs.showBottomPanel) active?.logs.markSeen(); messages.refresh(true); updateStatus(); } },
-  ]);
-  $("bottom-tabs").append(clearMessages);
-  terminal = new TerminalPanel($("terminal-pane"), __LABFORGE_LOGO__, __FORGE_VERSION__, { execute: consoleCommand, complete },
-    { appName: forgeApp.identity.name, tagline: forgeApp.identity.purpose, historyStorageKey: terminalHistoryStorageKey(forgeApp), fontSize: () => prefs.terminalFontSize,
-      setFontSize: size => updatePrefs({ terminalFontSize: size }), onFontSizeChange: listener => settingsStore.onSettingsChange(listener),
-      preferences: terminalPreferences, editorPreferences });
-  generatorPanes = [new GeneratorPane($("plots-pane"), "plot", generatorHost()), new GeneratorPane($("tables-pane"), "table", generatorHost())];
-  applyLayout = createPanelLayout({ center: $("center"), inspector: $("inspector"), inspectorSplit: $("inspector-split"), bottom: $("bottom"), bottomSplit: $("bottom-split"),
-    settings: prefs, defaults: { inspectorWidth: 246, bottomPanelHeight: 246 }, save: updatePrefs });
-  selectBottom("terminal");
+  setupInsertTools();
   setEditorSize(prefs.editorFontSize);
-  setupPdfSplitter();
   refreshMenu();
   editorPreferences.subscribe(configureEditors);
-  // The shell's shared settings (Appearance, the plot colours, autosave, the Terminal's options, the break reminder) follow
-  // every installed child app; a change from another app goes through updatePrefs, so the page redraws as for its own.
-  shareSettings(api.sharedSettings, { settings: { settings: prefs, updateSettings: patch => updatePrefs(patch as Partial<Preferences>), onSettingsChange: listener => settingsStore.onSettingsChange(listener) }, terminal: terminalPreferences, editor: editorPreferences, health });
-  document.addEventListener("keydown", event => {
-    if (event.defaultPrevented) return;
-    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
-      const zoom = event.code === "Equal" || event.code === "NumpadAdd" ? "view.zoomIn"
-        : event.code === "Minus" || event.code === "NumpadSubtract" ? "view.zoomOut"
-        : event.code === "Digit1" || event.code === "Numpad1" ? "view.actualSize" : null;
-      if (zoom && active) { event.preventDefault(); void runAction(zoom); return; }
+  frame.store.onSettingsChange(() => editor.refreshDiagnosticColors());
+  // The words added to LabForge's own dictionary before the shell's spelling move once into the personal dictionary.
+  const movedKey = `${settingsStorageKey(forgeApp)}.spelling.moved`;
+  try {
+    if (api.legacyWords && localStorage.getItem(movedKey) === null) {
+      for (const word of await api.legacyWords()) addToDictionary(editorPreferences, word);
+      localStorage.setItem(movedKey, "1");
     }
-    const menu = menuForState(currentMenuState(), { desktop: !api.preview, mac: isMac });
-    // Role items (Cut, Copy, Paste) are not collected; Select all stays native too, so text fields, the editor and the Terminal handle them themselves.
-    for (const shortcut of collectShortcuts(menu)) if (shortcut.id !== "edit.selectAll" && matchesKey(event, shortcut.key)) { event.preventDefault(); void runAction(shortcut.id); return; }
-  });
+  } catch { /* No storage, or no words file: nothing to move. */ }
   api.onOpened(value => { void include(value); });
   api.onOpenRequest?.(file => { void openReportAt(file); });
-  api.onChanged(value => { const hadPdf = projects.find(item => item.id === value.id)?.hasPdf ?? false; const project = updateSnapshot(value); if (project === active && !hadPdf && value.hasPdf && !value.building) void loadPdf(); void checkExternal(project); void checkSupportingExternal(project); });
-  api.onError((id, error) => report(problemText(error), "error", projects.find(item => item.id === id) ?? null));
-  api.onCommand(id => { void runAction(id); });
-  api.onCloseRequest(() => { void (async () => { for (const project of [...projects]) if (!(await close(project))) { api.closeCancel(); return; } api.closeReady(); })(); });
-  for (const value of await api.listOpen()) updateSnapshot(value);
+  api.onChanged(value => {
+    const hadPdf = projects().find(item => item.id === value.id)?.hasPdf ?? false;
+    const project = updateSnapshot(value);
+    if (project === active && !hadPdf && value.hasPdf && !value.building) void loadPdf();
+    void checkExternal(project); void checkSupportingExternal(project);
+  });
+  api.onError((_id, error) => report(problemText(error), "error"));
+  api.onCloseRequest(() => { void (async () => { for (const project of [...projects()]) if (!(await close(project))) { api.closeCancel(); return; } api.closeReady(); })(); });
   // Checked before the first report opens, so its Messages show the warning at once.
   try { const tex = await api.checkTex("xelatex"); texWarning = tex.ok ? "" : tex.message; texLink = tex.ok ? null : { url: tex.url }; } catch { texWarning = ""; }
-  for (const project of projects) warnTex(project);
-  if (projects.length) await activate(projects[0]); else setWorkspace();
+  for (const value of await api.listOpen()) await include(value);
+  if (!projects().length) setWorkspace();
   await restoreDrafts();
 }
-void boot().catch(error => { const empty = document.getElementById("empty-state"); if (empty) empty.textContent = `LabForge could not start: ${String(error)}`; });
+void boot(app).catch(error => { const empty = document.getElementById("empty-state"); if (empty) empty.textContent = `LabForge could not start: ${String(error)}`; });
+

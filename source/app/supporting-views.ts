@@ -6,7 +6,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { createViewHeader } from "forge-shell/app/view-header";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
-import { editorOptionExtensions, latexHighlight, latexLanguage, spellingContextMenu } from "./latex-editor";
+import { editorOptionExtensions, latexHighlight, latexLanguage } from "./latex-editor";
 import type { EditorSettings } from "./editor-settings";
 import { FindController, createFindBar } from "forge-shell/app/find-bar";
 import { supportingFileEditable } from "./supporting-file-rules";
@@ -91,10 +91,6 @@ export class SupportingViews {
       ...((Object.keys(optionContent) as (keyof typeof optionContent)[]).map(key => compartments[key].of(optionContent[key]))),
       EditorState.readOnly.of(!editable), EditorView.editable.of(editable),
       EditorView.contentAttributes.of({ "aria-label": `${path} editor`, autocapitalize: "off", autocorrect: "off" }),
-      EditorView.domEventHandlers({
-        contextmenu: (event, view) => spellingContextMenu(view, event, this.settings.spellcheck),
-        keydown: (event, view) => event.shiftKey && event.key === "F10" && spellingContextMenu(view, event, this.settings.spellcheck),
-      }),
       EditorView.updateListener.of(update => {
         if (!update.docChanged) return;
         if (!file) return;

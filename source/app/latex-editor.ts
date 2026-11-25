@@ -24,7 +24,9 @@ import type { BuildDiagnostic } from "../engine/tex-diagnostics";
 import { texCommandNames } from "./tex-names";
 import { CommandLanguageSession } from "./command-language";
 import { mathAtCursor } from "./math-preview";
-import { proseWords } from "./spell-check";
+import { proseRanges } from "./spell-check";
+import { editorSpelling, type Speller } from "forge-shell/app/editor-spelling";
+import type { EditorPreferences } from "forge-shell/app/editor-preferences";
 import { escaped, sourceRegions } from "./source-reader";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 
@@ -250,85 +252,19 @@ const commandHover = hoverTooltip((view, position) => {
 /* Source and build problems mark the exact text with a quiet tint and straight underline; hover explains it. */
 
 const problemMark = Decoration.mark({ class: "cm-texError" });
-const spellingMark = Decoration.mark({ class: "cm-spellingError" });
-const setSpelling = StateEffect.define<DecorationSet>();
-const spelling = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update: (value, tr) => {
-    if (tr.docChanged) value = Decoration.none;
-    for (const effect of tr.effects) if (effect.is(setSpelling)) value = effect.value;
-    return value;
-  },
-  provide: field => EditorView.decorations.from(field),
-});
-/* Spelling answers are cached per word for the session; Add to dictionary and Ignore update the cache directly. */
-const spellCache = new Map<string, boolean>();
-const recheckSpelling = StateEffect.define<null>();
-/** Debounced desktop spelling sends only prose words, from the app's own dictionaries, and never starts TeX. */
-export const proseSpellcheck: Extension = [spelling, sourceRegions, ViewPlugin.fromClass(class {
-  private timer: number | undefined;
-  constructor(private view: EditorView) { this.schedule(); }
-  update(update: ViewUpdate): void {
-    if (update.docChanged || update.transactions.some(tr => tr.effects.some(effect => effect.is(recheckSpelling)))) this.schedule();
-  }
-  destroy(): void { if (this.timer !== undefined) clearTimeout(this.timer); }
-  private schedule(): void {
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    const doc = this.view.state.doc;
-    this.timer = window.setTimeout(async () => {
-      this.timer = undefined;
-      const check = window.labforge?.misspelledWords;
-      if (!check || this.view.state.doc !== doc) return;
-      const words = proseWords(doc.toString(), this.view.state.field(sourceRegions));
-      const unknown = [...new Set(words.map(item => item.word))].filter(word => !spellCache.has(word));
-      if (unknown.length) {
-        let wrong: string[];
-        try { wrong = await check(unknown); } catch { return; }
-        const marked = new Set(wrong);
-        for (const word of unknown) spellCache.set(word, marked.has(word));
-      }
-      if (this.view.state.doc !== doc) return;
-      const ranges = words.filter(item => spellCache.get(item.word)).map(item => spellingMark.range(item.from, item.to));
-      this.view.dispatch({ effects: setSpelling.of(Decoration.set(ranges)) });
-    }, 180);
-  }
-})];
-
-/** Offer replacements, Add to dictionary and Ignore only for a word marked as misspelled. */
-export function spellingContextMenu(view: EditorView, event: MouseEvent | KeyboardEvent, enabled: boolean): boolean {
-  const bridge = window.labforge;
-  if (!enabled || !bridge?.wordSuggestions) return false;
-  const pointer = "clientX" in event && !!(event.clientX || event.clientY);
-  const position = pointer ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : view.state.selection.main.head;
-  if (position === null) return false;
-  let marked = false;
-  view.state.field(spelling).between(position, position, (from, to) => { if (position >= from && position <= to) marked = true; });
-  const item = marked ? proseWords(view.state.doc.toString()).find(word => position >= word.from && position <= word.to) : undefined;
-  if (!item) return false;
-  event.preventDefault();
-  const original = view.state.doc;
-  const caret = pointer ? null : view.coordsAtPos(position);
-  const x = pointer ? event.clientX : caret?.left ?? 0;
-  const y = pointer ? event.clientY : caret?.bottom ?? 0;
-  const accept = (keep: ((word: string) => Promise<void>) | undefined) => async () => {
-    spellCache.set(item.word, false);
-    view.dispatch({ effects: recheckSpelling.of(null) });
-    try { await keep?.(item.word); } catch { /* The word stays accepted for this session. */ }
-  };
-  void bridge.wordSuggestions(item.word).catch(() => [] as string[]).then(choices => {
-    if (view.state.doc !== original) return;
-    showContextMenu(x, y, [
-      ...(choices.length ? choices.map(label => ({ label, action: () => {
-        if (view.state.doc !== original) return;
-        view.dispatch({ changes: { from: item.from, to: item.to, insert: label }, selection: { anchor: item.from + label.length }, userEvent: "input" });
-        view.focus();
-      } })) : [{ label: "No spelling suggestions" }]),
-      { label: "", separator: true },
-      { label: "Add to dictionary", action: accept(bridge.addWord) },
-      { label: "Ignore", action: accept(bridge.ignoreWord) },
-    ]);
-  });
-  return true;
+/*
+ * Spell check is the shell's (editorSpelling): the desktop's English and Greek dictionaries, the wavy underline, and the
+ * spelling menu on a right-click or Shift+F10. LabForge gives only where the prose is: the text of the document body
+ * outside commands, keys, references, paths and math (spell-check.ts). main.ts connects the desktop and the preferences.
+ */
+let spellingHost: { speller: Speller; preferences: EditorPreferences } | null = null;
+export function connectSpelling(speller: Speller | null, preferences: EditorPreferences): void {
+  spellingHost = speller ? { speller, preferences } : null;
+}
+const latexProse = (state: EditorState) => proseRanges(state.doc.toString(), state.field(sourceRegions, false) ?? undefined);
+/** The shell's spell check over the prose of a LaTeX text, or none without the desktop's spelling. */
+export function proseSpellcheck(): Extension {
+  return spellingHost ? [sourceRegions, Prec.high(editorSpelling(spellingHost.speller, spellingHost.preferences, latexProse))] : [];
 }
 const setSourceProblems = StateEffect.define<TexProblem[]>();
 const setBuildProblems = StateEffect.define<TexProblem[]>();
@@ -590,9 +526,10 @@ export function editorOptionExtensions(s: EditorSettings, fontSize: number) {
     smoothCaret: s.smoothCaret ? EditorView.editorAttributes.of({ class: "cm-smoothCaret" }) : [],
     minimap: s.minimap ? showMinimap.of({ create: () => ({ dom: document.createElement("div") }), displayText: "blocks", showOverlay: "always" }) : [],
     cursorMargin: s.caretMargin ? EditorView.scrollMargins.of(view => ({ top: view.defaultLineHeight * 3, bottom: view.defaultLineHeight * 3 })) : [],
-    selectionWhitespace: s.selectionWhitespace ? selectionWhitespace : [],
+    // Whitespace none, in selection or everywhere (shell 2.7.5): LabForge draws it in the selection only for now.
+    selectionWhitespace: s.whitespace !== "none" ? selectionWhitespace : [],
     activeLine: s.activeLine ? [activeLineHighlight, highlightActiveLineGutter()] : [],
-    spellcheck: [EditorView.contentAttributes.of({ spellcheck: "false" }), ...(s.spellcheck ? [proseSpellcheck] : [])],
+    spellcheck: [EditorView.contentAttributes.of({ spellcheck: "false" }), ...(s.spellcheck ? [proseSpellcheck()] : [])],
     tabSize: [EditorState.tabSize.of(s.tabSize), indentUnit.of(" ".repeat(s.tabSize))],
     zoom: zoomTheme(fontSize),
   };
@@ -665,7 +602,6 @@ export class LatexEditor {
       EditorView.contentAttributes.of({ "aria-label": "LaTeX source editor", autocapitalize: "off", autocorrect: "off" }),
       EditorView.domEventHandlers({
         contextmenu: event => {
-          if (spellingContextMenu(this.view, event, this.settings.spellcheck)) return true;
           const entries = options.contextMenu?.() ?? [];
           if (!entries.length) return false;
           event.preventDefault();
@@ -676,7 +612,6 @@ export class LatexEditor {
         drop: event => !!event.dataTransfer && Array.from(event.dataTransfer.types).includes("Files"),
         focus: () => { this.reportCommandInputContext(this.settings.commandLanguage); this.scheduleMathPreview(); return false; },
         keydown: event => {
-          if (event.shiftKey && event.key === "F10" && spellingContextMenu(this.view, event, this.settings.spellcheck)) return true;
           if (this.settings.commandLanguage && /^(?:Escape|Tab|Enter|Backspace|Delete|Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(event.key)) this.commandInput.stop();
           return false;
         },

@@ -4,7 +4,8 @@
 
 /* Parts adapted from another child app of forge-shell. Copyright (C) Ioannis Kostoulis. Licensed under the GNU General Public License v2 or later. */
 /* Licensed under the GNU General Public License v2 or later. See LICENSE. */
-#canvas-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; background: var(--well); }
+/* LabForge's Stage fills the frame's Stage (#stage, a positioned block), so it is laid over it rather than flexed in it. */
+#canvas-wrap { position: absolute; inset: 0; min-height: 0; display: flex; flex-direction: column; background: var(--well); }
 #writing-workspace { position: absolute; inset: 0; display: flex; min-width: 0; }
 #writing-workspace[hidden], #pdf-side[hidden], #pdf-split[hidden] { display: none; }
 #editor-side, #pdf-side { min-width: 0; display: flex; flex-direction: column; }

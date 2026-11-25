@@ -13,9 +13,12 @@ export const settingsHost: {
   setLatex(change: Partial<LatexEditorOptions>): void;
   plotColours(): string;
   setPlotColours(id: string): void;
+  showHidden(): boolean;
+  setShowHidden(show: boolean): void;
 } = {
   latex: () => latexEditorDefaults, setLatex: () => {},
   plotColours: () => plotPaletteRow.default ?? "black", setPlotColours: () => {},
+  showHidden: () => false, setShowHidden: () => {},
 };
 
 export const SETTINGS = defineSettings({
@@ -26,6 +29,9 @@ export const SETTINGS = defineSettings({
       type: "choice", id: "plot-colours", name: plotPaletteRow.label ?? "Plot colours", tip: plotPaletteRow.tip ?? "", default: plotPaletteRow.default ?? "black",
       options: plotColorChoices.map(({ id, name }) => ({ id, name })), command: null,
       value: () => settingsHost.plotColours(), set: id => settingsHost.setPlotColours(id),
+    }] }, { name: "Files", items: [{
+      type: "toggle", id: "hidden-files", name: "Show hidden files", tip: "Lists dot files such as .settings.tex and .labforge.cls in the inspector.", default: false,
+      command: on => `files hidden ${on ? "on" : "off"}`, value: () => settingsHost.showHidden(), set: on => settingsHost.setShowHidden(on),
     }] }],
     // LabForge's LaTeX options, after the shell's editor groups; each is also a command of its own (`mathpreview on`).
     editor: [{ name: "LaTeX", items: latexToggles.map(toggle => ({

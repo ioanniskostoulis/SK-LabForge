@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell, utilityProcess, type UtilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell, utilityProcess } from "electron";
 import * as fs from "node:fs";
 import * as childProcess from "node:child_process";
 import { readdir, writeFile } from "node:fs/promises";
@@ -12,12 +12,12 @@ import { registerUpdater } from "forge-shell/desktop/updater";
 import { registerExportIpc } from "forge-shell/desktop/export-main";
 import type { ExportFormat } from "forge-shell/app/export-plan";
 import { untitledName } from "forge-shell/app/documents";
-import { AUTOSAVE_CHOICES, type AutosaveChoice } from "forge-shell/app/saving";
 import { markPackageFolder, nodePackageFolderIo, packageFolderOf, packageOpenerExtension } from "forge-shell/desktop/package-folder";
 import { forgeApp } from "../app/profile";
-import { menuForState, type MenuState } from "../app/menu-definition";
-import { editorDefaults, restoreEditorOptions } from "../app/editor-settings";
-import { filesDefaults, restoreFilesSettings } from "../app/file-settings";
+import type { MenuNode } from "forge-shell/app/menus";
+import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
+import { DesktopWindowState } from "forge-shell/desktop/window-state";
+import { registerSpelling, spellingPaths } from "forge-shell/desktop/spelling-main";
 import { addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
 import { buildProjectPdf } from "../engine/tex-build";
 import { pdfAt, sourceAt } from "../engine/synctex";
@@ -31,7 +31,6 @@ import { presetNames } from "../app/document-class";
 import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
 import { sharedSettingsArgument } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
-import { APPEARANCES } from "forge-shell/app/shell-preferences";
 
 /** The development server's address in a development run; a packaged app loads its own files. */
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL : undefined;
@@ -82,39 +81,15 @@ let closeRequested = false;
 let quitAfterClose = false;
 /** Whether a report in the window has unsaved work, as the renderer last said; an update waits for it. */
 let rendererEdited = false;
-let menuState: MenuState = { hasReport: false, showInspector: true, showBottomPanel: true, editor: editorDefaults, files: filesDefaults, appearance: "dark" };
 type InputSourceBridge = { begin(handle?: Buffer): boolean; restore(): boolean };
 let inputSourceBridge: InputSourceBridge | null | undefined;
 let commandEditorActive = false;
 
-/* Spelling runs in a utility process with the dictionaries in the app's resources; added words are kept for every report. */
-let speller: UtilityProcess | null = null;
-let spellRequest = 0;
-const spellPending = new Map<number, { resolve: (words: string[]) => void; reject: (error: Error) => void }>();
+/* Spelling is the shell's (registerSpelling, below). The words added before it, kept in this file, move once into the
+   personal dictionary of the editor preferences (`spell:legacy-words`). */
 const addedWordsFile = () => path.join(app.getPath("userData"), "spelling-words.txt");
 function addedWords(): string[] {
   try { return fs.readFileSync(addedWordsFile(), "utf8").split(/\r?\n/).filter(Boolean); } catch { return []; }
-}
-function spelling(request: { kind: "check"; words: string[] } | { kind: "suggest"; word: string } | { kind: "accept"; words: string[] }): Promise<string[]> {
-  if (!speller) {
-    const child = utilityProcess.fork(path.join(__dirname, "spell-worker.cjs"), [resourceFolder("spelling")], { serviceName: "LabForge spelling" });
-    speller = child;
-    child.on("message", (message: { id: number; result?: string[]; error?: string }) => {
-      const pending = spellPending.get(message.id);
-      if (!pending) return;
-      spellPending.delete(message.id);
-      if (message.error) pending.reject(new Error(message.error)); else pending.resolve(message.result ?? []);
-    });
-    child.on("exit", () => {
-      if (speller === child) speller = null;
-      for (const pending of spellPending.values()) pending.reject(new Error("The spelling process stopped. Edit the text to check it again."));
-      spellPending.clear();
-    });
-    const words = addedWords();
-    if (words.length) child.postMessage({ id: ++spellRequest, kind: "accept", words });
-  }
-  const id = ++spellRequest;
-  return new Promise((resolve, reject) => { spellPending.set(id, { resolve, reject }); speller!.postMessage({ id, ...request }); });
 }
 
 /** Complete the switch in Electron's process before the next key can arrive. */
@@ -209,11 +184,13 @@ function markReport(session: Session): void {
   try { markPackageFolder(session.project.archive, { extension, icon: process.execPath, infoTip: forgeApp.desktop.document.description, io: nodePackageFolderIo(fs, childProcess) }); }
   catch { /* A folder that cannot take the marks still opens through File › Open. */ }
 }
-function command(id: string): void { window?.webContents.send("app:command", id); }
-function installMenu(): void {
+/** A native menu click, sent to the page as the shell's bridge hears it (`onCommand`). */
+function command(id: string): void { window?.webContents.send("command", id); }
+/** The native menu bar, from the menus the page draws (the shell's `setMenu`). */
+function installMenu(nodes: MenuNode[]): void {
   // Windows draws the menus in the page, beside the native window controls; no native menu bar is installed.
   if (!usesNativeMenu(process.platform)) { Menu.setApplicationMenu(null); return; }
-  const template = createNativeMenuTemplate(menuForState(menuState, { desktop: true, mac: process.platform === "darwin" }), { productName: forgeApp.identity.productName, isMac: process.platform === "darwin", isPackaged: app.isPackaged,
+  const template = createNativeMenuTemplate(nodes, { productName: forgeApp.identity.productName, isMac: process.platform === "darwin", isPackaged: app.isPackaged,
     onCommand: (id) => command(id) });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]));
 }
@@ -231,7 +208,6 @@ function createWindow(): void {
   window.webContents.on("before-input-event", (_event, input) => {
     if (commandEditorActive && input.type === "keyDown" && input.key === "\\" && !input.meta && !input.control) commandInputSource("begin");
   });
-  installMenu();
   if (devUrl) void window.loadURL(new URL("/index.html", devUrl).href);
   else void window.loadFile(path.join(__dirname, "../app/index.html"));
   window.on("close", event => {
@@ -335,13 +311,7 @@ ipcMain.handle("project:close", (_event, id: string) => { dispose(selected(id));
 ipcMain.handle("project:files", (_event, id: string) => listProjectFiles(selected(id).project));
 ipcMain.handle("project:read", (_event, id: string, file: string) => readProjectText(selected(id).project, file));
 ipcMain.handle("app:copy-text", (_event, text: string) => { clipboard.writeText(text); });
-ipcMain.handle("spell:check", (_event, words: string[]) => spelling({ kind: "check", words }));
-ipcMain.handle("spell:suggest", (_event, word: string) => spelling({ kind: "suggest", word }));
-ipcMain.handle("spell:ignore", (_event, word: string) => spelling({ kind: "accept", words: [word] }));
-ipcMain.handle("spell:add", async (_event, word: string) => {
-  if (!addedWords().includes(word)) fs.appendFileSync(addedWordsFile(), `${word}\n`);
-  await spelling({ kind: "accept", words: [word] });
-});
+ipcMain.handle("spell:legacy-words", () => addedWords());
 ipcMain.on("app:command-input-source", (event, action: "begin" | "restore") => {
   if (window && event.sender === window.webContents && (action === "begin" || action === "restore")) commandInputSource(action);
 });
@@ -478,20 +448,21 @@ ipcMain.handle("project:cancel-build", (_event, id: string) => { const session =
 ipcMain.on("app:close-ready", () => { closeAllowed = true; window?.close(); });
 ipcMain.on("app:edited", (event, edited: unknown) => { if (event.sender === window?.webContents) rendererEdited = edited === true; });
 ipcMain.on("app:close-cancel", () => { closeRequested = false; quitAfterClose = false; });
-ipcMain.on("app:menu-state", (event, state: MenuState) => {
-  if (event.sender !== window?.webContents || !state || typeof state.hasReport !== "boolean" ||
-      typeof state.showInspector !== "boolean" || typeof state.showBottomPanel !== "boolean" ||
-      !(APPEARANCES as readonly unknown[]).includes(state.appearance)) return;
-  // The renderer's editor options are re-validated, so an invalid value falls back to its default.
-  const next: MenuState = { hasReport: state.hasReport, showInspector: state.showInspector,
-    showBottomPanel: state.showBottomPanel, editor: restoreEditorOptions(state.editor), files: restoreFilesSettings(state.files), appearance: state.appearance,
-    building: state.building === true, pdfFollow: state.pdfFollow === true, buildOnSave: state.buildOnSave === true,
-    recent: Array.isArray(state.recent) ? state.recent.filter((item): item is string => typeof item === "string").slice(0, 10) : [],
-    autosave: AUTOSAVE_CHOICES.includes(state.autosave as AutosaveChoice) ? state.autosave : "off" };
-  if (JSON.stringify(next) === JSON.stringify(menuState)) return;
-  menuState = next;
-  installMenu();
+// The main-process IPC every Forge app shares: the native menu from the page, the title, recent documents. LabForge has
+// one window and saves its reports through its own project calls, so the shell's text-file writes are refused.
+registerShellMainIpc(ipcMain, {
+  windows: new DesktopWindowState(),
+  windowFor: event => (window && event.sender.id === window.webContents.id ? window : null),
+  focusedWindow: () => BrowserWindow.getFocusedWindow(),
+  installMenu,
+  newWindow: () => { window?.show(); window?.focus(); },
+  canWriteFile: () => false,
+  writeFile: () => Promise.reject(new Error("LabForge saves reports through its project files.")),
+  addRecentDocument: file => app.addRecentDocument(file),
 });
+// The shell's English and Greek spelling, in a utility process that loads the dictionaries on the first check.
+registerSpelling(ipcMain, { fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options), serviceName: `${forgeApp.identity.name} spelling`,
+  ...spellingPaths({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, desktopDir: __dirname }) });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

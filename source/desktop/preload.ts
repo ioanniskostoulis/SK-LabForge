@@ -1,14 +1,18 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
+// Electron preload: `window.forge`, the shell's desktop bridge (menus, title bar, updates, export, spelling, shared
+// settings), and beside it `window.labforge`, LabForge's own calls for its report projects.
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import type { MenuState } from "../app/menu-definition";
+import { createDesktopBridge, type ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { createSharedSettingsFile, sharedSettingsPath } from "forge-shell/desktop/shared-settings-file";
 
 // The settings every installed child app shares; the main process passes their file (sharedSettingsArgument).
 const sharedPath = sharedSettingsPath(process.argv);
+const bridge: ForgeDesktopBridge<"lfg"> = createDesktopBridge<"lfg">(ipcRenderer, process.platform as ForgeDesktopBridge["platform"], require("../../package.json").version, webUtils,
+  sharedPath ? createSharedSettingsFile(sharedPath) : undefined);
+contextBridge.exposeInMainWorld("forge", bridge);
 
 contextBridge.exposeInMainWorld("labforge", {
   platform: process.platform,
-  sharedSettings: sharedPath ? createSharedSettingsFile(sharedPath) : undefined,
   listOpen: () => ipcRenderer.invoke("project:list-open"),
   create: (options?: { plotColors?: string }) => ipcRenderer.invoke("project:new", options),
   open: () => ipcRenderer.invoke("project:open"),
@@ -24,27 +28,20 @@ contextBridge.exposeInMainWorld("labforge", {
   files: (id: string) => ipcRenderer.invoke("project:files", id),
   read: (id: string, file: string) => ipcRenderer.invoke("project:read", id, file),
   copyText: (text: string) => ipcRenderer.invoke("app:copy-text", text),
-  misspelledWords: (words: string[]) => ipcRenderer.invoke("spell:check", words),
-  wordSuggestions: (word: string) => ipcRenderer.invoke("spell:suggest", word),
-  addWord: (word: string) => ipcRenderer.invoke("spell:add", word),
-  ignoreWord: (word: string) => ipcRenderer.invoke("spell:ignore", word),
+  /** The words added to LabForge's own dictionary before the shell's spelling, to move into the editor preferences once. */
+  legacyWords: () => ipcRenderer.invoke("spell:legacy-words"),
   commandInputSource: (action: "begin" | "restore") => { ipcRenderer.send("app:command-input-source", action); return true; },
   commandInputContext: (active: boolean) => ipcRenderer.send("app:command-input-context", active),
   write: (id: string, file: string, content: string) => ipcRenderer.invoke("project:write", id, file, content),
   rename: (id: string, from: string, to: string) => ipcRenderer.invoke("project:rename", id, from, to),
   mkdir: (id: string, folder: string) => ipcRenderer.invoke("project:mkdir", id, folder),
   copy: (id: string, from: string, to: string) => ipcRenderer.invoke("project:copy", id, from, to),
-  setTitleBar: (colors: { color: string; symbolColor: string }) => ipcRenderer.send("setTitleBar", colors),
   add: (id: string, folder: string) => ipcRenderer.invoke("project:add", id, folder),
   addDropped: (id: string, folder: string, files: File[]) => ipcRenderer.invoke("project:add-paths", id, folder, files.map(file => webUtils.getPathForFile(file)).filter(Boolean)),
   external: (id: string, file: string) => ipcRenderer.invoke("project:external", id, file),
   reveal: (id: string, file: string) => ipcRenderer.invoke("project:reveal", id, file),
   trash: (id: string, file: string) => ipcRenderer.invoke("project:trash", id, file),
   exportZipBytes: (id: string) => ipcRenderer.invoke("project:export-bytes", id),
-  exportDialog: (name: string, formats?: string[]) => ipcRenderer.invoke("exportDialog", name, formats),
-  exportFolder: (title?: string) => ipcRenderer.invoke("exportFolder", title),
-  exportFolderNames: (path: string) => ipcRenderer.invoke("exportFolderNames", path),
-  writeExport: (path: string, bytes: Uint8Array, originals?: string[], replace?: boolean) => ipcRenderer.invoke("writeExport", path, bytes, originals, replace),
   contents: (id: string) => ipcRenderer.invoke("project:contents", id),
   pdf: (id: string) => ipcRenderer.invoke("project:pdf", id),
   build: (id: string) => ipcRenderer.invoke("project:build", id),
@@ -65,14 +62,8 @@ contextBridge.exposeInMainWorld("labforge", {
   onOpened: (callback: (project: unknown) => void) => ipcRenderer.on("project:opened", (_event, project) => callback(project)),
   onChanged: (callback: (project: unknown) => void) => ipcRenderer.on("project:changed", (_event, project) => callback(project)),
   onError: (callback: (id: string, error: string) => void) => ipcRenderer.on("project:error", (_event, id, error) => callback(id, error)),
-  onCommand: (callback: (id: string) => void) => ipcRenderer.on("app:command", (_event, id) => callback(id)),
-  updateMenuState: (state: MenuState) => ipcRenderer.send("app:menu-state", state),
   setEdited: (edited: boolean) => ipcRenderer.send("app:edited", edited),
   onCloseRequest: (callback: () => void) => ipcRenderer.on("app:close-request", callback),
-  onFullScreen: (callback: (on: boolean) => void) => ipcRenderer.on("fullScreen", (_event, on: boolean) => callback(on)),
   closeReady: () => ipcRenderer.send("app:close-ready"),
   closeCancel: () => ipcRenderer.send("app:close-cancel"),
-  installUpdate: (asset: unknown) => ipcRenderer.invoke("installUpdate", asset),
-  onUpdateProgress: (fn: (progress: { done: number; total: number }) => void) =>
-    ipcRenderer.on("updateProgress", (_event, progress) => fn(progress)),
 });

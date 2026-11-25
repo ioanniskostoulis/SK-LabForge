@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import type { ConsoleListItem } from "forge-shell/app/terminal";
+import type { ConsoleRow } from "forge-shell/app/terminal";
 import { commandCategories, standardCommands, type TexCommand } from "./tex-commands";
 import { reportPackages, type ReportPackages } from "./report-packages";
 
@@ -144,19 +144,18 @@ export const frameworkCommandNames: string[] = frameworkCommands.map(command => 
 /** The topics of `latex <topic>` besides a command name. */
 export const latexTopics = [...commandCategories, "packages", "custom"] as const;
 
-const listing = (commands: readonly FrameworkCommand[]): ConsoleListItem[] => {
-  const width = Math.max(12, ...commands.map(command => command.name.length + 1));
-  return commands.map(command => ({ label: command.name, comment: command.description.replace(/;.*$/, ""), labelWidth: width }));
-};
+/** The commands as Terminal entries; the shell sizes the label column. */
+const listing = (commands: readonly FrameworkCommand[]): ConsoleRow[] =>
+  commands.map(command => ({ type: "entry", label: command.name, comment: command.description.replace(/;.*$/, "") }));
+const row = (label: string, comment: string): ConsoleRow => ({ type: "entry", label, comment });
 
 /** `latex` lists LabForge's commands; topics list indexed commands, report packages or custom commands; `latex <command>` shows one entry. Returns `null` for an unknown name. */
-export function latexHelp(arg: string): (string | ConsoleListItem)[] | null {
+export function latexHelp(arg: string): (string | ConsoleRow)[] | null {
   const topic = arg.trim().replace(/^\\/, "").toLowerCase();
   if (!topic) return ["latex <command> for details.", `latex <topic> lists more: ${latexTopics.join(", ")}.`, ...listing(frameworkCommands)];
   if (topic === "packages") {
-    const width = Math.max(12, ...packages.included.map(item => item.name.length + 1), ...packages.added.map(name => name.length + 1));
-    return ["Included by LabForge:", ...packages.included.map(item => ({ label: item.name, comment: `${item.description}; ${item.gives}`, labelWidth: width })),
-      "Added in this report:", ...(packages.added.length ? packages.added.map(name => ({ label: name, comment: "Declared in main.tex", labelWidth: width })) : ["No additional packages declared."])];
+    return ["Included by LabForge:", ...packages.included.map(item => row(item.name, `${item.description}; ${item.gives}`)),
+      "Added in this report:", ...(packages.added.length ? packages.added.map(name => row(name, "Declared in main.tex")) : ["No additional packages declared."])];
   }
   if (topic === "custom") return customCommands.length ? ["The commands this report defines.", ...listing(customCommands)] : ["No custom commands yet. Add one with latex new or in the preamble of main.tex."];
   if ((commandCategories as readonly string[]).includes(topic)) return listing(availableCommands().filter((command): command is TexCommand => "category" in command && command.category === topic));
@@ -165,9 +164,9 @@ export function latexHelp(arg: string): (string | ConsoleListItem)[] | null {
   const keys = commandKeys(command);
   const source = (command as Partial<TexCommand>).package;
   return [
-    { label: command.syntax, comment: command.description },
-    ...(source ? [{ label: "From", comment: source }] : []),
-    ...(keys.length ? [{ label: "Keys", comment: "", subdued: true }, ...keys.map(key => ({ label: key.name, comment: key.description, indent: 1 }))] : []),
-    { label: "Example", comment: command.example },
+    row(command.syntax, command.description),
+    ...(source ? [row("From", source)] : []),
+    ...(keys.length ? ["Keys:", ...keys.map((key): ConsoleRow => ({ type: "usage", depth: 1, label: key.name, comment: key.description }))] : []),
+    { type: "example", text: command.example },
   ];
 }
