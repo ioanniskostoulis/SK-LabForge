@@ -4,7 +4,7 @@
 import { addToPreamble, preambleRange, preambleText } from "../engine/preamble";
 import { presetValues, readClassOptions } from "./document-class";
 import type { PlotSeries, PlotSettings, TableSettings } from "../engine/generators";
-import { DATA_PALETTES, type DataPaletteChoice, type DataPaletteRowOptions } from "forge-shell/app/data-palettes";
+import { DATA_PALETTES, type DataPaletteChoice, type DataPaletteRowOptions } from "forge-shell/app/colour-palettes";
 
 export type GeneratedListing = { name: string; file: string; settings: PlotSettings | TableSettings | null; stale: boolean; missing: string[] };
 

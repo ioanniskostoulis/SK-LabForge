@@ -212,14 +212,14 @@
 % `color` is the Standard set.
 \prop_const_from_keyval:Nn \c_lf_plot_palettes_prop
   {
-    color = { 000000, C0504D, 4F81BD, 9BBB59, 8064A2, F79646, 7F7F7F },
-    standard = { 000000, C0504D, 4F81BD, 9BBB59, 8064A2, F79646, 7F7F7F },
-    colour-blind-safe = { 000000, E69F00, 56B4E9, 009E73, C9B000, 0072B2, D55E00, CC79A7 },
-    bright = { 3F6FB5, E3566B, 2C8C3C, C2A935, 4CB8DC, A3326E, 8C8C8C },
-    jewel = { 0F52BA, C0143C, 00875A, 7B2CBF, D98E04, 0E7C86, A4285C },
-    orchid = { 2E1A47, E0218A, 9B30FF, 4F5BFF, 0096D6, FF4FA3, C13BE0, 6A1FB0 },
-    ocean = { 0B2545, 1F6FB2, 0FA3B1, 2A9D8F, 5E60CE, 3D5A80, 48B5E0 },
-    earth = { 3B2A1A, 8C4A2F, B5651D, 6B7D2A, A68A3E, 4E6E58, 8E5572, 7A6A58 },
+    color = { 000000, D7301F, 2C4FB8, 2C8C3C, 9B30FF, F0731F },
+    standard = { 000000, D7301F, 2C4FB8, 2C8C3C, 9B30FF, F0731F },
+    colour-blind-safe = { 000000, E69F00, 56B4E9, 009E73, C9B000, 0072B2 },
+    bright = { 3F6FB5, E3566B, 2C8C3C, C2A935, 4CB8DC, A3326E },
+    jewel = { 0F52BA, C0143C, 00875A, 7B2CBF, D98E04, 0E7C86 },
+    orchid = { 2E1A47, E0218A, 9B30FF, 4F5BFF, 0096D6, FF4FA3 },
+    ocean = { 0B2545, 1F6FB2, 0FA3B1, 2A9D8F, 5E60CE, 3D5A80 },
+    earth = { 3B2A1A, 8C4A2F, B5651D, 6B7D2A, A68A3E, 4E6E58 },
     greyscale = { 000000, 3D3D3D, 666666, 8C8C8C, B0B0B0 },
   }
 \dim_new:N  \l_lf_indent_dim

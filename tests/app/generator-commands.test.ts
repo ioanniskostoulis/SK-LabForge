@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { withPlotColors } from "../../source/engine/preamble";
 import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotPaletteRow, plotPalettes, plotFromArguments, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "../../source/app/generator-commands";
-import { commands, findCommand } from "../../source/app/commands";
+import { catalog } from "../../source/app/commands";
+
+const { commands } = catalog;
+const findCommand = (name: string) => commands.find(command => command.name === name);
 
 const rule = "% ============================================================";
 /** A main.tex whose preamble holds `preamble`, then the main writing section. */
