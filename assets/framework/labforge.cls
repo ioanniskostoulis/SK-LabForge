@@ -209,18 +209,24 @@
 \clist_new:N \l_lf_plot_palette_clist
 % The data palettes (sets) of the Forge applications, so a plot here and a figure
 % drawn elsewhere take the same colours; a test keeps these equal to the shell's.
-% `color` is the Standard set.
+% `color` is the Standard set. The last 6 are earlier names, which older reports
+% still use; each takes the colours of the set closest to it.
 \prop_const_from_keyval:Nn \c_lf_plot_palettes_prop
   {
-    color = { 000000, D7301F, 2C4FB8, 2C8C3C, 9B30FF, F0731F },
-    standard = { 000000, D7301F, 2C4FB8, 2C8C3C, 9B30FF, F0731F },
-    colour-blind-safe = { 000000, E69F00, 56B4E9, 009E73, C9B000, 0072B2 },
-    bright = { 3F6FB5, E3566B, 2C8C3C, C2A935, 4CB8DC, A3326E },
-    jewel = { 0F52BA, C0143C, 00875A, 7B2CBF, D98E04, 0E7C86 },
-    orchid = { 2E1A47, E0218A, 9B30FF, 4F5BFF, 0096D6, FF4FA3 },
-    ocean = { 0B2545, 1F6FB2, 0FA3B1, 2A9D8F, 5E60CE, 3D5A80 },
-    earth = { 3B2A1A, 8C4A2F, B5651D, 6B7D2A, A68A3E, 4E6E58 },
-    greyscale = { 000000, 3D3D3D, 666666, 8C8C8C, B0B0B0 },
+    color = { 1F77B4, FF7F0E, 2CA02C, D62728, 9467BD, 17BECF },
+    standard = { 1F77B4, FF7F0E, 2CA02C, D62728, 9467BD, 17BECF },
+    okabe-ito = { 0072B2, E69F00, 009E73, D55E00, 56B4E9, CC79A7 },
+    tol-vibrant = { 0077BB, 33BBEE, 009988, EE7733, CC3311, EE3377 },
+    tol-bright = { 4477AA, EE6677, 228833, CCBB44, AA3377 },
+    ibm = { 648FFF, 785EF0, DC267F, FE6100, F5A800 },
+    set-1 = { E41A1C, 377EB8, 4DAF4A, 984EA3, FF7F00, A65628 },
+    greyscale = { 000000, 4D4D4D, 7A7A7A, A3A3A3 },
+    colour-blind-safe = { 0072B2, E69F00, 009E73, D55E00, 56B4E9, CC79A7 },
+    bright = { 4477AA, EE6677, 228833, CCBB44, AA3377 },
+    jewel = { 0077BB, 33BBEE, 009988, EE7733, CC3311, EE3377 },
+    orchid = { 648FFF, 785EF0, DC267F, FE6100, F5A800 },
+    ocean = { 4477AA, EE6677, 228833, CCBB44, AA3377 },
+    earth = { E41A1C, 377EB8, 4DAF4A, 984EA3, FF7F00, A65628 },
   }
 \dim_new:N  \l_lf_indent_dim
 \tl_new:N   \l_lf_caption_align_tl
@@ -285,7 +291,7 @@
     plot-mark-size  .tl_set:N   = \l_lf_plot_mark_tl,
     plot-grid       .choices:nn = { none, major, both }
                                   { \tl_set_eq:NN \l_lf_plot_grid_tl \l_keys_choice_tl },
-    plot-colors     .choices:nn = { black, color, standard, colour-blind-safe, bright, jewel, orchid, ocean, earth, greyscale }
+    plot-colors     .choices:nn = { black, color, standard, okabe-ito, tol-vibrant, tol-bright, ibm, set-1, greyscale, colour-blind-safe, bright, jewel, orchid, ocean, earth }
                                   { \tl_set_eq:NN \l_lf_plot_colors_tl \l_keys_choice_tl },
     plot-legend     .tl_set:N   = \l_lf_plot_legend_tl,
     main-font       .tl_set:N   = \l_lf_main_font_tl,

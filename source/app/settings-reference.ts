@@ -54,6 +54,6 @@ export const settingRows: readonly SettingRow[] = [
   { key: "plot-balance", takes: "a decimal from 0 to 1", initial: "0.5", what: "Blank space on the right of a plot: 0 centres the whole picture, 1 the frame." },
   { key: "plot-mark-size", takes: "a length: 2pt", initial: "2pt", what: "Size of point markers." },
   { key: "plot-grid", takes: "none, major, both", initial: "none", what: "Grid lines." },
-  { key: "plot-colors", takes: "black, color, or a palette: standard, colour-blind-safe, bright, jewel, orchid, ocean, earth, greyscale", initial: "black", what: "Series in black line styles, or in a palette's colours (color is Standard)." },
+  { key: "plot-colors", takes: "black, color, or a palette: standard, okabe-ito, tol-vibrant, tol-bright, ibm, set-1, greyscale", initial: "black", what: "Series in black line styles, or in a palette's colours (color is Standard)." },
   { key: "plot-legend", takes: "a corner such as north~west", initial: "north west", what: "Legend corner; other pgfplots positions are passed through." },
 ];

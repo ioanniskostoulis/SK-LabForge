@@ -1,6 +1,6 @@
 // Adapted from another child app of forge-shell. Copyright (C) Ioannis Kostoulis. Licensed under the GNU General Public License v2 or later.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// One PDF view for the report preview and the Plots and Tables previews. Pan and zoom follow another child app's signal views, without the box
+// The report's PDF view (Plots and Tables use the shell's preview). Pan and zoom follow another child app's signal views, without the box
 // zoom: two-finger scroll or drag moves, pinch, ⌘-scroll or the mouse wheel zooms at the pointer, double-click or Space fits.
 // The pages are stacked in points inside one transformed layer and drawn only near the view, so a long report stays light.
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
@@ -10,11 +10,7 @@ GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url)
 
 /** Page points to stage pixels: pixel = point × scale + origin. Fit follows the stage's size and each new document until the view is zoomed. */
 export type PdfView = { scale: number; ox: number; oy: number; fitting: boolean };
-/** "contain" shows the whole content (a plot); "width" fits the width and scrolls down (a table, a report). */
-export type FitMode = "contain" | "width";
-
 export interface PdfStageOptions {
-  mode(): FitMode;
   /** The view, the pages or the document changed: refresh readouts. */
   changed(): void;
   /** The view changed, by the user or by a fit: remember it. */
@@ -135,27 +131,20 @@ export class PdfStage {
     return { width: Math.max(0, ...this.sizes.map(size => size.width)), height: this.sizes.length ? this.tops[this.tops.length - 1] + this.sizes[this.sizes.length - 1].height : 0 };
   }
 
-  /** In width mode with Fit on, the top and bottom of the content stop at the stage's edges. */
+  /** With Fit on, the top and bottom of the content stop at the stage's edges. */
   private clampY(oy: number, scale: number): number {
     const height = this.stage.clientHeight, tall = this.content().height * scale;
     return clamp(oy, Math.min(margin, height - tall - margin), margin);
   }
 
-  /** Fit the content: a plot whole in the stage, a table or report to its width. `top` starts at the top; otherwise the point at the top of the view stays there. */
+  /** Fit the pages to the stage's width. `top` starts at the top; otherwise the point at the top of the view stays there. */
   fit(top = false): void {
     const content = this.content();
     const width = this.stage.clientWidth, height = this.stage.clientHeight;
     // Not laid out yet (the pane is hidden): the resize observer fits it once it has a size.
     if (!content.width || width <= 0 || height <= 0) { this.view.fitting = true; this.place(); return; }
-    const contain = this.options.mode() === "contain";
-    const across = (width - 2 * margin) / content.width;
-    const scale = clamp(contain ? Math.min(across, (height - 2 * margin) / content.height) : across, minScale, maxScale);
-    let oy: number;
-    if (contain) oy = (height - content.height * scale) / 2;
-    else {
-      const old = this.view;
-      oy = this.clampY(top ? margin : margin - ((margin - old.oy) / old.scale) * scale, scale);
-    }
+    const scale = clamp((width - 2 * margin) / content.width, minScale, maxScale);
+    const oy = this.clampY(top ? margin : margin - ((margin - this.view.oy) / this.view.scale) * scale, scale);
     this.view = { scale, ox: (width - content.width * scale) / 2, oy, fitting: true };
     this.place();
   }
@@ -165,7 +154,7 @@ export class PdfStage {
     if (!this.tops.length) return;
     const index = clamp(number, 1, this.tops.length) - 1;
     const oy = margin - this.tops[index] * this.view.scale;
-    this.view.oy = this.view.fitting && this.options.mode() === "width" ? this.clampY(oy, this.view.scale) : oy;
+    this.view.oy = this.view.fitting ? this.clampY(oy, this.view.scale) : oy;
     this.place();
   }
 
@@ -177,9 +166,9 @@ export class PdfStage {
     this.place();
   }
 
-  /** Move the content by (dx, dy) pixels. A width fit only moves up and down, and stays fitted. */
+  /** Move the content by (dx, dy) pixels. A fitted view only moves up and down, and stays fitted. */
   private move(dx: number, dy: number): void {
-    if (this.view.fitting && this.options.mode() === "width") this.view.oy = this.clampY(this.view.oy + dy, this.view.scale);
+    if (this.view.fitting) this.view.oy = this.clampY(this.view.oy + dy, this.view.scale);
     else { this.view.ox += dx; this.view.oy += dy; this.view.fitting = false; }
     this.place();
   }
@@ -252,7 +241,7 @@ export class PdfStage {
     }
     const middle = this.tops[index] + top + height / 2;
     const oy = this.stage.clientHeight / 2 - middle * this.view.scale;
-    this.view.oy = this.view.fitting && this.options.mode() === "width" ? this.clampY(oy, this.view.scale) : oy;
+    this.view.oy = this.view.fitting ? this.clampY(oy, this.view.scale) : oy;
     this.place();
     if (follow) return;
     this.layer.querySelector(".pdf-sync-mark")?.remove();

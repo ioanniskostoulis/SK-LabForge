@@ -1,5 +1,6 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import test from "node:test";
+import { dataPaletteIdOf } from "forge-shell/app/colour-palettes";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { withPlotColors } from "../../source/engine/preamble";
@@ -41,14 +42,17 @@ test("setting a plot default replaces the key where written, or adds one line to
 
 test("plot colors take black, color or a shared set palette, and the class holds the same colours", () => {
   const colors = plotDefaults.find(item => item.key === "colors")!.pattern;
-  for (const value of ["black", "color", "standard", "colour-blind-safe", "greyscale"]) assert.match(value, colors);
-  for (const value of ["blue-to-red", "colour", "Standard"]) assert.doesNotMatch(value, colors);
+  for (const value of ["black", "color", "standard", "okabe-ito", "set-1", "greyscale"]) assert.match(value, colors);
+  for (const value of ["blue-to-red", "colour", "Standard", "jewel"]) assert.doesNotMatch(value, colors);
   const cls = readFileSync("assets/framework/labforge.cls", "utf8");
-  const held = new Map([...cls.matchAll(/^ {4}([a-z-]+) = \{ ([0-9A-F, ]+) \},$/gm)].map(match => [match[1], match[2].split(", ")]));
+  const held = new Map([...cls.matchAll(/^ {4}([a-z0-9-]+) = \{ ([0-9A-F, ]+) \},$/gm)].map(match => [match[1], match[2].split(", ")]));
   for (const palette of plotPalettes) assert.deepEqual(held.get(palette.id), palette.colours.map(colour => colour.slice(1).toUpperCase()), palette.id);
   assert.deepEqual(held.get("color"), held.get("standard"));
   const choices = /plot-colors\s+\.choices:nn = \{ ([^}]*) \}/.exec(cls)![1].split(", ");
-  assert.deepEqual(choices, ["black", "color", ...plotPalettes.map(palette => palette.id)]);
+  // The class also keeps the earlier names for older reports, each in the colours of the set closest to it.
+  const earlier = ["colour-blind-safe", "bright", "jewel", "orchid", "ocean", "earth"];
+  assert.deepEqual(choices, ["black", "color", ...plotPalettes.map(palette => palette.id), ...earlier]);
+  for (const name of earlier) assert.deepEqual(held.get(name), held.get(dataPaletteIdOf(name)!), name);
 });
 
 test("Plot colours offers Black then the sets, each a value plot-colors takes, and starts new reports in Black", () => {
@@ -64,9 +68,9 @@ test("a new report's main.tex takes its plot colours in the preamble, and Black 
   assert.equal(withPlotColors(text, "black"), text);
   assert.equal(withPlotColors(text, undefined), text);
   assert.equal(withPlotColors(text, "Bad Id!"), text);
-  const coloured = withPlotColors(text, "colour-blind-safe");
-  assert.equal(coloured, main("\n\\labforgesetup{plot-colors = colour-blind-safe}\n"));
-  assert.equal(readPlotDefaults(coloured).get("colors")!.value, "colour-blind-safe");
+  const coloured = withPlotColors(text, "set-1");
+  assert.equal(coloured, main("\n\\labforgesetup{plot-colors = set-1}\n"));
+  assert.equal(readPlotDefaults(coloured).get("colors")!.value, "set-1");
 });
 
 test("plot add reads functions, typed points and a data range", () => {

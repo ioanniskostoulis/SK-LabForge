@@ -162,7 +162,7 @@ The class stores the baseline values below. `.settings.tex` defines styles with 
 | `plot-balance` (blank space on the right of a plot, as a fraction of the width of its y label and tick labels; 0 centres the whole picture, 1 centres the frame) | 0.5 | | |
 | `plot-mark-size` | 2pt | | |
 | `plot-grid` (`none`, `major`, `both`) | none | | |
-| `plot-colors` (`black`; `color`, the Standard palette; or a palette: `standard`, `colour-blind-safe`, `bright`, `jewel`, `orchid`, `ocean`, `earth`, `greyscale`, the shared Forge data palettes taken in turn) | black | | |
+| `plot-colors` (`black`; `color`, the Standard palette; or a palette: `standard`, `okabe-ito`, `tol-vibrant`, `tol-bright`, `ibm`, `set-1`, `greyscale`, the shared Forge data palettes taken in turn; the earlier names `colour-blind-safe`, `bright`, `jewel`, `orchid`, `ocean` and `earth` still take the closest of them) | black | | |
 | `plot-legend` (a corner, set in by 4% like the data; any other pgfplots position is passed through) | north west | | |
 | `caption-align` (`justify`, `center`, `left`, `right`) | justify | | |
 | `figure-caption-align`, `plot-caption-align`, `table-caption-align` (the same choices, for one kind) | `caption-align` | | |

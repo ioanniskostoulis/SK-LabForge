@@ -36,14 +36,14 @@
 .side-view-close svg { width: 14px; height: 14px; }
 :root { --editor-size: 14px; }
 #editor-surface { --editor-selection: color-mix(in srgb, var(--accent) 30%, transparent); display: flex; flex: 1; min-height: 0; overflow: hidden; background: var(--well); }
-:is(#editor-surface, .generator-code-editor) .cm-editor { flex: 1; min-width: 0; height: 100%; background: var(--well); color: var(--text); font-size: var(--editor-size); }
-:is(#editor-surface, .generator-code-editor) .cm-editor.cm-focused { outline: none; }
-:is(#editor-surface, .generator-code-editor) .cm-scroller { font: var(--editor-size)/var(--editor-leading, 1.5) var(--mono); scrollbar-gutter: stable; }
-:is(#editor-surface, .generator-code-editor) .cm-content { padding: 10px 0; caret-color: var(--accent-light); }
-:is(#editor-surface, .generator-code-editor) .cm-line { padding: 0 12px 0 4px; }
-:is(#editor-surface, .generator-code-editor) .cm-gutters { border: 0; background: var(--well); color: var(--text3); user-select: none; }
-:is(#editor-surface, .generator-code-editor) .cm-lineNumbers .cm-gutterElement { min-width: 32px; padding: 0 8px 0 8px; }
-:is(#editor-surface, .generator-code-editor) .cm-cursor { border-left: 1.5px solid var(--accent-light); }
+#editor-surface .cm-editor { flex: 1; min-width: 0; height: 100%; background: var(--well); color: var(--text); font-size: var(--editor-size); }
+#editor-surface .cm-editor.cm-focused { outline: none; }
+#editor-surface .cm-scroller { font: var(--editor-size)/var(--editor-leading, 1.5) var(--mono); scrollbar-gutter: stable; }
+#editor-surface .cm-content { padding: 10px 0; caret-color: var(--accent-light); }
+#editor-surface .cm-line { padding: 0 12px 0 4px; }
+#editor-surface .cm-gutters { border: 0; background: var(--well); color: var(--text3); user-select: none; }
+#editor-surface .cm-lineNumbers .cm-gutterElement { min-width: 32px; padding: 0 8px 0 8px; }
+#editor-surface .cm-cursor { border-left: 1.5px solid var(--accent-light); }
 #editor-surface .cm-selectionBackground, #editor-surface .cm-focused .cm-selectionBackground, #editor-surface .cm-content ::selection { background: var(--editor-selection); }
 #editor-surface .cm-selectionBackground { display: none; }
 #editor-surface .cm-selectionShape { position: absolute; pointer-events: none; }
@@ -71,17 +71,17 @@
 #editor-surface .cm-goto-line button:hover { background: var(--control-hover); }
 #editor-surface .cm-goto-line button:focus-visible { outline: var(--line-thin) solid var(--accent-light); }
 #editor-surface .cm-goto-line .cm-dialog-close { position: static; width: 24px; margin-left: auto; padding: 0; background: transparent; color: var(--text2); font-size: 15px; }
-:is(#editor-surface, .generator-code-editor) .cm-searchMatch { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-:is(#editor-surface, .generator-code-editor) .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 45%, transparent); }
-:is(#editor-surface, .generator-code-editor) .cm-matchingBracket { background: color-mix(in srgb, var(--text) 14%, transparent); outline: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
-:is(#editor-surface, .generator-code-editor) .cm-nonmatchingBracket { outline: 1px solid var(--error); }
-:is(#editor-surface, .generator-code-editor, .supporting-editor-surface) .cm-activeLine { border-radius: 4px; background: color-mix(in srgb, var(--text) 5%, transparent); }
-:is(#editor-surface, .generator-code-editor, .supporting-editor-surface) .cm-activeLineGutter { background: transparent; color: var(--text); }
-:is(#editor-surface, .generator-code-editor) .cm-foldGutter .cm-gutterElement { width: 14px; display: grid; place-items: center; color: var(--text3); cursor: pointer; }
-:is(#editor-surface, .generator-code-editor) .cm-foldGutter .cm-gutterElement:hover { color: var(--text); }
+#editor-surface .cm-searchMatch { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#editor-surface .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+#editor-surface .cm-matchingBracket { background: color-mix(in srgb, var(--text) 14%, transparent); outline: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
+#editor-surface .cm-nonmatchingBracket { outline: 1px solid var(--error); }
+:is(#editor-surface, .supporting-editor-surface) .cm-activeLine { border-radius: 4px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+:is(#editor-surface, .supporting-editor-surface) .cm-activeLineGutter { background: transparent; color: var(--text); }
+#editor-surface .cm-foldGutter .cm-gutterElement { width: 14px; display: grid; place-items: center; color: var(--text3); cursor: pointer; }
+#editor-surface .cm-foldGutter .cm-gutterElement:hover { color: var(--text); }
 /* A folded range is three mono dots in the colour of comments. */
-:is(#editor-surface, .generator-code-editor) .cm-minimap-gutter { border-left: 1px solid var(--separator); background: var(--well); }
-:is(#editor-surface, .generator-code-editor) .cm-minimap-overlay { background: color-mix(in srgb, var(--text) 12%, transparent); }
+#editor-surface .cm-minimap-gutter { border-left: 1px solid var(--separator); background: var(--well); }
+#editor-surface .cm-minimap-overlay { background: color-mix(in srgb, var(--text) 12%, transparent); }
 @media (prefers-reduced-motion: reduce) { .find-tile .find-expand svg { transition: none; } }
 /* LaTeX tokens take the shared syntax colours: commands as names, preamble commands and math as keywords. */
 .syntax-command { color: var(--syntax-name); }
@@ -90,6 +90,7 @@
 /* The line is drawn in the background, not as a text decoration: Chromium repaints decorations of selected text in the text colour. */
 #pdf-split { width: 1px; flex: none; cursor: col-resize; }
 #pdf-content { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#pdf-readout { color: var(--text2); font: var(--size-xs) var(--mono); white-space: nowrap; }
 #pdf-build-state { flex: none; color: var(--accent); font: 11px var(--ui); white-space: nowrap; }
 #pdf-build-state[hidden] { display: none; }
 #pdf-content .pdf-stage { height: 100%; }
@@ -127,39 +128,6 @@ body #empty-state > :not(.empty-backdrop) { position: relative; }
 .empty-sketch .syntax-comment { color: var(--syntax-comment); }
 .empty-sketch-number { display: inline-block; width: 33px; box-sizing: border-box; padding: 0 8px; margin: 0 18px 0 -4px; text-align: right; color: var(--text3); }
 
-/* Plots and Tables: the options on the left (labels with an accent > and inspector-style controls),
-   then the Code and Preview tiles side by side, headed like another child app's signal views. */
-.pane.generator { display: grid; grid-template-columns: var(--generator-options, 33%) 1px minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; background: var(--well); }
-.pane.generator[hidden] { display: none; }
-.generator-split { background: var(--separator); }
-.generator-split:focus-visible { outline: none; background: var(--accent-light); }
-.generator-options { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
-.generator-tile.has-note { position: relative; }
-.generator-tile.has-note .generator-preview-note { top: 32px; }
-.generator-tiles { min-width: 0; min-height: 0; display: grid; grid-template-columns: var(--generator-code, 50%) 1px minmax(220px, 1fr); }
-.generator-tile { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--well); }
-.generator-tile-head { flex: none; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: var(--gap); padding: 0 8px 0 10px; }
-.generator-tile-title { margin: 0; color: var(--text); font: var(--weight-strong) var(--size-sm) var(--ui); }
-.generator-tile-space { flex: 1; }
-.generator-tile-readout { color: var(--text2); font: var(--size-xs) var(--mono); white-space: nowrap; margin-right: 6px; }
-.generator-tile-readout.busy { color: var(--accent-light); }
-.generator-tile-readout.failed { color: var(--error); }
-.generator-chip { height: 20px; padding: 0 8px; border: 1px solid var(--separator); border-radius: var(--radius-sm); background: transparent; color: var(--text2); font: var(--size-xs) var(--ui); cursor: pointer; }
-.generator-chip:hover:not(:disabled) { color: var(--text); }
-.generator-chip.primary:not(:disabled), .generator-chip[aria-pressed="true"]:not(:disabled) { border-color: transparent; background: var(--accent-fill); color: var(--accent-foreground); }
-.generator-chip.primary:hover:not(:disabled), .generator-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-hover); }
-.generator-chip:disabled { color: var(--text3); cursor: default; }
-.generator-code-editor.idle { visibility: hidden; }
-.generator-code-editor { flex: 1; min-height: 0; display: flex; }
-.generator-code-editor .cm-editor { flex: 1; min-width: 0; height: 100%; background: var(--well); color: var(--text); }
-.generator-code-editor .cm-editor.cm-focused { outline: none; }
-.generator-code-editor .cm-scroller { font-family: var(--mono); line-height: 1.5; }
-/* No line numbers here, so the code starts at the tile title's inset. */
-/* Under the pane ids: the editor rules shared with the Code tile carry #editor-surface's weight. */
-:is(#plots-pane, #tables-pane) .generator-code-editor .cm-content { padding: 6px 0 14px; caret-color: var(--accent-light); }
-:is(#plots-pane, #tables-pane) .generator-code-editor .cm-line { padding: 0 14px 0 10px; }
-/* CodeMirror's base theme colours a focused selection light lavender with a longer selector; match its length so the accent wins. */
-.generator-code-editor .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground, .generator-code-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .generator-code-editor .cm-content ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 .pdf-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: grab; touch-action: none; outline: none; }
 .pdf-stage[hidden] { display: none; }
 .pdf-stage.panning { cursor: grabbing; }
@@ -172,8 +140,6 @@ body #empty-state > :not(.empty-backdrop) { position: relative; }
 .pdf-text-layer span, .pdf-text-layer br { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; }
 .pdf-text-layer > :not(.markedContent), .pdf-text-layer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)); }
 .pdf-text-layer .markedContent { display: contents; }
-.generator-preview-note { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 24px; text-align: center; color: var(--text3); font: var(--size-sm)/1.5 var(--ui); pointer-events: none; }
-.generator-preview-note[hidden] { display: none; }
 
 /* Help › Writing helper: one column, with room for a command's syntax in the name column. */
 .about .terms.reference { grid-template-columns: minmax(0, 1fr); }

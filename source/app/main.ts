@@ -27,6 +27,7 @@ import { askToApply, askToSave } from "forge-shell/app/dialogs";
 import { exportFiles, type ExportBridge } from "forge-shell/app/export-files";
 import type { ExportFormat } from "forge-shell/app/export-plan";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
+import { dataPaletteIdOf } from "forge-shell/app/colour-palettes";
 import { createFlyoutGroup } from "forge-shell/app/tool-flyout";
 import { customTools, figureTools, insertFamilies, searchCommands, type InsertTool } from "./insert-tools";
 import { commandDefinition, commandProblem, parseCustomCommands } from "./tex-commands";
@@ -41,13 +42,13 @@ import { ABOUT_SECTIONS, INCLUDED_WORKS, showWritingHelper } from "./about";
 import { PdfViewer } from "./pdf-viewer";
 import type { PdfView } from "./pdf-stage";
 import { filesDefaults, renderFileArea, restoreFilesSettings, treeIsEmpty, type FilesSettings, type ProjectFile } from "./file-browser";
-import { LatexEditor, bracketDepths, connectEditorPreferences, latexRuns, setCitationSource } from "./latex-editor";
+import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
 import { flashLine } from "./line-flash";
 import { entryAt, indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { editorOutline } from "forge-shell/app/editor-outline";
 import { renderBlockForm, type BlockEdit } from "./block-form";
-import { applyFindTips, type FindBar } from "forge-shell/app/find-bar";
+import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
 import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -55,10 +56,12 @@ import { redo as redoSupporting, selectAll as selectAllSupporting, undo as undoS
 import { SupportingViews, type SupportingView } from "./supporting-views";
 import { supportingTextFile } from "./supporting-file-rules";
 import { tableColumns, type GeneratorSettings } from "../engine/generators";
-import type { PreviewResult } from "./generator-preview";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
-import { GeneratorPane, type GeneratorHost } from "./generator-pane";
-import { codeShare, optionsShare, restoreShare } from "./generator-layout";
+import { GeneratorPane } from "forge-shell/app/generator-pane";
+import { codeShare, optionsShare, restoreShare } from "forge-shell/app/generator-layout";
+import { syntaxHighlighting } from "@codemirror/language";
+import { generatorPaneHost, type GeneratorApp, type GeneratorPaneParts, type PreviewResult } from "./generator-host";
+import { pdfPages } from "./generator-pdf";
 import { includeLine } from "./generator-form";
 import { isDataSpreadsheet } from "../engine/project-paths";
 import { smartOn } from "../engine/smart-formatting";
@@ -174,7 +177,8 @@ let active: ProjectView | null = null;
 /** True while an outside change is being put into the editor, or a saved fold is being restored: neither is a user edit. */
 let importing = false;
 let statusTimer: number | undefined;
-let generatorPanes: GeneratorPane[] = [];
+/** Plots and Tables: the shell's pane, what LabForge gives it, and the data files its Source list was drawn with. */
+let generatorPanes: { pane: GeneratorPane; parts: GeneratorPaneParts; files: string }[] = [];
 /** The report the Plots and Tables panes show. */
 let paneProject: string | null = null;
 /** Opens and scrolls to an inspector section (Project properties… in the context menus). */
@@ -516,7 +520,7 @@ function updateSnapshot(value: Snapshot): ProjectView {
   if (!projects().includes(project)) pending.set(value.id, project);
   Object.assign(project, value);
   project.path = value.archive;
-  if (project === active) { editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path)); refreshCitations(); refreshMenu(); document.title = `${project.name}: ${forgeApp.identity.name}`; if (figureTools(project.files).map(item => item.id).join("\n") !== figuresShown) { buildInsertFamilies(); setInsertEnabled(true); } renderTree(); renderTabs(); updateStatus(); renderPdfBuildState(); for (const pane of generatorPanes) pane.refreshSources(); }
+  if (project === active) { editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path)); refreshCitations(); refreshMenu(); document.title = `${project.name}: ${forgeApp.identity.name}`; if (figureTools(project.files).map(item => item.id).join("\n") !== figuresShown) { buildInsertFamilies(); setInsertEnabled(true); } renderTree(); renderTabs(); updateStatus(); renderPdfBuildState(); refreshPaneSources(); }
   return project;
 }
 /** The edited state last sent to the main process. */
@@ -536,9 +540,9 @@ function renderTabs(): void {
 }
 function writingLanguage(project: ProjectView): string { return readClassOptions(project.text)?.language === "english" ? "en" : "el"; }
 async function openSupportingFile(project: ProjectView, path: string): Promise<void> {
-  if (path === "main.tex") { if (project !== active) await activate(project); editor.focus(); return; }
+  if (path === "main.tex") { if (project !== active) await bringToFront(project); editor.focus(); return; }
   if (!supportingTextFile(path)) { await api.external(project.id, path); return; }
-  if (project !== active) await activate(project);
+  if (project !== active) await bringToFront(project);
   const existing = supportingViews.find(project.id, path);
   if (existing) { existing.view.focus(); return; }
   const text = await api.read(project.id, path);
@@ -619,12 +623,39 @@ function setWorkspace(): void {
   $("writing-workspace").hidden = !open;
   document.body.classList.toggle("no-docs", !open);
   $("inspector").inert = !open;
-  if (paneProject !== (active?.id ?? null)) { paneProject = active?.id ?? null; for (const pane of generatorPanes) pane.showProject(paneProject); }
+  if (paneProject !== (active?.id ?? null)) showPaneProject(active?.id ?? null);
   if (!open) renderTree();
   supportingViews.showProject(active?.id ?? null, active?.pdfOpen ?? false, active ? writingLanguage(active) : "el");
   document.title = active ? `${active.name}: ${forgeApp.identity.name}` : forgeApp.identity.name;
   buildInsertFamilies(); setInsertEnabled(open);
   renderTabs(); updateStatus(); refreshMenu();
+}
+/** Spreadsheets beside the report file, then those still kept in data/ by older reports. */
+const dataFiles = (): string[] => [...(active?.inputs ?? []), ...(active?.files ?? []).filter(file => file.kind !== "folder" && isDataSpreadsheet(file.path)).map(file => file.path)];
+/** A source the report no longer offers falls back to the first spreadsheet. */
+function checkPaneSource({ pane, parts }: (typeof generatorPanes)[number]): void {
+  if (paneProject && parts.stale(pane.values)) pane.set(parts.fallback());
+}
+/** Plots and Tables show each report's own options, code and preview. */
+function showPaneProject(id: string | null): void {
+  paneProject = id;
+  for (const item of generatorPanes) { item.files = dataFiles().join("\n"); item.pane.showDocument(id); checkPaneSource(item); }
+}
+/** The report's files changed: the panes draw again only when the data files did, so typing is not interrupted. */
+function refreshPaneSources(): void {
+  for (const item of generatorPanes) {
+    const files = dataFiles().join("\n");
+    if (!paneProject || files === item.files) continue;
+    item.files = files;
+    checkPaneSource(item);
+    item.pane.refresh();
+  }
+}
+/** The frame shows a report and then loads it (documents.show); this waits for that load. */
+let showing: Promise<void> = Promise.resolve();
+async function bringToFront(project: ProjectView): Promise<void> {
+  app!.activate(project);
+  await showing;
 }
 async function activate(project: ProjectView): Promise<void> {
   if (active === project) return;
@@ -688,7 +719,7 @@ async function include(value: Snapshot): Promise<void> {
   const project = updateSnapshot(value);
   // A new report goes after the active tab; the frame shows it, which activates it (documents.show).
   if (!existing) { pending.delete(project.id); app!.addDocument(project); }
-  await activate(project);
+  await bringToFront(project);
   warnTex(project);
   // Sent once, when the report opens: plots and tables whose data file changed since they were generated.
   const stale = existing ? [] : value.staleGenerated ?? [];
@@ -710,8 +741,10 @@ async function include(value: Snapshot): Promise<void> {
 }
 async function create(): Promise<void> {
   // The plot colours a new report starts with: Settings › General › Plot colours, the frame's; each report keeps its own.
-  const chosen = app?.store.settings.dataPalette;
-  const value = await api.create({ plotColors: plotColorChoices.some(choice => choice.id === chosen) ? chosen! : "black" });
+  const stored = app?.store.settings.dataPalette ?? "";
+  // A palette stored under an earlier name takes the one closest to it.
+  const chosen = dataPaletteIdOf(stored) ?? stored;
+  const value = await api.create({ plotColors: plotColorChoices.some(choice => choice.id === chosen) ? chosen : "black" });
   if (!value) return;
   await include(value);
   editor.goToWriting(); editor.focus();
@@ -733,7 +766,7 @@ async function restoreDrafts(): Promise<void> {
         if (value) { await include(value); project = projects().find(item => item.id === value.id); }
       }
       if (!project) continue;
-      await activate(project);
+      await bringToFront(project);
       editor.replaceAll(draft.text);
       editor.focus();
       recovery.clear(draft.key);
@@ -809,7 +842,7 @@ async function closeReport(project: ProjectView, ask = true): Promise<boolean> {
   supportingViews.forget(project.id);
   autosave.forget(project);
   recovery.clear(project.id);
-  for (const pane of generatorPanes) pane.forget(project.id);
+  for (const { pane, parts } of generatorPanes) { pane.forget(project.id); parts.forget(project.id); }
   return true;
 }
 async function close(project = active, ask = true): Promise<boolean> {
@@ -851,7 +884,7 @@ function findTarget(): Pick<LatexEditor, "openFind" | "findNext" | "findPrevious
   const focus = document.activeElement && document.activeElement !== document.body ? document.activeElement : lastFocus;
   const side = supportingViews.focused() ?? (focus ? supportingViews.files(active?.id ?? "").find(file => file.root.contains(focus)) : undefined);
   if (side) return side.finder;
-  const pane = focus ? generatorPanes.find(candidate => candidate.ownsCode(focus)) : undefined;
+  const pane = focus ? generatorPanes.map(item => item.pane).find(candidate => candidate.ownsCode(focus) || candidate.finder.contains(focus)) : undefined;
   if (pane) return pane.finder;
   return active ? editor : null;
 }
@@ -921,10 +954,12 @@ function plotColorsField(): HTMLLabelElement {
   const settings = project ? settingsTexts.get(project.id) : "";
   if (project && settings === undefined) void api.read(project.id, ".settings.tex").then(text => { settingsTexts.set(project.id, text); if (active === project) renderTree(); }).catch(() => settingsTexts.set(project.id, ""));
   const value = currentPlotColors();
+  // A report with an earlier palette name shows the one that took its place.
+  const shown = dataPaletteIdOf(value) ?? value;
   const choices = plotColorChoices.map(choice => ({ type: "choice" as const, value: choice.id, label: choice.name, colours: choice.swatches }));
-  if (!choices.some(choice => choice.value === value)) choices.push({ type: "choice", value, label: `${value} (not a palette)`, colours: [] });
-  const select = createDropDown({ label: "Plot colours", choices, value, disabled: !project || !readClassOptions(project.text), onChange: next => {
-    if (!active || next === value) return;
+  if (!choices.some(choice => choice.value === shown)) choices.push({ type: "choice", value: shown, label: `${shown} (not a palette)`, colours: [] });
+  const select = createDropDown({ label: "Plot colours", choices, value: shown, disabled: !project || !readClassOptions(project.text), onChange: next => {
+    if (!active || next === shown) return;
     const target = active;
     const text = setPlotDefault(editor.text, "colors", next);
     if (text === null) return;
@@ -1250,10 +1285,9 @@ function setEditorSettings(patch: Partial<EditorSettings>): void {
 }
 /** Draw every editor with the current options; the shell's store calls it after each change, from any window or app. */
 function configureEditors(): void {
-  // The shared options redraw every editor by themselves (latexPreferences); LabForge's own and the tab size follow here.
+  // The shared options redraw every editor by themselves (latexPreferences); LabForge's own follow here.
   editor.configure(editorSettings());
   editor.refresh();
-  for (const pane of generatorPanes) pane.configureEditor();
   refreshMenu();
 }
 /** The element that last had focus, for commands chosen from a menu that takes the focus away. */
@@ -1409,8 +1443,7 @@ async function appCommand(verb: string, arg: string, signal?: AbortSignal): Prom
   if (verb === "tab") {
     const target = projects()[Number(arg) - 1];
     if (!target) return { lines: [`There is no report ${arg}. Type tabs to list them.`] };
-    await activate(target);
-    app?.refresh();
+    await bringToFront(target);
     return { lines: [`Switched to ${target.name}.`] };
   }
   if (verb === "pdf" && args[0] === "follow") {
@@ -1470,15 +1503,17 @@ async function appCommand(verb: string, arg: string, signal?: AbortSignal): Prom
 }
 
 /** What the Plots and Tables panes need from the app: the active report's data files, its desktop calls and Messages. */
-function generatorHost(): GeneratorHost {
+function generatorApp(): GeneratorApp {
+  const share = (key: "generatorOptionsShare" | "generatorCodeShare", value: number) => { settingsStore.updateSettings({ [key]: value }); for (const { pane } of generatorPanes) pane.applyLayout(); };
   return {
     desktop: !api.preview,
-    // Spreadsheets beside the report file, then those still kept in data/ by older reports.
-    dataFiles: () => [...(active?.inputs ?? []), ...(active?.files ?? []).filter(file => file.kind !== "folder" && isDataSpreadsheet(file.path)).map(file => file.path)],
+    project: () => active?.id ?? null,
+    dataFiles,
     pickSource: () => active ? api.pickSpreadsheet(active.id) : Promise.resolve(null),
     sheets: source => active ? api.sheets(active.id, source) : Promise.resolve([]),
     code: settings => api.generatedCode(active!.id, settings),
     build: (kind, code, keys) => api.previewGenerated(active!.id, kind, code, keys),
+    pages: pdfPages,
     save: async (kind, code, source, keys) => {
       const project = active!;
       try {
@@ -1486,12 +1521,15 @@ function generatorHost(): GeneratorHost {
         report(`Saved ${file}. Write ${includeLine(kind, file.slice(kind.length + 2), keys)} in main.tex to show it.`, "info", project);
       } catch (error) { report(`Could not save the ${kind}: ${problemText(error)}`, "error", project); }
     },
-    optionsShare: () => prefs.generatorOptionsShare,
-    saveOptionsShare: share => { settingsStore.updateSettings({ generatorOptionsShare: share }); for (const pane of generatorPanes) pane.applyLayout(); },
-    codeShare: () => prefs.generatorCodeShare,
-    saveCodeShare: share => { settingsStore.updateSettings({ generatorCodeShare: share }); for (const pane of generatorPanes) pane.applyLayout(); },
-    editorSettings,
     problem: text => report(text, "error"),
+    tabSize: () => editorSettings().tabSize,
+    language: [latexLanguage, syntaxHighlighting(latexHighlight)],
+    // The Code tile follows the centre editor's options, text size included.
+    editorOptions: latexPreferences(),
+    shares: {
+      optionsShare: () => prefs.generatorOptionsShare, saveOptionsShare: value => share("generatorOptionsShare", value),
+      codeShare: () => prefs.generatorCodeShare, saveCodeShare: value => share("generatorCodeShare", value),
+    },
   };
 }
 /** The message of an error, without the prefix Electron adds to errors from the desktop side. */
@@ -1671,21 +1709,12 @@ function trackWelcomeBox(welcome: HTMLElement, backdrop: HTMLElement): void {
 /** The Stage: main.tex in the LaTeX editor, the files beside it, and the PDF preview, drawn once into the frame's element. */
 function mountStage(host: HTMLElement): void {
   host.innerHTML = __LABFORGE_CENTER__;
-  findBar = {
-    root: $("editor-find"), find: $<HTMLInputElement>("editor-find-input"), replace: $<HTMLInputElement>("editor-replace-input"), replaceRow: $("editor-replace-row"), replaceToggle: $<HTMLButtonElement>("editor-replace-toggle"),
-    count: $("editor-find-count"), caseSensitive: $<HTMLButtonElement>("editor-find-case"), wholeWord: $<HTMLButtonElement>("editor-find-word"), regexp: $<HTMLButtonElement>("editor-find-regexp"),
-    previous: $<HTMLButtonElement>("editor-find-previous"), next: $<HTMLButtonElement>("editor-find-next"), close: $<HTMLButtonElement>("editor-find-close"),
-    replaceOne: $<HTMLButtonElement>("editor-replace-one"), replaceEvery: $<HTMLButtonElement>("editor-replace-all"),
-  };
-  findBar.replaceToggle.innerHTML = UI_ICONS.chevronRight;
-  findBar.previous.innerHTML = UI_ICONS.chevronUp;
-  findBar.next.innerHTML = UI_ICONS.chevronDown;
-  findBar.close.innerHTML = UI_ICONS.close;
+  findBar = createFindBar("LaTeX source");
   // The menus' keys, read with a report open (the view items carry none on the welcome screen).
   const shortcuts = collectShortcuts(menuNodes(true));
   // Find tile tips name the action and its shortcut; the shell's tips read the bare ids (`replace`, `findNext`, `findPrevious`).
   applyFindTips(findBar, new Map(shortcuts.map(item => [item.id.replace(/^edit\./, ""), item.key])));
-  pdfViewer = new PdfViewer();
+  pdfViewer = new PdfViewer(() => { if (!active) return; active.pdfOpen = false; renderTree(); void loadPdf(); });
   pdfViewer.onSource = (page, x, y) => { void jumpFromPdf(page, x, y); };
   supportingViews = new SupportingViews(
     file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); });
@@ -1703,11 +1732,6 @@ function mountStage(host: HTMLElement): void {
     onCodeClick: offset => followCode(offset),
     contextMenu: () => editorMenu(),
   });
-  const closePdf = $<HTMLButtonElement>("pdf-close");
-  closePdf.innerHTML = UI_ICONS.close;
-  $("pdf-prev").innerHTML = UI_ICONS.chevronLeft; $("pdf-next").innerHTML = UI_ICONS.chevronRight;
-  setTip(closePdf, "Close PDF preview.");
-  closePdf.addEventListener("click", () => { if (!active) return; active.pdfOpen = false; renderTree(); void loadPdf(); });
   setupPdfSplitter();
 }
 
@@ -1720,16 +1744,26 @@ app = createApp<ProjectView>(PROFILE, {
     open: async path => { if (path) await openReportAt(path, true); else await open(); return null; },
     save: async (project, as) => { await save(project, true, as); },
     close: project => closeReport(project),
-    show: project => { if (project) void activate(project); else if (active) { active = null; setWorkspace(); } },
+    show: project => { if (project) showing = activate(project); else if (active) { active = null; setWorkspace(); } },
   },
   stage: mountStage,
   inspector: host => { inspectorHost = host; },
   // Plots and Tables, between Terminal and Messages: options on the left, code and preview on the right.
-  consolePanes: [...(["plot", "table"] as const).map(kind => ({
-    name: `${kind}s`, kind: "generator" as const,
-    mount: (host: HTMLElement) => { generatorPanes.push(new GeneratorPane(host, kind, generatorHost())); },
-  }))],
+  consolePanes: (["plot", "table"] as const).map(kind => {
+    let pane: GeneratorPane | undefined;
+    return {
+      name: `${kind}s`, kind: "menu" as const,
+      mount: (host: HTMLElement) => {
+        const parts = generatorPaneHost(kind, generatorApp(), () => pane?.redraw());
+        pane = new GeneratorPane(host, parts.host);
+        generatorPanes.push({ pane, parts, files: "" });
+      },
+      onSelect: () => pane?.applyLayout(),
+    };
+  }),
   run: id => runAction(id),
+  // Select all is LabForge's own: it follows the focus (selectAll), in the drawn menus, the page's keys and the macOS menu.
+  menuState: () => ({ hasSelection: false, claim: ["edit.selectAll"] }),
   command: (verb, arg, signal) => appCommand(verb, arg, signal),
   // The report command families and Custom commands, after the shell's tools; Figures and Custom commands follow the
   // report (setFamilyTools). Choosing one writes it at the cursor (run).

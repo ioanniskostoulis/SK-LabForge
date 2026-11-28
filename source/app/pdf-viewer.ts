@@ -1,8 +1,11 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
+import { createBarButton } from "forge-shell/app/controls";
 import { setTip } from "forge-shell/app/tips";
+import { UI_ICONS } from "forge-shell/app/tool-icons";
+import { createViewHeader } from "forge-shell/app/view-header";
 import { PdfStage, type PdfView } from "./pdf-stage";
 
-/** The report's PDF in the right tile, navigated like a plot preview; the view is kept per report by the caller. */
+/** The report's PDF in the right tile, navigated like the shell's previews; the view is kept per report by the caller. */
 export class PdfViewer {
   private onChange: ((view: PdfView) => void) | null = null;
   /** ⌘-click on the PDF: find the source of that spot. */
@@ -15,27 +18,36 @@ export class PdfViewer {
   private readonly next: HTMLButtonElement;
   private readonly fit: HTMLButtonElement;
 
-  constructor() {
+  constructor(onClose: () => void) {
+    // The shell's view header, as on the files beside main.tex; it is also the handle that drags the view.
+    const head = createViewHeader({ title: "PDF", closeLabel: "Close PDF preview", onClose, actions: [
+      { icon: UI_ICONS.chevronLeft, label: "Previous PDF page", run: () => this.stage.goToPage(this.stage.currentPage - 1) },
+      { icon: UI_ICONS.chevronRight, label: "Next PDF page", run: () => this.stage.goToPage(this.stage.currentPage + 1) },
+    ] });
+    head.classList.add("side-view-head");
+    const [previous, next] = head.querySelectorAll<HTMLButtonElement>(".view-action");
+    previous.id = "pdf-prev"; next.id = "pdf-next";
+    const note = (id: string, role: string) => { const node = document.createElement("span"); node.id = id; node.setAttribute(role === "status" ? "role" : "aria-live", role); return node; };
+    const state = note("pdf-build-state", "status");
+    state.hidden = true;
+    this.fit = createBarButton({ label: "Fit", kind: "button", disabled: true, tip: "Fit the page width.", onClick: () => this.stage.fit() });
+    this.readout = note("pdf-readout", "polite");
+    head.querySelector(".view-space")!.before(state);
+    previous.before(this.readout, this.fit);
+    document.getElementById("pdf-tile")!.prepend(head);
+    this.previous = previous; this.next = next;
     const find = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     this.element = find("pdf-stage");
     this.empty = find("pdf-empty");
-    this.readout = find("pdf-readout");
-    this.previous = find("pdf-prev");
-    this.next = find("pdf-next");
-    this.fit = find("pdf-fit");
     // The shell draws the tips, in the app's appearance.
-    setTip(this.previous, "Previous page."); setTip(this.next, "Next page."); setTip(this.fit, "Fit the page width.");
+    setTip(this.previous, "Previous page."); setTip(this.next, "Next page.");
     this.stage = new PdfStage(this.element, {
-      mode: () => "width",
       selectable: true,
       sourceClick: (page, x, y) => this.onSource?.(page, x, y),
       changed: () => this.updateControls(),
       viewChanged: view => this.onChange?.(view),
       failed: error => { this.empty.textContent = `Could not display PDF: ${String(error)}`; this.empty.hidden = false; },
     });
-    this.previous.addEventListener("click", () => this.stage.goToPage(this.stage.currentPage - 1));
-    this.next.addEventListener("click", () => this.stage.goToPage(this.stage.currentPage + 1));
-    this.fit.addEventListener("click", () => this.stage.fit());
   }
 
   /** Scroll to a box of a page, in points, and outline it for a moment. */

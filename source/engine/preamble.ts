@@ -43,7 +43,7 @@ export function preambleText(text: string): string {
  * is; any other id (a palette the class holds) adds `\labforgesetup{plot-colors = <id>}` at the end of the preamble.
  */
 export function withPlotColors(text: string, colors: string | undefined): string {
-  if (!colors || colors === "black" || !/^[a-z][a-z-]*$/.test(colors)) return text;
+  if (!colors || colors === "black" || !/^[a-z][a-z0-9-]*$/.test(colors)) return text;
   return addToPreamble(text, `\\labforgesetup{plot-colors = ${colors}}`)?.text ?? text;
 }
 

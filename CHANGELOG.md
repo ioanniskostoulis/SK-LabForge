@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.5
+
+- On forge-shell 2.7.11. Plots and Tables are the shell's panes: the Code tile has find and replace.
+- Options that are not complete show what is missing and leave the code as it is; changing the tab size no longer re-indents plot code.
+- The plot palettes are the new data palettes. A report that names an earlier one still builds, in the colours of the closest.
+- View › Select all also works from the macOS menu on the editor, the files beside it and the Terminal.
+- The PDF preview's header and the editor's Find bar look like the other Forge apps'.
+
 ## 2.0.4
 
 - Settings › General › Plot colours is the shell's own Data colours row, with each palette's colours and a preview of them; the choice is kept in the frame's settings, and one made before moves over once.
