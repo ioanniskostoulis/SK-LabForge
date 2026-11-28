@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.4
+
+- Settings › General › Plot colours is the shell's own Data colours row, with each palette's colours and a preview of them; the choice is kept in the frame's settings, and one made before moves over once.
+
 ## 2.0.3
 
 - On forge-shell 2.7.9. The inspector is Build, Document, Files and Outline, laid out like every Forge app.

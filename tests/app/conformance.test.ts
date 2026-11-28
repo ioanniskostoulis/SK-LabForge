@@ -11,10 +11,11 @@ import { menuBarMenus } from "forge-shell/app/menu-bar";
 import { MENU_BAR } from "../../source/app/app-menus";
 import { BLOCKS, ENVIRONMENT, PROFILE, catalog } from "../../source/app/commands";
 import { SETTINGS } from "../../source/app/app-settings";
+import { plotPaletteRow } from "../../source/app/generator-commands";
 
 const settingsPages = () => definedPages(SETTINGS, {
   subscribe: () => () => {},
-  general: { settings: { appearance: "dark", showInspector: true, inspectorSide: "right", showBottomPanel: true, autosave: "off", smoothFieldCaret: true }, update: () => {}, dataPalette: null },
+  general: { settings: { appearance: "dark", showInspector: true, inspectorSide: "right", showBottomPanel: true, autosave: "off", smoothFieldCaret: true, dataPalette: "black" }, update: () => {}, dataPalette: plotPaletteRow },
   terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() },
   editor: createEditorPreferences(), health: null,
   updates: { info: appInfo(PROFILE.identity, { logo: "", version: "0.0.0" }), storageKey: `${PROFILE.identity.id}.updates.preferences`, platform: null, install: null, prepare: null, onProgress: null, request: null },
@@ -37,10 +38,10 @@ test("every command is in exactly one help group, in menu order with Console las
   assert.deepEqual(catalog.groups.map(([group]) => group), ["File", "Edit", "View", "Editor", "Document", "Help", "Plots and tables", "Console"]);
 });
 
-test("Settings › Editor ends with LabForge's LaTeX options, and General has Plots", () => {
+test("Settings › Editor ends with LabForge's LaTeX options, and General has Plot colours", () => {
   const pages = settingsPages();
   const editor = pages.find(page => page.id === "editor")!;
   assert.equal(editor.sections.at(-1)?.title, "LaTeX");
   const general = pages.find(page => page.id === "general")!;
-  assert.ok(general.sections.some(section => section.title === "Plots"));
+  assert.ok(general.sections.some(section => section.rows.some(row => "label" in row && row.label === "Plot colours")));
 });

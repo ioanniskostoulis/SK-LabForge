@@ -62,7 +62,7 @@ import { codeShare, optionsShare, restoreShare } from "./generator-layout";
 import { includeLine } from "./generator-form";
 import { isDataSpreadsheet } from "../engine/project-paths";
 import { smartOn } from "../engine/smart-formatting";
-import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotFromArguments, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "./generator-commands";
+import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotPaletteRow, plotFromArguments, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "./generator-commands";
 import { ACTIONS, APP_COMMANDS, ITEMS, PROFILE, SHARED, WORKSPACE, catalog, generatorCommands, generatorTerminal } from "./commands";
 import { MENU_BAR, menuState } from "./app-menus";
 import { SETTINGS, settingsHost } from "./app-settings";
@@ -372,12 +372,23 @@ async function showInPdf(): Promise<void> {
 }
 
 /** LabForge's own preferences, apart from the frame's (appearance, panels, Terminal, autosave: `labforge.settings`, kept by createApp). */
-type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; pdfFollow: boolean; buildOnSave: boolean; dataPalette: string };
-const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, pdfFollow: false, buildOnSave: false, dataPalette: "black" };
+type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; pdfFollow: boolean; buildOnSave: boolean };
+const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, pdfFollow: false, buildOnSave: false };
 const appSettingsKey = `${settingsStorageKey(forgeApp)}.app`;
 /** Before the frame kept its own settings, LabForge kept these beside them in `labforge.settings`; they move here once. */
 const legacySettings: Record<string, unknown> = (() => {
   try { return localStorage.getItem(appSettingsKey) === null ? JSON.parse(localStorage.getItem(settingsStorageKey(forgeApp)) ?? "{}") : {}; } catch { return {}; }
+})();
+/**
+ * The plot colours LabForge kept in its own preferences before the frame kept them; "" when there are none to move. Read
+ * before either store saves: a save of LabForge's drops the old value, and one of the frame's stores its default.
+ */
+const oldPlotColours: string = (() => {
+  try {
+    const own = JSON.parse(localStorage.getItem(appSettingsKey) ?? "{}") as Record<string, unknown>;
+    const frameStored = JSON.parse(localStorage.getItem(settingsStorageKey(forgeApp)) ?? "{}") as Record<string, unknown>;
+    return typeof own.dataPalette === "string" && frameStored.dataPalette === undefined ? own.dataPalette : "";
+  } catch { return ""; /* No storage: the default stays. */ }
 })();
 /** The shared editor options LabForge stored itself before forge-shell 8, moved into the shell's store once (below). */
 let legacyEditor: Partial<EditorPreferenceValues> | null = null;
@@ -392,8 +403,6 @@ const settingsStore = createSettingsStore<Preferences>(appSettingsKey, defaults,
     files: restoreFilesSettings(stored.files),
     pdfFollow: stored.pdfFollow === true,
     buildOnSave: stored.buildOnSave === true,
-    // The plot colours a new report starts with; the Settings row reads an id it does not offer as Black.
-    dataPalette: typeof stored.dataPalette === "string" ? stored.dataPalette : defaults.dataPalette,
     generatorOptionsShare: restoreShare(stored.generatorOptionsShare, optionsShare),
     generatorCodeShare: restoreShare(stored.generatorCodeShare, codeShare),
   };
@@ -409,8 +418,6 @@ const editorSettings = (): EditorSettings => ({ ...editorPreferences.get(), ...p
 // LabForge's own Settings rows (app-settings.ts) read and change these preferences.
 settingsHost.latex = () => prefs.editor;
 settingsHost.setLatex = change => setEditorSettings(change);
-settingsHost.plotColours = () => prefs.dataPalette;
-settingsHost.setPlotColours = id => updatePrefs({ dataPalette: id });
 settingsHost.showHidden = () => prefs.files.showHidden;
 settingsHost.setShowHidden = show => setFilesSettings({ showHidden: show });
 // Spell check is the shell's, through the desktop bridge; set before the first editor is made.
@@ -702,7 +709,9 @@ async function include(value: Snapshot): Promise<void> {
   }
 }
 async function create(): Promise<void> {
-  const value = await api.create({ plotColors: plotColorChoices.some(choice => choice.id === prefs.dataPalette) ? prefs.dataPalette : "black" });
+  // The plot colours a new report starts with: Settings › General › Plot colours, the frame's; each report keeps its own.
+  const chosen = app?.store.settings.dataPalette;
+  const value = await api.create({ plotColors: plotColorChoices.some(choice => choice.id === chosen) ? chosen! : "black" });
   if (!value) return;
   await include(value);
   editor.goToWriting(); editor.focus();
@@ -1729,6 +1738,8 @@ app = createApp<ProjectView>(PROFILE, {
     search: { name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands()).map(hit => ({ id: hit.id, label: hit.label, category: hit.category })), onSelect: id => insertById(id) } },
   status: () => frameStatus(),
   settingsHosts: { editor: editorPreferences, health },
+  // Settings › General › Plot colours: Black for print, then the shell's sets (frame setting dataPalette).
+  dataPalette: plotPaletteRow,
   openProblem: location => { void openLocation(location); },
   about: { sections: ABOUT_SECTIONS, included: INCLUDED_WORKS },
 });
@@ -1749,6 +1760,8 @@ async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
   refreshMenu();
   editorPreferences.subscribe(configureEditors);
   frame.store.onSettingsChange(() => editor.refreshDiagnosticColors());
+  // Plot colours chosen before the frame kept them move once into the frame's settings.
+  if (oldPlotColours) frame.store.updateSettings({ dataPalette: oldPlotColours });
   // The words added to LabForge's own dictionary before the shell's spelling move once into the personal dictionary.
   const movedKey = `${settingsStorageKey(forgeApp)}.spelling.moved`;
   try {
