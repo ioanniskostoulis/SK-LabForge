@@ -1,13 +1,12 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Report-local text views beside main.tex. The PDF is another movable view in the same stack.
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
 import { createViewHeader } from "forge-shell/app/view-header";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
-import { editorOptionExtensions, latexHighlight, latexLanguage } from "./latex-editor";
-import type { EditorSettings } from "./editor-settings";
+import { latexHighlight, latexLanguage, latexPreferences } from "./latex-editor";
 import { FindController, createFindBar } from "forge-shell/app/find-bar";
 import { supportingFileEditable } from "./supporting-file-rules";
 import { moveSupportingView } from "./supporting-view-order";
@@ -15,7 +14,6 @@ import { moveSupportingView } from "./supporting-view-order";
 export type SupportingView = {
   projectId: string; path: string; root: HTMLElement; head: HTMLElement; view: EditorView;
   diskText: string; dirty: boolean; editable: boolean; asking: boolean; finder: FindController;
-  compartments: Record<keyof ReturnType<typeof editorOptionExtensions>, Compartment>;
 };
 
 export class SupportingViews {
@@ -27,11 +25,9 @@ export class SupportingViews {
   private readonly orders = new Map<string, string[]>();
   private projectId: string | null = null;
   private pdfOpen = false;
-  private settings: EditorSettings;
-  private fontSize: number;
   private language = "el";
 
-  constructor(settings: EditorSettings, fontSize: number,
+  constructor(
     private readonly changed: (file: SupportingView) => void,
     private readonly closeRequested: (file: SupportingView) => void,
     private readonly revealRequested: (file: SupportingView) => void = () => {}) {
@@ -39,8 +35,6 @@ export class SupportingViews {
     this.column = document.getElementById("pdf-side")!;
     this.divider = document.getElementById("pdf-split")!;
     this.pdf = document.getElementById("pdf-tile")!;
-    this.settings = settings;
-    this.fontSize = fontSize;
     this.makeDraggable(this.pdf, "pdf");
   }
 
@@ -60,13 +54,6 @@ export class SupportingViews {
     this.language = language;
     for (const file of this.projectId ? this.files(this.projectId) : []) file.view.contentDOM.lang = language;
   }
-  configure(settings: EditorSettings, fontSize: number): void {
-    this.settings = settings; this.fontSize = fontSize;
-    for (const group of this.views.values()) for (const file of group) {
-      const content = editorOptionExtensions(settings, fontSize);
-      file.view.dispatch({ effects: (Object.keys(content) as (keyof typeof content)[]).map(key => file.compartments[key].reconfigure(content[key])) });
-    }
-  }
 
   open(projectId: string, path: string, text: string): SupportingView {
     const existing = this.find(projectId, path);
@@ -82,26 +69,26 @@ export class SupportingViews {
     head.classList.add("side-view-head");
     const dirty = head.querySelector<HTMLElement>(".view-dirty")!;
     const surface = document.createElement("div"); surface.className = "supporting-editor-surface"; root.append(head, surface);
-    const compartments = Object.fromEntries(Object.keys(editorOptionExtensions(this.settings, this.fontSize)).map(key => [key, new Compartment()])) as SupportingView["compartments"];
-    const optionContent = editorOptionExtensions(this.settings, this.fontSize);
     const finder = new FindController(() => view, createFindBar(path));
     const extensions: Extension[] = [lineNumbers(), history(), bracketMatching(), ...finder.extensions(),
       ...(path.endsWith(".tex") || path.endsWith(".cls") || path.endsWith(".sty") ? [latexLanguage, syntaxHighlighting(latexHighlight)] : []),
       keymap.of([...defaultKeymap, ...historyKeymap]),
-      ...((Object.keys(optionContent) as (keyof typeof optionContent)[]).map(key => compartments[key].of(optionContent[key]))),
+      // The shell's editor preferences, redrawn as they change, as in the LaTeX editor.
+      latexPreferences(),
       EditorState.readOnly.of(!editable), EditorView.editable.of(editable),
       EditorView.contentAttributes.of({ "aria-label": `${path} editor`, autocapitalize: "off", autocorrect: "off" }),
       EditorView.updateListener.of(update => {
         if (!update.docChanged) return;
         if (!file) return;
-        file.dirty = update.state.doc.toString() !== file.diskText;
+        // A file written with CRLF is the same text with LF in the editor.
+        file.dirty = update.state.doc.toString() !== file.diskText.replace(/\r\n/g, "\n");
         dirty.classList.toggle("on", file.dirty);
         this.changed(file);
       }),
     ];
     const view = new EditorView({ parent: surface, state: EditorState.create({ doc: text, extensions }) });
     view.contentDOM.lang = this.language;
-    file = { projectId, path, root, head, view, diskText: text, dirty: false, editable, asking: false, finder, compartments };
+    file = { projectId, path, root, head, view, diskText: text, dirty: false, editable, asking: false, finder };
     this.makeDraggable(root, path);
     const group = this.files(projectId);
     if (!this.views.has(projectId)) this.views.set(projectId, group);

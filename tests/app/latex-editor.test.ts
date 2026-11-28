@@ -3,8 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree, indentUnit } from "@codemirror/language";
-import { CompletionContext } from "@codemirror/autocomplete";
-import { latexLanguage, locateBuildProblem, texCompletions } from "../../source/app/latex-editor";
+import { completeLatex, latexLanguage, locateBuildProblem, setCitationSource } from "../../source/app/latex-editor";
 
 test("build command context maps only to the exact token on the reported main.tex line", () => {
   const source = "First line\n\\missingcommand and text\n";
@@ -34,43 +33,45 @@ test("preamble commands, line breaks and cell separators are keywords", () => {
 });
 
 test("completion starts after one letter, keeps every prefix match and places the cursor in the first argument", () => {
-  const doc = "\\s";
-  const state = EditorState.create({ doc, selection: { anchor: doc.length } });
-  const result = texCompletions(new CompletionContext(state, doc.length, false));
+  const result = completeLatex("\\s");
   assert.ok(result);
   assert.equal(result.from, 0);
-  assert.deepEqual(result.options.slice(0, 8).map(option => option.label), ["\\section{}", "\\subsection{}", "\\subsubsection{}", "\\smallskip", "\\small", "\\setlist{}", "\\sqrt{}", "\\sum"]);
-  assert.ok(result.options.length > 8);
-  assert.ok(result.options.some(option => option.label === "\\sisetup{}"));
-  let applied: { changes: { from: number; to: number; insert: string }; selection: { anchor: number } } | undefined;
-  const view = { dispatch: (spec: typeof applied) => { applied = spec; } };
-  (result.options[1].apply as (view: unknown, completion: unknown, from: number, to: number) => void)(view, result.options[1], 0, 2);
-  assert.deepEqual(applied?.changes, { from: 0, to: 2, insert: "\\subsection{}" });
-  assert.equal(applied?.selection.anchor, "\\subsection{".length);
-  const bare = EditorState.create({ doc: "\\", selection: { anchor: 1 } });
-  assert.equal(texCompletions(new CompletionContext(bare, 1, false)), null);
-  const many = EditorState.create({ doc: "\\e", selection: { anchor: 2 } });
-  assert.ok(texCompletions(new CompletionContext(many, 2, false))!.options.length > 0);
+  assert.deepEqual(result.items.slice(0, 8).map(item => item.label), ["\\section{}", "\\subsection{}", "\\subsubsection{}", "\\smallskip", "\\small", "\\setlist{}", "\\sqrt{}", "\\sum"]);
+  assert.ok(result.items.length > 8);
+  assert.ok(result.items.some(item => item.label === "\\sisetup{}"));
+  const subsection = result.items[1];
+  assert.deepEqual([subsection.from, subsection.to, subsection.insert, subsection.caret], [0, 2, "\\subsection{}", "\\subsection{".length]);
+  assert.equal(result.items.find(item => item.label === "\\sum")?.caret, undefined, "a command without arguments leaves the caret after it");
+  assert.equal(completeLatex("\\"), null);
+  assert.ok(completeLatex("\\e")!.items.length > 0);
 });
 
-test("environment names complete inside begin and end braces", () => {
+test("environment names complete inside begin and end braces, replacing the rest of the name", () => {
   const complete = (text: string) => {
     const pos = text.indexOf("|");
-    const doc = text.replace("|", "");
-    const state = EditorState.create({ doc });
-    return texCompletions(new CompletionContext(state, pos, false));
+    return completeLatex(text.replace("|", ""), pos);
   };
   const empty = complete("\\begin{|}");
-  assert.ok(empty?.options.some(option => option.label === "itemize"));
-  assert.ok(empty?.options.some(option => option.label === "alignedat"));
+  assert.ok(empty?.items.some(item => item.label === "itemize"));
+  assert.ok(empty?.items.some(item => item.label === "alignedat"));
   const partial = complete("\\begin{ali|}");
-  assert.deepEqual(partial?.options.map(option => option.label), ["align", "align*", "aligned", "alignedat"]);
+  assert.deepEqual(partial?.items.map(item => item.label), ["align", "align*", "aligned", "alignedat"]);
   assert.equal(partial?.from, "\\begin{".length);
+  const inside = complete("\\begin{ite|mize}");
+  assert.equal(inside?.items[0].to, "\\begin{itemize".length, "the rest of the name is replaced, the brace kept");
   const nested = complete("\\begin{itemize}\n\\begin{enumerate}\n\\end{|}");
-  assert.equal(nested?.options[0].label, "enumerate");
-  assert.equal(nested?.options[1].label, "itemize");
-  assert.ok(complete("\\newenvironment{special}{}{}\n\\begin{spe|}")?.options.some(option => option.label === "special"));
+  assert.equal(nested?.items[0].label, "enumerate");
+  assert.equal(nested?.items[1].label, "itemize");
+  assert.ok(complete("\\newenvironment{special}{}{}\n\\begin{spe|}")?.items.some(item => item.label === "special"));
   assert.equal(complete("% \\begin{|}"), null);
+});
+
+test("citations and files are found anywhere in their name, the earliest match first", () => {
+  setCitationSource("@book{smith2020, title={A}}\n@article{jones-smith, title={B}}\n@misc{other, title={C}}");
+  assert.deepEqual(completeLatex("\\cite{smi")?.items.map(item => item.label), ["smith2020", "jones-smith"]);
+  const labels = completeLatex("\\mysection[label=intro-results]{A}\n\\myref{res");
+  assert.ok(labels?.items.some(item => item.label === "intro-results"));
+  setCitationSource(null);
 });
 
 test("editor text round-trips Unicode, tabs and trailing newlines unchanged", () => {

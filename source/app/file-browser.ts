@@ -1,7 +1,8 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The inspector's Files section: the shell's file tree (`renderFileTree`) with LabForge's rules, which paths are locked,
+// The inspector's Files section: the shell's file tree (`drawFileTree`) with LabForge's rules, which paths are locked,
 // which must stay in their folder, where a dropped file goes, and the framework command that places a file in the text.
-import { buildTree, moveTarget as shellMoveTarget, renameProblem as shellRenameProblem, renameTarget, renderFileTree, topLevel, type FileSelection, type FileTreeHost, type MoveRules, type TreeFile, type TreeNode } from "forge-shell/app/file-tree";
+import { buildTree, moveTarget as shellMoveTarget, renameProblem as shellRenameProblem, renameTarget, topLevel, type FileSelection, type MoveRules, type TreeFile, type TreeNode } from "forge-shell/app/file-tree";
+import { drawFileTree, type FileTreeSpec } from "forge-shell/app/controls";
 import type { MenuEntry } from "forge-shell/app/context-menu";
 import { isProtectedProjectPath, renameBlockReason } from "../engine/project-paths";
 import { supportingFileEditable, supportingTextFile } from "./supporting-file-rules";
@@ -114,13 +115,15 @@ export interface FileAreaHost {
   workspaceMenu?(): MenuEntry[];
 }
 
+/** Whether the tree lists nothing: no report, or only hidden files while they are not shown. */
+export const treeIsEmpty = (files: readonly ProjectFile[], showHidden: boolean): boolean => !files.some(file => showHidden || !file.hidden);
+
 /**
- * The Files section's tree: the report's files as the shell's file tree. Showing hidden files is a preference; its
- * checkbox above the tree (main.ts) sets the same one as Settings › Files, View › Show hidden files and the Terminal.
+ * The Files section's tree: the report's files as the shell's file tree, drawn into the Tree preset's `list`. Showing
+ * hidden files is a preference; its checkbox under the tree (main.ts) sets the same one as Settings › Files, View › Show
+ * hidden files and the Terminal.
  */
-export function renderFileArea(section: HTMLElement, files: readonly ProjectFile[], host: FileAreaHost): void {
-  const list = document.createElement("div");
-  section.append(list);
+export function renderFileArea(list: HTMLElement, files: readonly ProjectFile[], host: FileAreaHost): void {
 
   // The shell has one icon for text files, so a .tex file is drawn as text; the report's own kind is looked up by path.
   const own = (file: TreeFile) => files.find(item => item.path === file.path)!;
@@ -128,8 +131,9 @@ export function renderFileArea(section: HTMLElement, files: readonly ProjectFile
   const copy = (value: string | Promise<string>, message: string): void => {
     void Promise.resolve(value).then(text => host.copyText(text)).then(() => host.notice(message)).catch(error => host.problem(`Could not copy: ${error instanceof Error ? error.message : String(error)}`));
   };
-  const treeHost: FileTreeHost = {
-    enabled: host.enabled, showHidden: host.settings.showHidden,
+  const treeHost: FileTreeSpec = {
+    enabled: host.enabled, showHidden: host.settings.showHidden, revealLabel: null, trashLabel: null, pathText: null,
+    rowActions: null, badges: null, icons: null, keyDown: null, notice: host.notice,
     selection: host.selection, collapsed: host.collapsed, label: "Project files", dragType: "application/x-labforge-path",
     open: file => host.open(own(file)), activate: file => (file.path === "main.tex" ? host.editMain() : host.open(own(file))),
     reveal: host.reveal, trash: host.trash, add: host.add, drop: host.drop, rename: host.rename, warn: host.warn, problem: host.problem, rerender: host.rerender,
@@ -160,5 +164,5 @@ export function renderFileArea(section: HTMLElement, files: readonly ProjectFile
     status: file => (file.path === "main.tex" || (supportingTextFile(file.path) && supportingFileEditable(file.path)) ? "editable" : "readOnly"),
     moved: from => { if (from.startsWith("graphics/")) host.warn(`${from} moved. A \\myfigure line that names it needs the new path.`); },
   };
-  renderFileTree(list, tree, treeHost);
+  drawFileTree(list, tree, treeHost);
 }

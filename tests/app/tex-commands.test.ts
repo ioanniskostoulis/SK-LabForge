@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { commandCategories, commandDefinition, commandProblem, parseCustomCommands, preloadedPackages, standardCommands } from "../../source/app/tex-commands";
 import { findFrameworkCommand, latexHelp, setCustomCommands } from "../../source/app/framework-commands";
 import { searchCommands } from "../../source/app/insert-tools";
+import { rowComment, rowLabel } from "forge-shell/app/console-rows";
 
 test("the standard commands are listed once each, by topic, with a snippet and a description", () => {
   const names = standardCommands.map(command => command.name);
@@ -18,7 +19,7 @@ test("the standard commands are listed once each, by topic, with a snippet and a
 });
 
 test("latex lists topics, packages and one entry from any source", () => {
-  const text = (lines: ReturnType<typeof latexHelp>) => lines!.map(line => typeof line === "string" ? line : `${line.label} ${line.comment}`).join("\n");
+  const text = (lines: ReturnType<typeof latexHelp>) => lines!.map(line => typeof line === "string" ? line : `${rowLabel(line)} ${rowComment(line)}`).join("\n");
   assert.match(text(latexHelp("")), /latex <topic> lists more: structure, lengths, spacing/);
   assert.match(text(latexHelp("lengths")), /columnwidth/);
   assert.match(text(latexHelp("packages")), /amsmath/);

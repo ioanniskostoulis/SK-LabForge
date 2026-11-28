@@ -1,12 +1,13 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
+import { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, drawSelection, rectangularSelection, scrollPastEnd, hoverTooltip, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { bibliographyEntries, documentLabels, fileArgument, fileChoices, nameArgument, type CitationEntry } from "./references";
 import katex from "katex";
 import "katex/contrib/mhchem";
 import { defaultKeymap, history, historyKeymap, indentLess, redo, toggleComment, undo, selectAll } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, bracketMatching, codeFolding, foldAll, foldGutter, foldKeymap, foldService, foldable, indentUnit, syntaxHighlighting, unfoldAll } from "@codemirror/language";
-import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus } from "@codemirror/autocomplete";
+import { CompletionRegistry, editorCompletion, type CompletionItem, type PlacedCompletion } from "forge-shell/app/editor-completion";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { FindController, searchCount, type FindBar } from "forge-shell/app/find-bar";
 export { searchCount, type FindBar } from "forge-shell/app/find-bar";
@@ -25,7 +26,10 @@ import { texCommandNames } from "./tex-names";
 import { CommandLanguageSession } from "./command-language";
 import { mathAtCursor } from "./math-preview";
 import { proseRanges } from "./spell-check";
-import { editorSpelling, type Speller } from "forge-shell/app/editor-spelling";
+import type { Speller } from "forge-shell/app/editor-spelling";
+import { editorPreferenceExtension } from "forge-shell/app/editor-options";
+import { showProblems } from "forge-shell/app/editor-problems";
+import type { SourceProblem } from "forge-shell/app/messages";
 import type { EditorPreferences } from "forge-shell/app/editor-preferences";
 import { escaped, sourceRegions } from "./source-reader";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
@@ -36,7 +40,7 @@ type TokenKind = keyof typeof latexTags;
 /** 0: ordinary text; 1: after \begin or \end, expecting "{"; 2: inside the environment name; 3: expecting the closing "}". */
 type LatexState = { environment: 0 | 1 | 2 | 3 };
 
-/** Commands that set up or define things (the preamble) are coloured as keywords; `\\` and `&`, which lay out lines and cells, are too. */
+/** Commands that set up or define things (the preamble) are coloured as keywords; `\` and `&`, which lay out lines and cells, are too. */
 const setupCommand = /^\\(?:documentclass|usepackage|input|labforgesetup|(?:re)?newcommand|providecommand|def|(?:Re|Provide)?NewDocumentCommand|DeclareMathOperator|DeclareSIUnit|(?:re)?newenvironment|NewDocumentEnvironment)\*?$/;
 
 /** The LaTeX tokens the editor colours: commands, \begin/\end environment names, comments, math delimiters and braces. */
@@ -81,91 +85,13 @@ export function latexRuns(line: string): { text: string; kind: TokenKind | null 
 
 export const latexHighlight = HighlightStyle.define((Object.keys(latexTags) as TokenKind[]).map(kind => ({ tag: latexTags[kind], class: `syntax-${kind}` })));
 
-/** Place the cursor in the first `{}` or `[]` of an inserted snippet, or after it when it has none. */
-function applySnippet(text: string) {
-  return (view: EditorView, _completion: unknown, from: number, to: number) => {
-    const stops = [text.indexOf("{"), text.indexOf("[")].filter(index => index >= 0);
-    const cursor = stops.length ? from + Math.min(...stops) + 2 : from + text.length + 1;
-    view.dispatch({ changes: { from, to, insert: `\\${text}` }, selection: { anchor: cursor }, userEvent: "input.complete" });
-  };
+/** Where the caret goes in an inserted command: inside its first `{}` or `[]`, or after it when it has none. */
+function snippetItem(snippet: string, detail: string): CompletionItem {
+  const stops = [snippet.indexOf("{"), snippet.indexOf("[")].filter(index => index >= 0);
+  return { label: `\\${snippet}`, insert: `\\${snippet}`, detail, ...(stops.length ? { caret: Math.min(...stops) + 2 } : {}) };
 }
-
-/** Key names, and the values of a key, offered inside the `[…]` of a framework command. */
-function keyCompletions(context: CompletionContext): CompletionResult | null {
-  const line = context.state.doc.lineAt(context.pos);
-  const before = line.text.slice(0, context.pos - line.from);
-  const found = keysContext(before);
-  if (!found) return null;
-  const value = /^([a-z-]+)=([\w-]*)$/.exec(found.typed);
-  if (value) {
-    const key = commandKeys(found.command).find(candidate => candidate.name === value[1]);
-    if (!key?.values) return null;
-    const options = key.values.filter(item => item.startsWith(value[2]) && item !== value[2]).map(item => ({ label: item, type: "constant" }));
-    return options.length ? { from: context.pos - value[2].length, options, filter: false } : null;
-  }
-  if (!/^[a-z]*$/.test(found.typed) || (!found.typed && !context.explicit && !/[\[,]\s*$/.test(before))) return null;
-  const options = commandKeys(found.command).filter(key => !found.used.includes(key.name) && key.name.startsWith(found.typed))
-    .map(key => ({ label: key.name, detail: key.description.split(/[;:.]/)[0], apply: `${key.name}=`, type: "property" }));
-  return options.length ? { from: context.pos - found.typed.length, options, filter: false } : null;
-}
-
-/** Environment names offered inside `\begin{…}` and `\end{…}`. Package names come from the open report. */
-function environmentCompletions(context: CompletionContext): CompletionResult | null {
-  const line = context.state.doc.lineAt(context.pos);
-  const before = line.text.slice(0, context.pos - line.from);
-  if (/(^|[^\\])%/.test(before)) return null;
-  const found = /\\(begin|end)\{([a-zA-Z*@]*)$/.exec(before);
-  if (!found) return null;
-  const typed = found[2];
-  const after = line.text.slice(context.pos - line.from);
-  const rest = /^[a-zA-Z*@]*(?=\})/.exec(after)?.[0] ?? "";
-  const names = new Map<string, string>([
-    ["document", "Report body"], ["itemize", "Bulleted list"], ["enumerate", "Numbered list"],
-    ["description", "Description list"], ["figure", "Figure float"], ["table", "Table float"],
-    ["tabular", "Table rows"], ["equation", "Displayed equation"], ["center", "Centered text"],
-    ["flushleft", "Left-aligned text"], ["flushright", "Right-aligned text"],
-    ["quote", "Quotation"], ["quotation", "Long quotation"], ["verbatim", "Verbatim text"],
-    ["minipage", "Box with its own width"],
-  ]);
-  const packages = getReportPackages().names;
-  if (packages.has("amsmath")) for (const name of ["equation*", "align", "align*", "aligned", "alignedat", "gather", "gather*", "multline", "multline*", "split", "cases", "matrix", "pmatrix", "bmatrix"]) names.set(name, "Mathematics environment (amsmath)");
-  if (packages.has("multicol")) names.set("multicols", "Text in columns (multicol)");
-  if (packages.has("pgfplots")) { names.set("tikzpicture", "TikZ drawing"); names.set("axis", "Plot axes (pgfplots)"); }
-  const source = context.state.doc.toString();
-  const uncommented = source.split("\n").map(text => text.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
-  for (const match of uncommented.matchAll(/\\(?:newenvironment|renewenvironment|NewDocumentEnvironment|RenewDocumentEnvironment)\*?\s*\{([a-zA-Z][a-zA-Z*@]*)\}/g)) names.set(match[1], "Defined in this report");
-  if (found[1] === "end") {
-    const stack: string[] = [];
-    const preceding = source.slice(0, context.pos - found[0].length).split("\n").map(text => text.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
-    for (const match of preceding.matchAll(/\\(begin|end)\{([a-zA-Z][a-zA-Z*@]*)\}/g)) {
-      if (match[1] === "begin") stack.push(match[2]);
-      else if (stack.at(-1) === match[2]) stack.pop();
-    }
-    for (const name of stack.reverse()) if (!names.has(name)) names.set(name, "Open environment");
-    const open = stack.filter((name, index) => stack.indexOf(name) === index);
-    const options = [...open, ...[...names.keys()].filter(name => !open.includes(name))];
-    return { from: context.pos - typed.length, to: context.pos + rest.length, options: options.filter(name => name.startsWith(typed) && name !== typed).map(name => ({ label: name, detail: open.includes(name) ? "Open environment" : names.get(name), type: "type" })), filter: false };
-  }
-  return { from: context.pos - typed.length, to: context.pos + rest.length, options: [...names].filter(([name]) => name.startsWith(typed) && name !== typed).map(([label, detail]) => ({ label, detail, type: "type" })), filter: false };
-}
-
-/**
- * LabForge's own commands offered without the backslash: `mypl` offers `\myplot{}`, and accepting writes the backslash. It starts at three letters
- * (`myp`), never inside a longer word, an escape or a comment, and offers only the `my…` commands, so ordinary words do not open the list.
- */
-function bareCompletions(context: CompletionContext): CompletionResult | null {
-  const word = context.matchBefore(/my[a-z]{1,}/);
-  if (!word || word.text.length < 3) return null;
-  const line = context.state.doc.lineAt(word.from);
-  const before = context.state.sliceDoc(line.from, word.from);
-  if (/[a-zA-Z@\\]$/.test(before) || /(^|[^\\])%/.test(before)) return null;
-  const options = frameworkCommands.filter(command => command.name.startsWith(word.text) && command.name !== word.text && command.name !== "myref*")
-    .map(command => {
-      const text = command.name === "myref" ? refSnippet(context.state.sliceDoc(Math.max(0, word.from - 40), word.from)) : command.snippet;
-      return { label: `\\${text}`, detail: command.description.replace(/;.*$/, ""), apply: applySnippet(text) };
-    });
-  return options.length ? { from: word.from, options, filter: false } : null;
-}
+/** Before the caret on this line, a `%` that is not escaped starts a comment, where nothing is offered. */
+const inComment = (before: string) => /(^|[^\\])%/.test(before);
 
 /** The report's files, as project paths, for the names `\myfigure`, `\myplot` and `\mytable` offer. */
 let projectFileNames: readonly string[] = [];
@@ -173,47 +99,124 @@ let citationEntries: readonly CitationEntry[] = [];
 /** The keys `\cite{` offers: the entries of the report's references.bib. */
 export function setCitationSource(bib: string | null): void { citationEntries = bib ? bibliographyEntries(bib) : []; }
 
-/** Keys inside `\cite{…}` and labels inside `\myref{…}` or `\ref{…}`, ranked by how early the typed text occurs. */
-function nameCompletions(context: CompletionContext): CompletionResult | null {
-  const line = context.state.doc.lineAt(context.pos);
-  const before = line.text.slice(0, context.pos - line.from);
-  if (/(^|[^\\])%/.test(before)) return null;
-  const file = fileArgument(before);
-  if (file) {
-    const typed = file.typed.toLowerCase();
-    const listed = /\{([^{}]*)$/.exec(before)![1].split(",").slice(0, -1).map(name => name.trim());
-    const rank = (name: string) => { const at = name.toLowerCase().indexOf(typed); return at < 0 ? -1 : at; };
-    const options = fileChoices(file.kind, projectFileNames, listed).filter(name => name !== file.typed && rank(name) >= 0).sort((a, b) => rank(a) - rank(b))
-      .map(name => ({ label: name, type: "variable" }));
-    const rest = /^[^,{}]*/.exec(line.text.slice(context.pos - line.from))![0];
-    return options.length ? { from: line.from + file.start, to: context.pos + rest.length, options, filter: false } : null;
-  }
-  const found = nameArgument(before);
-  if (!found) return null;
-  const typed = found.typed.toLowerCase();
-  const names = found.kind === "citation" ? citationEntries.map(entry => ({ name: entry.key, detail: entry.detail })) : documentLabels(context.state.doc.toString());
-  const rank = (name: string) => { const at = name.toLowerCase().indexOf(typed); return at < 0 ? -1 : at; };
-  const options = names.filter(entry => entry.name !== found.typed && rank(entry.name) >= 0).sort((a, b) => rank(a.name) - rank(b.name))
-    .map(entry => ({ label: entry.name, detail: entry.detail, type: "variable" }));
-  const rest = /^[^,{}\s]*/.exec(line.text.slice(context.pos - line.from))![0];
-  return options.length ? { from: line.from + found.start, to: context.pos + rest.length, options, filter: false } : null;
-}
+/**
+ * LabForge's completion as the shell's registry (editorCompletion): environment names inside `\begin{}` and `\end{}`,
+ * files in `\myfigure`, `\myplot` and `\mytable`, citation keys and labels, the keys and values inside a framework
+ * command's `[…]`, every available command after a backslash, and LabForge's own `my…` commands without it.
+ */
+export const latexCompletions = new CompletionRegistry();
 
-/** Every available command that extends the typed `\prefix`; CodeMirror scrolls the list. */
-export function texCompletions(context: CompletionContext): CompletionResult | null {
-  const environment = environmentCompletions(context);
-  if (environment) return environment;
-  const names = nameCompletions(context);
-  if (names) return names;
-  const word = context.matchBefore(/\\[a-zA-Z]*/);
-  if (!word) return keyCompletions(context) ?? bareCompletions(context);
-  if (word.text.length < 2 && !context.explicit) return null;
-  const prefix = word.text.toLowerCase();
-  const before = context.state.sliceDoc(Math.max(0, word.from - 40), word.from);
-  const options = availableCommands().filter(command => `\\${command.name}`.toLowerCase().startsWith(prefix) && `\\${command.name}` !== word.text && command.name !== "myref*")
-    .map(command => { const snippet = command.name === "myref" ? refSnippet(before) : command.snippet;
-      return { label: `\\${snippet}`, detail: command.description.replace(/;.*$/, ""), apply: applySnippet(snippet) }; });
-  return options.length ? { from: word.from, options, filter: false } : null;
+const environmentNames: readonly [string, string][] = [
+  ["document", "Report body"], ["itemize", "Bulleted list"], ["enumerate", "Numbered list"],
+  ["description", "Description list"], ["figure", "Figure float"], ["table", "Table float"],
+  ["tabular", "Table rows"], ["equation", "Displayed equation"], ["center", "Centered text"],
+  ["flushleft", "Left-aligned text"], ["flushright", "Right-aligned text"],
+  ["quote", "Quotation"], ["quotation", "Long quotation"], ["verbatim", "Verbatim text"],
+  ["minipage", "Box with its own width"],
+];
+const uncomment = (text: string) => text.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
+
+/** Environment names inside `\begin{…}` and `\end{…}`; `\end{` lists the environments still open first. Package names come from the open report. */
+latexCompletions.register({
+  id: "environments", word: /[a-zA-Z*@]*$/, when: /\\(?:begin|end)\{[a-zA-Z*@]*$/, after: /^[a-zA-Z*@]*/,
+  items: query => {
+    if (inComment(query.before)) return [];
+    const found = /\\(begin|end)\{([a-zA-Z*@]*)$/.exec(query.before)!;
+    const names = new Map(environmentNames);
+    const packages = getReportPackages().names;
+    if (packages.has("amsmath")) for (const name of ["equation*", "align", "align*", "aligned", "alignedat", "gather", "gather*", "multline", "multline*", "split", "cases", "matrix", "pmatrix", "bmatrix"]) names.set(name, "Mathematics environment (amsmath)");
+    if (packages.has("multicol")) names.set("multicols", "Text in columns (multicol)");
+    if (packages.has("pgfplots")) { names.set("tikzpicture", "TikZ drawing"); names.set("axis", "Plot axes (pgfplots)"); }
+    const source = query.textBefore();
+    for (const match of uncomment(source).matchAll(/\\(?:newenvironment|renewenvironment|NewDocumentEnvironment|RenewDocumentEnvironment)\*?\s*\{([a-zA-Z][a-zA-Z*@]*)\}/g)) names.set(match[1], "Defined in this report");
+    let order = [...names.keys()];
+    const open: string[] = [];
+    if (found[1] === "end") {
+      const stack: string[] = [];
+      for (const match of uncomment(source.slice(0, source.length - found[0].length)).matchAll(/\\(begin|end)\{([a-zA-Z][a-zA-Z*@]*)\}/g)) {
+        if (match[1] === "begin") stack.push(match[2]);
+        else if (stack.at(-1) === match[2]) stack.pop();
+      }
+      for (const name of stack.reverse()) if (!open.includes(name)) open.push(name);
+      order = [...open, ...order.filter(name => !open.includes(name))];
+    }
+    return order.filter(name => name !== found[2]).map(name => ({ label: name, detail: open.includes(name) ? "Open environment" : names.get(name), kind: "type" as const }));
+  },
+});
+
+/** The report's files for `\myfigure`, `\myplot` and `\mytable`, those already listed left out, found anywhere in their name. */
+latexCompletions.register({
+  id: "files", word: /[^,{}\s]*$/, after: /^[^,{}]*/, match: "anywhere",
+  items: query => {
+    if (inComment(query.before)) return [];
+    const file = fileArgument(query.before);
+    if (!file) return [];
+    const listed = /\{([^{}]*)$/.exec(query.before)![1].split(",").slice(0, -1).map(name => name.trim());
+    return fileChoices(file.kind, projectFileNames, listed).filter(name => name !== file.typed).map(name => ({ label: name, kind: "variable" as const }));
+  },
+});
+
+/** Keys inside `\cite{…}`, and labels inside `\myref{…}` or `\ref{…}`, found anywhere in the name. */
+latexCompletions.register({
+  id: "names", word: /[^,{}\s]*$/, after: /^[^,{}\s]*/, match: "anywhere",
+  items: query => {
+    if (inComment(query.before) || fileArgument(query.before)) return [];
+    const found = nameArgument(query.before);
+    if (!found) return [];
+    const names = found.kind === "citation" ? citationEntries.map(entry => ({ name: entry.key, detail: entry.detail })) : documentLabels(query.textBefore() + query.after);
+    return names.filter(entry => entry.name !== found.typed).map(entry => ({ label: entry.name, detail: entry.detail, kind: "variable" as const }));
+  },
+});
+
+/** Key names, and the values of a key, inside the `[…]` of a framework command. */
+latexCompletions.register({
+  id: "keys", word: /[a-z-]*$/,
+  items: query => {
+    const found = keysContext(query.before);
+    if (!found) return [];
+    const value = /^([a-z-]+)=([\w-]*)$/.exec(found.typed);
+    if (value) {
+      const key = commandKeys(found.command).find(candidate => candidate.name === value[1]);
+      return (key?.values ?? []).filter(item => item !== value[2]).map(item => ({ label: item, kind: "constant" as const }));
+    }
+    // Key names open by themselves after `[` or `,`, or once a letter is typed.
+    if (!/^[a-z]*$/.test(found.typed) || (!found.typed && !/[\[,]\s*$/.test(query.before))) return [];
+    return commandKeys(found.command).filter(key => !found.used.includes(key.name))
+      .map(key => ({ label: key.name, detail: key.description.split(/[;:.]/)[0], insert: `${key.name}=`, kind: "variable" as const }));
+  },
+});
+
+/** Every available command that extends the typed `\prefix`, from one letter on. */
+latexCompletions.register({
+  id: "commands", word: /\\[a-zA-Z]*$/,
+  items: query => {
+    if (query.word.length < 2 || inComment(query.before)) return [];
+    const before = query.before.slice(Math.max(0, query.before.length - query.word.length - 40), query.before.length - query.word.length);
+    return availableCommands().filter(command => `\\${command.name}` !== query.word && command.name !== "myref*")
+      .map(command => snippetItem(command.name === "myref" ? refSnippet(before) : command.snippet, command.description.replace(/;.*$/, "")));
+  },
+});
+
+/**
+ * LabForge's own commands offered without the backslash: `mypl` offers `\myplot{}`, and taking it writes the backslash.
+ * It starts at three letters (`myp`), never inside a longer word, an escape or a comment, and offers only the `my…`
+ * commands, so ordinary words do not open the list.
+ */
+latexCompletions.register({
+  id: "bare", word: /[a-z]+$/, match: "anywhere",
+  items: query => {
+    if (!/^my[a-z]+$/.test(query.word) || query.word.length < 3) return [];
+    const before = query.before.slice(0, query.before.length - query.word.length);
+    if (/[a-zA-Z@\\]$/.test(before) || inComment(before)) return [];
+    return frameworkCommands.filter(command => command.name.startsWith(query.word) && command.name !== query.word && command.name !== "myref*")
+      .map(command => snippetItem(command.name === "myref" ? refSnippet(before.slice(-40)) : command.snippet, command.description.replace(/;.*$/, "")));
+  },
+});
+
+/** The completions at `position` of `text`, as the editor asks for them; for tests and the Terminal. */
+export function completeLatex(text: string, position = text.length): { from: number; items: PlacedCompletion[] } | null {
+  const lineStart = text.lastIndexOf("\n", position - 1) + 1, lineEnd = text.indexOf("\n", position);
+  return latexCompletions.complete(text.slice(lineStart, position), position, { after: text.slice(position, lineEnd < 0 ? text.length : lineEnd), textBefore: () => text.slice(0, position) });
 }
 
 /** The hover card for a framework command: syntax, description, keys and an example. */
@@ -251,29 +254,34 @@ const commandHover = hoverTooltip((view, position) => {
 
 /* Source and build problems mark the exact text with a quiet tint and straight underline; hover explains it. */
 
-const problemMark = Decoration.mark({ class: "cm-texError" });
 /*
- * Spell check is the shell's (editorSpelling): the desktop's English and Greek dictionaries, the wavy underline, and the
- * spelling menu on a right-click or Shift+F10. LabForge gives only where the prose is: the text of the document body
- * outside commands, keys, references, paths and math (spell-check.ts). main.ts connects the desktop and the preferences.
+ * The editor preferences are the shell's (editorPreferenceExtension): caret, brackets, highlight, gutter, view and text,
+ * and its spell check with the desktop's English and Greek dictionaries. LabForge gives only where the prose is: the text
+ * of the document body outside commands, keys, references, paths and math (spell-check.ts). main.ts connects the store
+ * and the desktop's spelling once, before any editor is made.
  */
-let spellingHost: { speller: Speller; preferences: EditorPreferences } | null = null;
-export function connectSpelling(speller: Speller | null, preferences: EditorPreferences): void {
-  spellingHost = speller ? { speller, preferences } : null;
+let preferenceHost: { preferences: EditorPreferences; speller: Speller | null } | null = null;
+export function connectEditorPreferences(preferences: EditorPreferences, speller: Speller | null): void {
+  preferenceHost = { preferences, speller };
 }
 const latexProse = (state: EditorState) => proseRanges(state.doc.toString(), state.field(sourceRegions, false) ?? undefined);
-/** The shell's spell check over the prose of a LaTeX text, or none without the desktop's spelling. */
-export function proseSpellcheck(): Extension {
-  return spellingHost ? [sourceRegions, Prec.high(editorSpelling(spellingHost.speller, spellingHost.preferences, latexProse))] : [];
+/**
+ * The shell's editor preferences for a LaTeX editor, redrawn as they change. main.tex's minimap is LabForge's, which marks
+ * the problems (diagnosticMinimap), so `ownMinimap` leaves the shell's out there; the other editors take the shell's.
+ */
+export function latexPreferences(ownMinimap = false): Extension {
+  if (!preferenceHost) return [];
+  const { preferences, speller } = preferenceHost;
+  const withoutMinimap: EditorPreferences = ownMinimap ? { get: () => ({ ...preferences.get(), minimap: false }), update: change => preferences.update(change), subscribe: listener => preferences.subscribe(listener) } : preferences;
+  // Placed before the editor's own handlers, so the spelling menu on a misspelt word comes before the workspace menu.
+  // `shell-editor` takes the shell's styles for the preferences (caret, gutter, active line, brackets, guides).
+  return [sourceRegions, EditorView.editorAttributes.of({ class: "shell-editor" }), editorPreferenceExtension(withoutMinimap, { spelling: speller, prose: latexProse })];
 }
 const setSourceProblems = StateEffect.define<TexProblem[]>();
 const setBuildProblems = StateEffect.define<TexProblem[]>();
-type ProblemState = { source: TexProblem[]; build: TexProblem[]; marks: DecorationSet };
-function problemState(source: TexProblem[], build: TexProblem[]): ProblemState {
-  const ranges = [...source, ...build].filter(problem => problem.to > problem.from).sort((a, b) => a.from - b.from || a.to - b.to)
-    .map(problem => problemMark.range(problem.from, problem.to));
-  return { source, build, marks: Decoration.set(ranges) };
-}
+/** The problems found in the source and by the last build; the shell draws them (showProblems), the minimap marks their lines. */
+type ProblemState = { source: TexProblem[]; build: TexProblem[] };
+const problemState = (source: TexProblem[], build: TexProblem[]): ProblemState => ({ source, build });
 const texProblems = StateField.define<ProblemState>({
   create: () => problemState([], []),
   update: (value, tr) => {
@@ -285,7 +293,6 @@ const texProblems = StateField.define<ProblemState>({
     }
     return source === value.source && build === value.build ? value : problemState(source, build);
   },
-  provide: field => EditorView.decorations.from(field, value => value.marks),
 });
 function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[] {
   return checkTex(text, {
@@ -298,16 +305,14 @@ function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[]
     projectFiles,
   });
 }
-const problemHover = hoverTooltip((view, position) => {
-  const problems = view.state.field(texProblems);
-  const found = [...problems.source, ...problems.build].find(problem => position >= problem.from && position <= problem.to);
-  if (!found) return null;
-  return { pos: found.from, end: found.to, above: true, create: () => {
-    const dom = document.createElement("div"); dom.className = "cm-texErrorTip"; dom.textContent = found.message;
-    return { dom };
-  } };
-}, { hoverTime: 250 });
-export const texProblemExtensions: Extension = [texProblems, problemHover];
+/** main.tex's problems as the shell shows them: underlined in the editor, with the shell's tooltip on hover. */
+export function sourceProblems(doc: Text, problems: readonly TexProblem[]): SourceProblem[] {
+  return problems.filter(problem => problem.to > problem.from && problem.from < doc.length).map(problem => {
+    const line = doc.lineAt(problem.from);
+    return { file: "main.tex", line: line.number, column: problem.from - line.from + 1, endColumn: Math.min(problem.to, line.to) - line.from + 1, kind: "error" as const, text: problem.message };
+  });
+}
+export const texProblemExtensions: Extension = [texProblems];
 
 /** Build errors only mark a token when TeX supplied one and it occurs on the reported line. */
 export function locateBuildProblem(text: string, issue: BuildDiagnostic): TexProblem | null {
@@ -439,45 +444,6 @@ export function bracketDepths(text: string, from: number, to: number): [number, 
   return out;
 }
 
-const bracketMarks = [0, 1, 2].map(level => Decoration.mark({ class: `cm-bracket-${level + 1}` }));
-const dimMarks = [0, 1, 2, 3, 4, 5].map(level => Decoration.mark({ class: `cm-bracket-dim-${level + 1}` }));
-/** Bracket marks for one style: `pick` maps a depth to its mark. */
-const bracketPlugin = (pick: (depth: number) => Decoration) => ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = this.build(view); }
-  update(update: ViewUpdate) { if (update.docChanged || update.viewportChanged) this.decorations = this.build(update.view); }
-  build(view: EditorView): DecorationSet {
-    const builder = new RangeSetBuilder<Decoration>();
-    const { from, to } = view.viewport;
-    const text = view.state.sliceDoc(0, to);
-    for (const [position, depth] of bracketDepths(text, from, to)) builder.add(position, position + 1, pick(depth));
-    return builder.finish();
-  }
-}, { decorations: plugin => plugin.decorations });
-/** Three hues by depth, and a pastel yellow that fades with depth; the two can be used together. */
-const bracketColorExtension: Extension = bracketPlugin(depth => bracketMarks[depth % 3]);
-const bracketDimmedExtension: Extension = bracketPlugin(depth => dimMarks[Math.min(depth, dimMarks.length - 1)]);
-
-const spaceMark = Decoration.mark({ class: "cm-selectionSpace" });
-const selectionWhitespace = ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = this.build(view); }
-  update(update: ViewUpdate) { if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = this.build(update.view); }
-  build(view: EditorView): DecorationSet {
-    const marks: Range<Decoration>[] = [];
-    for (const range of view.state.selection.ranges) {
-      if (range.empty) continue;
-      for (const visible of view.visibleRanges) {
-        const from = Math.max(range.from, visible.from), to = Math.min(range.to, visible.to);
-        if (from >= to) continue;
-        const text = view.state.sliceDoc(from, to);
-        for (let index = 0; index < text.length; index++) if (text[index] === " " || text[index] === "\t") marks.push(spaceMark.range(from + index, from + index + 1));
-      }
-    }
-    return Decoration.set(marks, true);
-  }
-}, { decorations: plugin => plugin.decorations });
-
 /* Selection: one rounded shape around the selected text. The current line is highlighted only while nothing is selected. */
 
 const activeLineMark = Decoration.line({ class: "cm-activeLine" });
@@ -508,31 +474,8 @@ export interface LatexEditorOptions {
   onCodeClick?(offset: number): boolean;
   /** The menu a right-click opens where no misspelled word offers its own (`workspaceMenu`). */
   contextMenu?(): MenuEntry[];
-}
-
-/** The editor's text size as a theme, so changing it makes CodeMirror measure line heights again. */
-export function zoomTheme(size: number): Extension {
-  return EditorView.theme({ "&": { fontSize: `${size}px` }, ".cm-scroller": { fontSize: `${size}px` } });
-}
-
-/** The extensions for the editor preferences (the shell's and LabForge's) and the text size; the center editor and the Plots and Tables code use the same. */
-export function editorOptionExtensions(s: EditorSettings, fontSize: number) {
-  return {
-    wrap: s.wrap ? EditorView.lineWrapping : [],
-    autoClose: s.closeBrackets ? [closeBrackets(), keymap.of(closeBracketsKeymap)] : [],
-    bracketColors: s.bracketColours ? bracketColorExtension : [],
-    bracketDimmed: s.dimBrackets ? bracketDimmedExtension : [],
-    smoothBlink: s.smoothBlink ? EditorView.editorAttributes.of({ class: "cm-smoothBlink" }) : [],
-    smoothCaret: s.smoothCaret ? EditorView.editorAttributes.of({ class: "cm-smoothCaret" }) : [],
-    minimap: s.minimap ? showMinimap.of({ create: () => ({ dom: document.createElement("div") }), displayText: "blocks", showOverlay: "always" }) : [],
-    cursorMargin: s.caretMargin ? EditorView.scrollMargins.of(view => ({ top: view.defaultLineHeight * 3, bottom: view.defaultLineHeight * 3 })) : [],
-    // Whitespace none, in selection or everywhere (shell 2.7.5): LabForge draws it in the selection only for now.
-    selectionWhitespace: s.whitespace !== "none" ? selectionWhitespace : [],
-    activeLine: s.activeLine ? [activeLineHighlight, highlightActiveLineGutter()] : [],
-    spellcheck: [EditorView.contentAttributes.of({ spellcheck: "false" }), ...(s.spellcheck ? [proseSpellcheck()] : [])],
-    tabSize: [EditorState.tabSize.of(s.tabSize), indentUnit.of(" ".repeat(s.tabSize))],
-    zoom: zoomTheme(fontSize),
-  };
+  /** Further extensions of every report's state, such as the shell's outline. */
+  extensions?: readonly Extension[];
 }
 
 /** The center LaTeX editor. Each project keeps its own state, so switching tabs keeps its text, selection and undo history. */
@@ -541,15 +484,13 @@ export class LatexEditor {
   private settings: EditorSettings;
   private readonly commandInput: CommandLanguageSession;
   private readonly reportCommandInputContext: (active: boolean) => void;
-  private fontSize = 14;
   private readonly finder: FindController;
   private projectFiles: readonly string[] = [];
   private sourceTimer: number | undefined;
   private mathTimer: number | undefined;
   private mathPopup: HTMLElement | undefined;
-  readonly compartments = { wrap: new Compartment(), autoClose: new Compartment(), bracketColors: new Compartment(), bracketDimmed: new Compartment(), smoothBlink: new Compartment(),
-    smoothCaret: new Compartment(), minimap: new Compartment(), cursorMargin: new Compartment(), selectionWhitespace: new Compartment(),
-    activeLine: new Compartment(), spellcheck: new Compartment(), tabSize: new Compartment(), zoom: new Compartment(), summaries: new Compartment() };
+  /** LabForge's own options; the shared ones are the shell's (latexPreferences). */
+  readonly compartments = { minimap: new Compartment(), summaries: new Compartment() };
   private readonly extensions: Extension[];
 
   constructor(options: LatexEditorOptions) {
@@ -564,15 +505,11 @@ export class LatexEditor {
       lineNumbers(),
       // Room below the last line, so folding or unfolding keeps the line you clicked where it was instead of re-clamping the scroll.
       scrollPastEnd(),
-      foldGutter({ markerDOM: open => { const marker = document.createElement("span"); marker.className = open ? "cm-foldMarker open" : "cm-foldMarker"; marker.innerHTML = UI_ICONS.chevronRight; return marker; } }),
-      // A folded range reads as three mono dots in the colour of comments.
-      codeFolding({ placeholderDOM: (_view, onclick) => {
-        const dots = document.createElement("span");
-        dots.className = "cm-foldPlaceholder syntax-comment"; dots.textContent = "..."; dots.setAttribute("aria-label", "Folded lines. Click to unfold.");
-        dots.addEventListener("click", onclick);
-        return dots;
-      } }),
+      // The fold gutter and folding are the shell's (Settings › Editor › Folding); LabForge says where a LaTeX block ends.
       foldService.of((state, lineStart) => latexFoldRange(state, lineStart)),
+      // The current line is drawn while nothing is selected; the shell's Highlight current line hides it when off.
+      activeLineHighlight, highlightActiveLineGutter(),
+      latexPreferences(true),
       history(),
       // The cursor always blinks at CodeMirror's 1.2 s rate; the smooth option only changes the timing function in app.css.
       EditorState.allowMultipleSelections.of(true),
@@ -586,7 +523,7 @@ export class LatexEditor {
       syntaxHighlighting(latexHighlight),
       commandHover,
       texProblemExtensions,
-      autocompletion({ override: [texCompletions], maxRenderedOptions: Number.MAX_SAFE_INTEGER, icons: false }),
+      editorCompletion(latexCompletions),
       ...this.finder.extensions(),
       Prec.highest(keymap.of([
         { key: "Tab", run: view => acceptCompletion(view) || tabIndent(view) },
@@ -597,8 +534,9 @@ export class LatexEditor {
         { key: "Mod-Shift-\\", run: matchEnvironment },
         { key: "Enter", run: view => this.settings.closeBrackets && completionStatus(view.state) !== "active" && (closeEnvironment(view) || explodeBrackets(view)) },
       ])),
-      keymap.of([...completionKeymap, ...bindings]),
+      keymap.of(bindings),
       ...(Object.entries(this.optionContents()) as [keyof LatexEditor["compartments"], Extension][]).map(([key, content]) => this.compartments[key].of(content)),
+      ...(options.extensions ?? []),
       EditorView.contentAttributes.of({ "aria-label": "LaTeX source editor", autocapitalize: "off", autocorrect: "off" }),
       EditorView.domEventHandlers({
         contextmenu: event => {
@@ -650,8 +588,7 @@ export class LatexEditor {
 
   /** What each option compartment holds for the current settings. */
   private optionContents(): Record<keyof LatexEditor["compartments"], Extension> {
-    const contents = editorOptionExtensions(this.settings, this.fontSize);
-    return { ...contents, minimap: this.settings.minimap ? diagnosticMinimap() : [], summaries: this.settings.summaries ? codeSummaries : [] };
+    return { minimap: this.settings.minimap ? diagnosticMinimap() : [], summaries: this.settings.summaries ? codeSummaries : [] };
   }
 
   /** Apply new settings to the visible state. */
@@ -683,6 +620,12 @@ export class LatexEditor {
     this.scheduleSourceCheck();
   }
 
+  /** Show the source and build problems the state holds with the shell's diagnostics. */
+  private drawProblems(): void {
+    const { source, build } = this.view.state.field(texProblems);
+    showProblems(this.view, sourceProblems(this.view.state.doc, [...source, ...build]));
+  }
+
   /** Schedule one source scan after editing pauses. An explicit build is never started here. */
   private scheduleSourceCheck(): void {
     if (this.sourceTimer !== undefined) clearTimeout(this.sourceTimer);
@@ -691,7 +634,7 @@ export class LatexEditor {
       this.sourceTimer = undefined;
       if (this.view.state.doc !== doc) return;
       const problems = problemsOf(doc.toString(), this.projectFiles);
-      if (this.view.state.doc === doc) this.view.dispatch({ effects: setSourceProblems.of(problems) });
+      if (this.view.state.doc === doc) { this.view.dispatch({ effects: setSourceProblems.of(problems) }); this.drawProblems(); }
     }, 180);
   }
 
@@ -750,6 +693,7 @@ export class LatexEditor {
   setBuildDiagnostics(issues: readonly BuildDiagnostic[]): void {
     const text = this.view.state.doc.toString();
     this.view.dispatch({ effects: setBuildProblems.of(issues.map(issue => locateBuildProblem(text, issue)).filter((item): item is TexProblem => !!item)) });
+    this.drawProblems();
   }
   selectProblem(problem: TexProblem): void {
     this.view.dispatch({ selection: { anchor: problem.from, head: problem.to }, scrollIntoView: true });
@@ -830,11 +774,6 @@ export class LatexEditor {
   /** Re-measure after the editor's font size or container changes. */
   refresh(): void { this.view.requestMeasure(); }
 
-  /** Sets the text size. A theme change makes CodeMirror measure line heights again, so the line numbers follow (a CSS size alone left them at the old spacing). */
-  setFontSize(size: number): void {
-    this.fontSize = size;
-    this.view.dispatch({ effects: this.compartments.zoom.reconfigure(zoomTheme(size)) });
-  }
 
   /* Find and replace bar, shown as CodeMirror's search panel. */
 

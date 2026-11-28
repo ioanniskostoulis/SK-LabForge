@@ -3,11 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EditorState } from "@codemirror/state";
-import { CompletionContext } from "@codemirror/autocomplete";
 import { afterNominativeArticle, commandAt, findFrameworkCommand, frameworkCommands, frameworkKeys, keysContext, latexHelp, refSnippet } from "../../source/app/framework-commands";
-import { texCompletions } from "../../source/app/latex-editor";
+import { completeLatex } from "../../source/app/latex-editor";
 
-const complete = (doc: string, explicit = false) => texCompletions(new CompletionContext(EditorState.create({ doc, selection: { anchor: doc.length } }), doc.length, explicit));
+/** The completions at the end of `doc`, as the editor's registry gives them. */
+const complete = (doc: string) => { const result = completeLatex(doc); return result && { from: result.from, options: result.items }; };
 
 test("every catalogue command is in FRAMEWORK.md and uses keys from the shared list", () => {
   const framework = readFileSync("documentation/FRAMEWORK.md", "utf8");
@@ -51,7 +51,7 @@ test("completion offers framework commands first and key names inside brackets",
   const keys = complete("\\myfigure[ca")!;
   assert.deepEqual(keys.options.map(option => option.label), ["caption", "caption-align"]);
   assert.equal(keys.from, "\\myfigure[".length);
-  assert.ok(!complete("\\myfigure[caption=x, ", true)!.options.some(option => option.label === "caption"));
+  assert.ok(!complete("\\myfigure[caption=x, ")!.options.some(option => option.label === "caption"));
   assert.deepEqual(complete("\\myplot[place=w")!.options.map(option => option.label), ["wrap", "wrap-left"]);
   assert.equal(complete("\\mylineskip[x"), null);
   assert.equal(keysContext("\\myfigure[caption={a, b}, wi")?.typed, "wi");

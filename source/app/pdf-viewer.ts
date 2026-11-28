@@ -1,4 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
+import { setTip } from "forge-shell/app/tips";
 import { PdfStage, type PdfView } from "./pdf-stage";
 
 /** The report's PDF in the right tile, navigated like a plot preview; the view is kept per report by the caller. */
@@ -22,6 +23,8 @@ export class PdfViewer {
     this.previous = find("pdf-prev");
     this.next = find("pdf-next");
     this.fit = find("pdf-fit");
+    // The shell draws the tips, in the app's appearance.
+    setTip(this.previous, "Previous page."); setTip(this.next, "Next page."); setTip(this.fit, "Fit the page width.");
     this.stage = new PdfStage(this.element, {
       mode: () => "width",
       selectable: true,

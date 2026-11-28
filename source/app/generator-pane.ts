@@ -13,7 +13,8 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { PdfStage } from "./pdf-stage";
 import { setTip } from "forge-shell/app/tips";
 import { createSelectControl } from "forge-shell/app/select-control";
-import { editorOptionExtensions, latexHighlight, latexLanguage } from "./latex-editor";
+import { createBarButton } from "forge-shell/app/controls";
+import { latexHighlight, latexLanguage, latexPreferences } from "./latex-editor";
 import type { EditorSettings } from "./editor-settings";
 import { reindent, writePlot, type GeneratorSettings, type PlotSettings } from "../engine/generators";
 import { PreviewScheduler, type PreviewResult } from "./generator-preview";
@@ -45,7 +46,6 @@ export interface GeneratorHost {
   saveCodeShare(share: number): void;
   /** The center editor's options and text size, which the Code tile follows. */
   editorSettings(): EditorSettings;
-  editorFontSize(): number;
 }
 
 /** `snapshot` is what the code said about the options when the options last wrote it, to tell a hand edit from the options' own writing. */
@@ -104,8 +104,7 @@ export class GeneratorPane {
     const codeTile = element("section", "generator-tile");
     codeTile.setAttribute("aria-label", "Code");
     this.lineCount = element("span", "generator-tile-readout");
-    this.saveButton = chip("Save", `Save this code as a new file in ${kind}s/.`, () => { void this.save(); });
-    this.saveButton.classList.add("primary");
+    this.saveButton = createBarButton({ label: "Save", kind: "primary", disabled: true, tip: `Save this code as a new file in ${kind}s/.`, onClick: () => { void this.save(); } });
     codeTile.append(tileHead("Code", this.lineCount, [this.saveButton]));
     this.codeHost = element("div", "generator-code-editor");
     this.codeNote = element("div", "generator-preview-note");
@@ -116,7 +115,7 @@ export class GeneratorPane {
     previewTile.setAttribute("aria-label", "Preview");
     this.status = element("span", "generator-tile-readout");
     this.status.setAttribute("aria-live", "polite");
-    this.fitButton = chip("Fit", "Fit the preview to the tile.", () => this.pdf.fit());
+    this.fitButton = createBarButton({ label: "Fit", kind: "button", disabled: true, tip: "Fit the preview to the tile.", onClick: () => this.pdf.fit() });
     previewTile.append(tileHead("Preview", this.status, [this.fitButton]));
     this.stage = element("div", "pdf-stage");
     this.stage.setAttribute("role", "img");
@@ -154,21 +153,12 @@ export class GeneratorPane {
     this.tiles.style.setProperty("--generator-code", `${fitCode(total - optionsWidth - 1, this.host.codeShare())}px`);
   }
 
-  /** The Code tile follows the center editor's options and text size. */
+  /** The Code tile follows the editor preferences by itself (latexPreferences); a new tab size re-indents its code. */
   configureEditor(): void {
-    this.root.style.setProperty("--generator-code-size", `${this.codeSize()}px`);
-    this.view.dispatch({ effects: this.options.reconfigure(this.optionExtensions()) });
     // A new tab size re-indents plot code (one undoable change), so new and earlier lines match.
     const unit = " ".repeat(this.host.editorSettings().tabSize);
     if (this.view.state.doc.length) this.setCode(reindent(this.view.state.doc.toString(), unit));
   }
-
-  private optionExtensions(): Extension {
-    return Object.values(editorOptionExtensions(this.host.editorSettings(), this.codeSize()));
-  }
-
-  /** The code's text size: the editor's, scaled so the default 14 px sits at the options' 12 px; ⌘+ and ⌘− still change it. */
-  private codeSize(): number { return Math.round(this.host.editorFontSize() * 12 / 14); }
 
   /** The basic wrappers shown until the options are complete, so the Code tile is never empty. */
   private skeleton(): string {
@@ -292,7 +282,7 @@ export class GeneratorPane {
   private createState(text: string): EditorState {
     return EditorState.create({ doc: text, extensions: [
       history(), drawSelection(), settingsHidden, latexLanguage, syntaxHighlighting(latexHighlight), ...this.finder.extensions(),
-      this.options.of(this.optionExtensions()),
+      latexPreferences(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       // Copying leaves out the settings line, so the code pastes cleanly into main.tex or another file.
       EditorView.clipboardOutputFilter.of(text => text.split("\n").filter(line => !settingsLine.test(line)).join("\n")),
@@ -545,13 +535,6 @@ function tileHead(title: string, readout: HTMLElement, buttons: HTMLElement[]): 
   const spacer = element("span", "generator-tile-space");
   head.append(name, spacer, readout, ...buttons);
   return head;
-}
-/** A small header button: outlined, filled with the accent when on (`aria-pressed`) or primary. */
-function chip(label: string, title: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button"; button.className = "generator-chip"; button.textContent = label; setTip(button, title);
-  button.addEventListener("click", onClick);
-  return button;
 }
 /** A titled group of options, headed like an inspector section. */
 function group(title: string, children: HTMLElement[]): HTMLElement {

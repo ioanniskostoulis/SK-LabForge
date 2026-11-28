@@ -1,8 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // The inspector's Block section: the options of the heading, figure, plot, table or formula under the cursor as fields.
 // A changed field rewrites only that key of the command, as one undoable edit in main.tex.
-import { createField } from "forge-shell/app/builders";
-import { createSelectControl } from "forge-shell/app/select-control";
+import { createDropDown, createFieldRow, createTextField } from "forge-shell/app/controls";
 import { setTip } from "forge-shell/app/tips";
 import { setOption, splitSpans, type IndexEntry } from "./source-index";
 
@@ -43,18 +42,12 @@ export function renderBlockForm(host: HTMLElement, entry: IndexEntry | undefined
   heading.className = "block-form-kind";
   heading.textContent = `${kindName[entry.kind]} \\${entry.command}${entry.number ? `, ${entry.number}` : ""}`;
   rows.push(heading);
-  const text = (value: string, name: string, commit: (value: string) => void): HTMLInputElement => {
-    const input = document.createElement("input");
-    input.type = "text"; input.value = value; input.spellcheck = false; input.setAttribute("aria-label", name);
-    let shown = value;
-    const done = () => { if (input.value !== shown) { shown = input.value; commit(input.value); } };
-    input.addEventListener("change", done);
-    input.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); done(); input.blur(); } if (event.key === "Escape") { input.value = shown; input.blur(); } });
-    return input;
-  };
+  // field-1 text rows and select rows from the shell's controls; a text field commits on Return or when it loses focus.
+  const text = (label: string, value: string, commit: (value: string) => void): HTMLElement =>
+    createTextField({ label, type: "text", value, width: "fill", disabled: false, validate: () => true, onCommit: next => commit(String(next)) }).element;
   const argument = argumentLabel[entry.kind];
   if (argument) {
-    const field = createField(argument, text(source.slice(entry.argument.from, entry.argument.to).trim(), argument, value => apply({ ...entry.argument, insert: value.trim() })));
+    const field = text(argument, source.slice(entry.argument.from, entry.argument.to).trim(), value => apply({ ...entry.argument, insert: value.trim() }));
     setTip(field, entry.kind === "section" ? "The heading's text." : "File names relative to their folder, separated by commas for a row side by side.");
     rows.push(field);
   }
@@ -65,15 +58,14 @@ export function renderBlockForm(host: HTMLElement, entry: IndexEntry | undefined
     // Subcaptions are written {A}, {B}; the field shows A, B and writes the braces back.
     const parts = (text: string) => splitSpans(text, 0).map(span => text.slice(span.from, span.to).replace(/^\{([\s\S]*)\}$/, "$1").trim());
     if (spec.key === "subcaption") value = parts(value).join(", ");
-    let control: HTMLElement;
+    let field: HTMLElement;
     if (spec.choices) {
       const choiceValue = spec.key === "place" && value === "here" ? "" : value;
-      const choices = [...spec.choices.map(([choice, name]) => ({ value: choice, label: name }))];
-      if (choiceValue && !choices.some(choice => choice.value === choiceValue)) choices.push({ value: choiceValue, label: choiceValue });
-      const select = createSelectControl({ label: spec.label, choices, value: choiceValue, onChange: next => apply(setOption(source, entry, spec.key, next)) });
-      control = select;
-    } else control = text(value, spec.label, next => apply(setOption(source, entry, spec.key, spec.key === "subcaption" && next.trim() ? parts(next).map(part => `{${part}}`).join(", ") : next)));
-    const field = createField(spec.label, control);
+      const choices = spec.choices.map(([choice, name]) => ({ type: "choice" as const, value: choice, label: name, colours: [] }));
+      if (choiceValue && !choices.some(choice => choice.value === choiceValue)) choices.push({ type: "choice", value: choiceValue, label: choiceValue, colours: [] });
+      const select = createDropDown({ label: spec.label, choices, value: choiceValue, disabled: false, onChange: next => apply(setOption(source, entry, spec.key, next)) });
+      field = createFieldRow({ label: spec.label, control: select, width: "fill", disabled: false });
+    } else field = text(spec.label, value, next => apply(setOption(source, entry, spec.key, spec.key === "subcaption" && next.trim() ? parts(next).map(part => `{${part}}`).join(", ") : next)));
     setTip(field, spec.tip);
     rows.push(field);
   }

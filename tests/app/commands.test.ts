@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { commandHelp, generalHelp, helpAlias, invalidUsage } from "forge-shell/app/command-help";
 import { catalog } from "../../source/app/commands";
+import { rowLabel } from "forge-shell/app/console-rows";
 
 const findCommand = (name: string) => catalog.commands.find(command => command.name === name);
 
@@ -17,7 +18,7 @@ test("each example is accepted by its command's argument pattern", () => {
 test("the welcome overview lists only welcome commands, and the full one LabForge's groups too", () => {
   const overview = generalHelp(true, catalog);
   assert.deepEqual(overview.groups?.map(group => group.title), ["File", "View", "Editor", "Help", "Console"]);
-  const listed = overview.groups!.flatMap(group => group.items.map(item => item.label));
+  const listed = overview.groups!.flatMap(group => group.items.map(item => rowLabel(item)));
   assert.ok(!listed.includes("save") && !listed.includes("build") && !listed.includes("pdf"));
   assert.deepEqual(generalHelp(false, catalog).groups?.map(group => group.title), ["File", "Edit", "View", "Editor", "Document", "Help", "Plots and tables", "Console"]);
 });

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { declaredPackages, reportPackages } from "../../source/app/report-packages";
 import { preloadedPackages } from "../../source/app/tex-commands";
 import { availableCommands, latexHelp, setReportPackageSource } from "../../source/app/framework-commands";
+import { rowComment, rowLabel } from "forge-shell/app/console-rows";
 
 test("the package manifest covers every direct package of labforge.cls", () => {
   const source = readFileSync("assets/framework/labforge.cls", "utf8");
@@ -28,7 +29,7 @@ test("the catalogue and Terminal use the active report packages", () => {
   assert.ok(availableCommands().some(command => command.name === "qty"));
   assert.ok(availableCommands().some(command => command.name === "joule"));
   assert.ok(availableCommands().some(command => command.name === "toprule"));
-  const lines = latexHelp("packages")!.map(item => typeof item === "string" ? item : `${item.label} ${item.comment}`).join("\n");
+  const lines = latexHelp("packages")!.map(item => typeof item === "string" ? item : `${rowLabel(item)} ${rowComment(item)}`).join("\n");
   assert.match(lines, /Included by LabForge:[\s\S]*siunitx/);
   assert.match(lines, /Added in this report:[\s\S]*booktabs/);
   assert.doesNotMatch(lines, /biblatex/);

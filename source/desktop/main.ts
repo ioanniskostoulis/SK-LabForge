@@ -75,12 +75,13 @@ const exportIpc = registerExportIpc(ipcMain, {
 let window: BrowserWindow | null = null;
 let activeId: string | null = null;
 let pendingFile: string | null = null;
-let closeAllowed = false;
+/**
+ * The shell's window state: whether the page has unsaved work (the bridge's setEdited), the close it confirmed
+ * (closeWindow) and a quit under way (an update, or Quit), which finishes once the window has closed.
+ */
+const windowState = new DesktopWindowState();
+/** A close prompt is open in the page; a second close waits for its answer. */
 let closeRequested = false;
-/** An update is waiting for the app to quit: the window closes through the usual unsaved-work check, then the app quits. */
-let quitAfterClose = false;
-/** Whether a report in the window has unsaved work, as the renderer last said; an update waits for it. */
-let rendererEdited = false;
 type InputSourceBridge = { begin(handle?: Buffer): boolean; restore(): boolean };
 let inputSourceBridge: InputSourceBridge | null | undefined;
 let commandEditorActive = false;
@@ -210,14 +211,20 @@ function createWindow(): void {
   });
   if (devUrl) void window.loadURL(new URL("/index.html", devUrl).href);
   else void window.loadFile(path.join(__dirname, "../app/index.html"));
-  window.on("close", event => {
-    if (closeAllowed) return;
-    event.preventDefault();
-    if (!closeRequested) { closeRequested = true; window?.webContents.send("app:close-request"); }
-  });
   // The contents are destroyed by the time the window has closed, so their id is read now.
   const contentsId = window.webContents.id;
-  window.on("closed", () => { exportIpc.forget(contentsId); window = null; rendererEdited = false; if (quitAfterClose) app.quit(); });
+  // With unsaved work the page asks first (the bridge's onCloseRequest), then answers closeWindow or closeCancelled.
+  window.on("close", event => {
+    if (!windowState.needsClosePrompt(contentsId)) return;
+    event.preventDefault();
+    if (!closeRequested) { closeRequested = true; window?.webContents.send("closeRequest"); }
+  });
+  window.on("closed", () => {
+    exportIpc.forget(contentsId); window = null; closeRequested = false;
+    // The window owns the open reports: they close with it, as they did when the page closed each one.
+    for (const session of [...sessions.values()]) dispose(session);
+    if (windowState.closed(contentsId, BrowserWindow.getAllWindows().length)) app.quit();
+  });
   window.on("blur", () => { commandEditorActive = false; commandInputSource("restore"); });
   // Shown once the page has painted in its saved appearance, so no window colour flashes first.
   // The first window is shown by the splash once the 史 is written; later windows show when ready.
@@ -327,8 +334,9 @@ ipcMain.handle("project:copy", (_event, id: string, from: string, to: string) =>
 // The colours of the Windows window controls follow the page's appearance.
 // Help › Check for updates… installs a release of the public repository named in forge.config.json.
 if (forgeApp.identity.repository && app.isPackaged) registerUpdater(ipcMain, { repository: forgeApp.identity.repository, executable: process.execPath, platform: process.platform,
-  quit: () => { quitAfterClose = true; if (window) window.close(); else app.quit(); }, hasUnsavedWork: () => !!window && rendererEdited, openPath: file => shell.openPath(file) });
-registerTitleBarIpc(ipcMain, event => (event.sender === window?.webContents ? window : null));
+  quit: () => app.quit(), hasUnsavedWork: () => windowState.hasEdited(), openPath: file => shell.openPath(file) });
+// The page's appearance also sets the native one (tooltips the system draws, context menus, file dialogs).
+registerTitleBarIpc(ipcMain, event => (event.sender === window?.webContents ? window : null), nativeTheme);
 ipcMain.handle("project:add", async (_event, id: string, folder: string) => {
   const choice = await dialog.showOpenDialog(window!, { title: "Add files to report", properties: ["openFile", "multiSelections"] });
   if (choice.canceled) return snapshot(selected(id));
@@ -445,13 +453,12 @@ ipcMain.handle("project:build", async (_event, id: string) => {
 ipcMain.handle("app:check-tex", (_event, builder: ProjectBuilder) => checkTex(builder));
 ipcMain.handle("app:open-link", async (_event, url: string) => { if (isTexDownload(url)) await shell.openExternal(url); });
 ipcMain.handle("project:cancel-build", (_event, id: string) => { const session = selected(id); const running = !!session.abort; session.abort?.abort(); return running; });
-ipcMain.on("app:close-ready", () => { closeAllowed = true; window?.close(); });
-ipcMain.on("app:edited", (event, edited: unknown) => { if (event.sender === window?.webContents) rendererEdited = edited === true; });
-ipcMain.on("app:close-cancel", () => { closeRequested = false; quitAfterClose = false; });
+// The shell's IPC below keeps the window state; a cancelled prompt also lets the next close ask again.
+ipcMain.on("closeCancelled", () => { closeRequested = false; });
 // The main-process IPC every Forge app shares: the native menu from the page, the title, recent documents. LabForge has
 // one window and saves its reports through its own project calls, so the shell's text-file writes are refused.
 registerShellMainIpc(ipcMain, {
-  windows: new DesktopWindowState(),
+  windows: windowState,
   windowFor: event => (window && event.sender.id === window.webContents.id ? window : null),
   focusedWindow: () => BrowserWindow.getFocusedWindow(),
   installMenu,
@@ -481,6 +488,7 @@ else {
     if (pendingFile) splash.status(SPLASH_STEPS.opening(1));
     createWindow();
   });
+  app.on("before-quit", () => windowState.beginQuit());
   app.on("will-quit", () => { commandInputSource("restore"); for (const session of sessions.values()) dispose(session); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

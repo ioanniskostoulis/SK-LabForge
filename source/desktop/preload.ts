@@ -62,8 +62,4 @@ contextBridge.exposeInMainWorld("labforge", {
   onOpened: (callback: (project: unknown) => void) => ipcRenderer.on("project:opened", (_event, project) => callback(project)),
   onChanged: (callback: (project: unknown) => void) => ipcRenderer.on("project:changed", (_event, project) => callback(project)),
   onError: (callback: (id: string, error: string) => void) => ipcRenderer.on("project:error", (_event, id, error) => callback(id, error)),
-  setEdited: (edited: boolean) => ipcRenderer.send("app:edited", edited),
-  onCloseRequest: (callback: () => void) => ipcRenderer.on("app:close-request", callback),
-  closeReady: () => ipcRenderer.send("app:close-ready"),
-  closeCancel: () => ipcRenderer.send("app:close-cancel"),
 });

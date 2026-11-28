@@ -1,12 +1,12 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The Help dialogs come from the shell (forge-shell/app/about); LabForge adds its About section, the works it includes
+// The Help dialogs come from the shell (forge-shell/app/about, through createApp's about hook); LabForge adds its About section, the works it includes
 // beyond the shared ones, and Help › Writing helper, all as Help sections (heading and text).
-import { SHARED_WORKS, showAbout as sharedAbout, showHelp, showLicenses as sharedLicenses, type HelpSection, type IncludedWork, type InfoOptions } from "forge-shell/app/about";
+import { showHelp, type HelpSection, type IncludedWork, type InfoOptions } from "forge-shell/app/about";
 import { frameworkCommands } from "./framework-commands";
 import { classOptionRows, settingRows, type SettingRow } from "./settings-reference";
 
 /** Third-party work bundled with the desktop app beyond the shell's shared works, as listed in NOTICE.md. */
-const INCLUDED: readonly IncludedWork[] = [
+export const INCLUDED_WORKS: readonly IncludedWork[] = [
   ["SheetJS CE", "reads spreadsheet files; Apache License 2.0", "https://sheetjs.com/"],
   ["PDF.js", "draws the in-app PDF preview; Apache License 2.0", "https://mozilla.github.io/pdf.js/"],
   ["CodeMirror", "the LaTeX source editor, with Lezer and its helpers; MIT", "https://codemirror.net/"],
@@ -14,15 +14,8 @@ const INCLUDED: readonly IncludedWork[] = [
   ["KaTeX", "draws the formula preview; MIT", "https://katex.org/"],
 ];
 
-/** The shell writes the overview, the trademark line and the license; LabForge adds what it needs installed. */
-export function showAbout(info: InfoOptions): void {
-  sharedAbout(info, [{ heading: "TeX", text: "LabForge compiles reports with an installed TeX distribution. XeLaTeX, biber, latexmk and document fonts are not bundled." }]);
-}
-
-/** LabForge's own license, the shared and LabForge's included works, then the full GPL text. */
-export function showLicenses(info: InfoOptions): Promise<void> {
-  return sharedLicenses(info, [...SHARED_WORKS, ...INCLUDED]);
-}
+/** About's own section after the shell's overview, trademark line and license: what LabForge needs installed. */
+export const ABOUT_SECTIONS: readonly HelpSection[] = [{ heading: "TeX", text: "LabForge compiles reports with an installed TeX distribution. XeLaTeX, biber, latexmk and document fonts are not bundled." }];
 
 /** A numbered row of a Help section: the key in the mono face, then what it does. */
 const row = (key: string, what: string) => `- \`${key}\` ${what}`;

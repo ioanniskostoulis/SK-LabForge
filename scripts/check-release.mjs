@@ -3,10 +3,9 @@
 // Run after npm run build; add --mac or --win after electron-builder has packaged the app.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { checkReleaseSource } from "forge-shell/scripts/check-release";
+import { checkReleaseSource, shellPin } from "forge-shell/scripts/check-release";
 
 const require = createRequire(import.meta.url);
 const product = "LabForge";
@@ -14,14 +13,9 @@ const product = "LabForge";
 const legalName = "SK LabForge";
 const releaseStem = "SK-LabForge";
 const shellSpec = JSON.parse(readFileSync("package.json", "utf8")).dependencies?.["forge-shell"];
-const archive = /^file:(source\/forge-shell-(\d+\.\d+\.\d+)\.tgz)$/.exec(shellSpec ?? "");
-assert.ok(archive, "forge-shell must be pinned to a versioned package archive");
-const shellLock = JSON.parse(readFileSync("package-lock.json", "utf8")).packages?.["node_modules/forge-shell"];
-assert.equal(shellLock?.resolved, shellSpec, "forge-shell lockfile does not match the package archive");
-assert.equal(shellLock?.version, archive[2], "forge-shell lockfile version differs from its pinned archive");
-const integrity = `sha512-${createHash("sha512").update(readFileSync(archive[1])).digest("base64")}`;
-assert.equal(shellLock?.integrity, integrity, "forge-shell package archive differs from the lockfile integrity");
-assert.equal(readFileSync("node_modules/forge-shell/VERSION", "utf8").trim(), archive[2], "installed shell version differs from its pinned archive");
+// The shell is pinned to one published package (package.json, the lockfile and the installed package agree); its
+// source is offered in writing in About › Licenses, not shipped (documentation/UPDATING.md of the shell, step 3).
+shellPin();
 const version = readFileSync("VERSION", "utf8").trim();
 assert.equal(JSON.parse(readFileSync("package.json", "utf8")).version, version, "package.json version differs from VERSION");
 assert.equal(JSON.parse(readFileSync("package-lock.json", "utf8")).version, version, "package-lock.json version differs from VERSION");
@@ -29,7 +23,6 @@ assert.equal(JSON.parse(readFileSync("package-lock.json", "utf8")).version, vers
 const { paths, copies, web, same } = checkReleaseSource({
   roots: ["source", "public", "assets", "scripts", "documentation"],
   files: ["VERSION", "README.md", "LICENSE", "NOTICE.md", "CHANGELOG.md", "package.json", "package-lock.json", "tsconfig.json", "forge.config.json"],
-  releaseCopies: [{ from: "node_modules/forge-shell", to: "vendor/forge-shell" }],
   // Every production dependency, reviewed against NOTICE.md and the packaged licenses; a change here needs a notice review.
   expectedDependencies: {
     "@codemirror/autocomplete": "6.20.3",
@@ -58,7 +51,8 @@ function checkResources(resources) {
   for (const [path, target] of copies.filter(([path]) => packaged(path))) same(path, join(resources, "source", target));
   same("assets/templates/report/main.tex", join(resources, "templates/report/main.tex"));
   same("assets/framework/labforge.cls", join(resources, "framework/labforge.cls"));
-  for (const language of ["en", "el"]) for (const file of ["index.aff", "index.dic", "LICENSE"]) same(`assets/spelling/${language}/${file}`, join(resources, "spelling", language, file));
+  // The spelling dictionaries are the shell's (the build copies them to build/spelling).
+  for (const language of ["en", "el"]) for (const file of ["index.aff", "index.dic", "LICENSE"]) same(`node_modules/forge-shell/assets/spelling/${language}/${file}`, join(resources, "spelling", language, file));
   same("node_modules/electron/dist/LICENSE", join(resources, "licenses/ELECTRON_LICENSE"));
   // The Chromium notices ship once: in Resources on macOS, beside the executable on Windows.
   same("node_modules/electron/dist/LICENSES.chromium.html", resources.endsWith("win-unpacked/resources") ? join(resources, "..", "LICENSES.chromium.html") : join(resources, "licenses/ELECTRON_CHROMIUM_LICENSES.html"));
@@ -89,4 +83,4 @@ if (process.argv.includes("--win")) {
   checkResources("build/release/win-unpacked/resources");
   console.log("Windows app: source, TeX framework and template, GPL, notice, Electron, Chromium and library notices match.");
 }
-if (!process.argv.includes("--mac") && !process.argv.includes("--win")) console.log("Release source matches the repository and the pinned forge-shell archive.");
+if (!process.argv.includes("--mac") && !process.argv.includes("--win")) console.log("Release source matches the repository, and forge-shell is pinned to one published version.");

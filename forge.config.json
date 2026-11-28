@@ -15,6 +15,7 @@
   "blocks": [
     "documents",
     "export",
+    "generators",
     "updates"
   ],
   "document": {

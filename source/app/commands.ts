@@ -14,7 +14,7 @@ import type { ConsoleResult } from "forge-shell/app/terminal";
 import { latexToggles } from "./editor-settings";
 import { listingComment, type GeneratedListing } from "./generator-commands";
 
-// The shared mechanisms LabForge declares in forge.config.json: documents, export and updates.
+// The shared mechanisms LabForge declares in forge.config.json: documents, export, generators and updates.
 export const ENVIRONMENT = config.environment as ForgeEnvironment;
 export const BLOCKS = profileBlocks({ ...config, environment: ENVIRONMENT, blocks: config.blocks as ForgeBlock[] });
 /** The profile with its checked blocks, as the shell's functions take it. */
@@ -31,7 +31,7 @@ export const ITEMS: ItemCommand[] = [];
 export const SHARED = sharedCommands(ACTIONS, { blocks: BLOCKS, environment: ENVIRONMENT, items: ITEMS });
 export const WORKSPACE = workspaceCommands(ITEMS);
 /** The bottom panes, Terminal first and Messages last. */
-export const PANES = ["terminal", "plots", "tables", "messages"] as const;
+export const PANES = ["terminal", "plots", "tables", "search", "messages"] as const;
 
 /**
  * What the `plot` and `table` verbs need from the app: the report's generated files, read before each command, and the
