@@ -7,12 +7,11 @@
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { attachFileDrop } from "forge-shell/app/file-drop";
-import { createCheckbox, createDropDown, createFieldRow, createValueRow, setDropDownValue } from "forge-shell/app/controls";
+import { createCheckbox, createDropDown, createFieldRow, setDropDownValue } from "forge-shell/app/controls";
 import { ConditionWatch, ProblemLocation, ProblemReporter, type MessageKind } from "forge-shell/app/messages";
 import type { ConsoleResult } from "forge-shell/app/terminal";
 import { createSettingsStore } from "forge-shell/app/settings";
-import { InspectorSections } from "forge-shell/app/inspector-sections";
-import { InspectorLayout } from "forge-shell/app/inspector-presets";
+import { inspectorParts, type InspectorHandlers, type InspectorState } from "./inspector-parts";
 import { showContextMenu, showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
 import { workspaceMenu } from "forge-shell/app/properties";
 import { setTip } from "forge-shell/app/tips";
@@ -181,10 +180,19 @@ let statusTimer: number | undefined;
 let generatorPanes: { pane: GeneratorPane; parts: GeneratorPaneParts; files: string }[] = [];
 /** The report the Plots and Tables panes show. */
 let paneProject: string | null = null;
-/** Opens and scrolls to an inspector section (Project properties… in the context menus). */
-let inspectorReveal: (key: InspectorKey) => void = () => {};
-type InspectorKey = "build" | "project" | "outline" | "files";
-const inspectorSections: Record<InspectorKey, boolean> = { build: true, project: true, outline: true, files: true };
+/**
+ * Opens and scrolls to the Project section (Project properties… in the context menus). The shell's parts have no reveal
+ * (DEF-061), so the drawn section is found by its key in the shell's Inspector and opened with the section's own toggle.
+ */
+// app-owned: DEF-061
+function inspectorReveal(key: "project"): void {
+  const section = document.getElementById("inspector")?.querySelector<HTMLElement>(`.section[data-section="${key}"]`);
+  const toggle = section?.querySelector<HTMLElement>(".section-toggle");
+  if (!section || !toggle) return;
+  if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+  section.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  toggle.focus({ preventScroll: true });
+}
 /** Tree view folders the user collapsed, per report, for this session. */
 const collapsedFolders = new Map<string, Set<string>>();
 /** The selected row of the Files tree, per report. */
@@ -194,8 +202,6 @@ let findBar!: FindBar;
 let pdfViewer!: PdfViewer;
 let supportingViews!: SupportingViews;
 let editor!: LatexEditor;
-/** The Inspector's element, given by the frame. */
-let inspectorHost: HTMLElement | null = null;
 /** A report that is being opened, before the frame has its tab (include adds it). */
 const pending = new Map<string, ProjectView>();
 let reporter: ProblemReporter | undefined;
@@ -971,67 +977,27 @@ function plotColorsField(): HTMLLabelElement {
   plotColorsShown = { field, value };
   return field;
 }
-function renderTree(): void {
-  const inspector = inspectorHost;
-  if (!inspector) return;
-  inspector.replaceChildren();
-  const sections = new InspectorSections<InspectorKey>({ root: inspector, keys: ["build", "project", "files", "outline"],
-    isOpen: key => inspectorSections[key], setOpen: (key, open) => { inspectorSections[key] = open; } });
-  const layout = new InspectorLayout(sections, key => inspectorSections[key]);
-  inspectorReveal = key => sections.reveal(key);
-  // Build is the task (making and showing the PDF); the document's own settings follow it, then its files, then its outline.
-  // While a build runs the same button cancels it: its label names what a click does next (toggle buttons).
-  const hasPdf = !!active?.hasPdf;
-  const { section: buildSection } = layout.workspace({ key: "build", noun: "Build", state: null, actions: [
-    { label: active?.building ? "Cancel" : "Build PDF", primary: true, disabled: !active || !!api.preview, title: api.preview ? "Building needs the LabForge desktop app." : undefined,
-      onClick: () => { if (active?.building) void cancelBuild(); else void buildPdf(); } },
-    { label: "Open PDF", disabled: !hasPdf, title: hasPdf ? undefined : "Build the PDF first.",
-      onClick: () => { if (active) void api.external(active.id, "main.pdf").catch(error => report(`Could not open the PDF: ${problemText(error)}`, "error")); } },
-  ] });
-  let builderValue = active?.builder ?? "xelatex";
-  const builderSelect = createDropDown({ label: "PDF builder", disabled: false, value: builderValue,
-    choices: [["xelatex", "XeLaTeX"], ["lualatex", "LuaLaTeX"]].map(([value, label]) => ({ type: "choice" as const, value, label, colours: [] })), onChange: value => {
-    builderValue = value as ProjectBuilder;
-    if (!active) return;
-    const project = active;
-    void api.configure(project.id, { builder: value as ProjectBuilder }).then(updateSnapshot).catch(error => { builderValue = project.builder; renderTree(); report(`Could not change the builder: ${problemText(error)}`, "error", project); });
-  } });
-  const builderField = createFieldRow({ label: "Builder", control: builderSelect, width: "fill", disabled: false });
-  const previewField = createCheckbox({ label: "Preview PDF", checked: active?.pdfOpen ?? false, disabled: false, onChange: checked => { if (!active) return; active.pdfOpen = checked; void loadPdf(); } });
-  buildSection.append(builderField, previewField);
-
-  // The report's name is renamed here only (shell 1.5.5); a saved report keeps its .lfg file name.
-  const named = active;
-  const projectSection = layout.document({ key: "project" });
-  const nameRow = createValueRow({ label: "Name", type: "text", value: named?.projectName ?? "", unit: null, editable: named ? "rename" : "no", step: null,
-    width: named ? "fill" : null, disabled: !named, tip: null,
-    onCommit: named ? value => {
-      const name = String(value).trim();
-      if (!name) { report("Name the report.", "error", named); return false; }
-      void api.configure(named.id, { name }).then(snapshot => { updateSnapshot(snapshot); report(`Report renamed to ${name}.`, "info", named); }).catch(error => report(`Could not rename the report: ${problemText(error)}`, "error", named));
-      return true;
-    } : null });
-  const definedPresets = active?.presets ?? ["default", "report", "thesis"];
-  const selectedPreset = active ? readClassOptions(active.text)?.preset : null;
+/** The Inspector's draw again, after the state it shows changed: the shell draws the parts anew (it keeps the open sections). */
+function renderTree(): void { app?.redrawInspector(); }
+/** What the Inspector shows now, read from the open report and the preferences (inspector-parts.ts draws it). */
+function inspectorState(): InspectorState {
+  const project = active;
+  const definedPresets = project?.presets ?? ["default", "report", "thesis"];
+  const selectedPreset = project ? readClassOptions(project.text)?.preset : null;
   const presetChoices: [string, string][] = definedPresets.map(name => [name, name[0].toUpperCase() + name.slice(1)]);
   if (selectedPreset && !definedPresets.includes(selectedPreset)) presetChoices.push([selectedPreset, `${selectedPreset} (not defined)`]);
-  const [presetField, presetSelect] = selectField("Preset", "Sets preset= in the class line of main.tex.",
-    presetChoices, selectedPreset ?? presetChoices[0][0], value => setClassOptions({ preset: value }));
-  const [languageField, languageSelect] = selectField("Language", "Sets language= in the class line of main.tex.",
-    [["greek", "Greek"], ["english", "English"]], readClassOptions(active?.text ?? "")?.language ?? "greek", value => setClassOptions({ language: value }));
-  const [fontsizeField, fontsizeSelect] = selectField("Font size", "Sets fontsize= in the class line of main.tex.",
-    fontSizes.map(size => [size, size.replace("pt", " pt")] as const), readClassOptions(active?.text ?? "")?.fontsize ?? "10pt", value => setClassOptions({ fontsize: value }));
-  const bibliographyField = createCheckbox({ label: "Bibliography", checked: false, disabled: false, onChange: checked => setClassOptions({ bibliography: checked }) });
-  setTip(bibliographyField, "Sets bibliography in the class line of main.tex; biber then reads references.bib.");
-  const bibliography = bibliographyField.querySelector("input")!;
-  Object.assign(classControls, { preset: presetSelect, language: languageSelect, fontsize: fontsizeSelect, bibliography });
-  syncClassControls();
-  projectSection.append(nameRow.element, presetField, languageField, fontsizeField, plotColorsField(), bibliographyField);
-
+  const options = readClassOptions(project?.text ?? "");
+  return {
+    key: project?.id ?? "none", hasReport: !!project, building: !!project?.building, hasPdf: !!project?.hasPdf, previewOnly: !!api.preview,
+    builder: project?.builder ?? "xelatex", pdfOpen: project?.pdfOpen ?? false, projectName: project?.projectName ?? "",
+    presetChoices, preset: selectedPreset ?? presetChoices[0][0], language: options?.language ?? "greek", fontsize: options?.fontsize ?? "10pt",
+    showHidden: prefs.files.showHidden, treeEmpty: treeIsEmpty(project?.files ?? [], prefs.files.showHidden),
+  };
+}
+/** What the Inspector does: the report open now is the one every handler acts on. */
+function inspectorHandlers(): InspectorHandlers {
   const project = active;
-  if (project && !collapsedFolders.has(project.id)) collapsedFolders.set(project.id, new Set());
-  if (project && !selectedFiles.has(project.id)) selectedFiles.set(project.id, { path: null });
-  const selection = project ? selectedFiles.get(project.id)! : { path: null };
+  const selection = project ? selectedFilesOf(project) : { path: null };
   const newFile = async (folder: string): Promise<string | void> => {
     if (!project) return;
     const path = newEntryName("untitled.tex", folder, project.files);
@@ -1044,49 +1010,88 @@ function renderTree(): void {
   };
   // New entries go at the root, selected and ready to rename, as the tree's context menu makes them in a folder.
   const created = (path: string | void) => { if (path) { selection.path = path; renameWhenDrawn(path); renderTree(); } };
-  const noReport = project ? undefined : "Open a report first.";
-  const tree = layout.tree({ key: "files", noun: "Files", actions: [
-    { label: "New file", disabled: !project, title: noReport, onClick: () => { void newFile("").then(created); } },
-    { label: "New folder", disabled: !project, title: noReport, onClick: () => { void newFolder("").then(created); } },
-    { label: "Add files…", disabled: !project, title: noReport ?? "Copies files into the report.", onClick: () => { if (project) void api.add(project.id, "").then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); } },
-  ] });
-  tree.showEmpty(treeIsEmpty(project?.files ?? [], prefs.files.showHidden));
-  // The same preference as Settings › Files, View › Show hidden files and `files hidden on|off`; under the buttons, above the tree.
-  const hiddenField = createCheckbox({ label: "Show hidden files", checked: prefs.files.showHidden, disabled: !project, onChange: checked => setFilesSettings({ showHidden: checked }) });
-  setTip(hiddenField, "Lists dot files such as .settings.tex and .labforge.cls.");
-  tree.list.before(hiddenField);
-  renderFileArea(tree.list, project?.files ?? [], {
-    enabled: !!project,
-    settings: prefs.files,
-    selection,
-    collapsed: project ? collapsedFolders.get(project.id)! : new Set(),
-    open: file => { if (project) void openSupportingFile(project, file.path).catch(error => report(`Could not open ${file.path}: ${problemText(error)}`, "error", project)); },
-    trash: path => { if (project) void api.trash(project.id, path).then(value => { updateSnapshot(value); report(`Moved ${path} to the ${api.platform === "win32" ? "Recycle Bin" : "Trash"}.`, "info", project); }).catch(error => report(`Could not remove ${path}: ${problemText(error)}`, "error", project)); },
-    reveal: path => { if (project) void api.reveal(project.id, path).catch(error => report(`Could not show ${path}: ${problemText(error)}`, "error", project)); },
-    add: folder => { if (project) void api.add(project.id, folder).then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
-    drop: (folder, dropped) => { if (project) void api.addDropped(project.id, folder, dropped).then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
-    rename: (from, to) => { if (project) void api.rename(project.id, from, to).then(updateSnapshot).catch(error => report(`Could not rename ${from}: ${problemText(error)}`, "error", project)); },
-    // New entries take the platform's first free name; the tree then renames them in place.
-    newFile, newFolder,
-    copy: (from, to) => { if (project) void api.copy(project.id, from, to).then(updateSnapshot).catch(error => report(`Could not copy ${from}: ${problemText(error)}`, "error", project)); },
-    insert: text => { editor.insertAtCursor(text); },
-    readText: path => api.read(project!.id, path),
-    copyText: text => api.copyText(text),
-    notice: text => report(text, "info", project ?? active),
-    warn: text => report(text, "warning", project ?? active),
-    problem: text => report(text, "error", project ?? active),
-    editMain: () => editor.focus(),
-    rerender: () => renderTree(),
-    workspaceMenu: () => filesMenu(),
-  });
-  // The headings of main.tex; the list keeps itself current as the text and the caret change (editorOutline).
-  const outline = layout.tree({ key: "outline", noun: "Outline", actions: [], empty: "No sections." });
-  outline.showEmpty(false);
-  outline.list.append(outlineList);
-  // The Block section (block-form.ts) is switched off for now; with no host it draws nothing.
-
-  // The browser preview names what the layout breaks (order, action rows, headings, density) in the console.
-  if (api.preview) for (const text of Object.values(layout.problems({ hasContent: !!project })).flat()) console.warn(`Inspector layout: ${text}`);
+  return {
+    // While a build runs the same button cancels it (inspector-parts.ts).
+    build: () => { void buildPdf(); },
+    cancelBuild: () => { void cancelBuild(); },
+    openPdf: () => { if (project) void api.external(project.id, "main.pdf").catch(error => report(`Could not open the PDF: ${problemText(error)}`, "error")); },
+    setBuilder: value => {
+      if (!project) return;
+      void api.configure(project.id, { builder: value as ProjectBuilder }).then(updateSnapshot).catch(error => { renderTree(); report(`Could not change the builder: ${problemText(error)}`, "error", project); });
+    },
+    setPdfOpen: checked => { if (!project) return; project.pdfOpen = checked; void loadPdf(); },
+    rename: name => {
+      const next = name.trim();
+      if (!project) return false;
+      if (!next) { report("Name the report.", "error", project); return false; }
+      void api.configure(project.id, { name: next }).then(snapshot => { updateSnapshot(snapshot); report(`Report renamed to ${next}.`, "info", project); }).catch(error => report(`Could not rename the report: ${problemText(error)}`, "error", project));
+      return true;
+    },
+    newFile: () => { void newFile("").then(created); },
+    newFolder: () => { void newFolder("").then(created); },
+    addFiles: () => { if (project) void api.add(project.id, "").then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
+    // app-owned: DEF-060
+    drawPreset: state => {
+      const [field, select] = selectField("Preset", "Sets preset= in the class line of main.tex.", state.presetChoices, state.preset, value => setClassOptions({ preset: value }));
+      classControls.preset = select;
+      return field;
+    },
+    drawLanguage: state => {
+      const [field, select] = selectField("Language", "Sets language= in the class line of main.tex.", [["greek", "Greek"], ["english", "English"]], state.language, value => setClassOptions({ language: value }));
+      classControls.language = select;
+      return field;
+    },
+    drawFontsize: state => {
+      const [field, select] = selectField("Font size", "Sets fontsize= in the class line of main.tex.", fontSizes.map(size => [size, size.replace("pt", " pt")] as const), state.fontsize, value => setClassOptions({ fontsize: value }));
+      classControls.fontsize = select;
+      return field;
+    },
+    drawPlotColours: () => plotColorsField(),
+    drawBibliography: () => {
+      const field = createCheckbox({ label: "Bibliography", checked: false, disabled: false, onChange: checked => setClassOptions({ bibliography: checked }) });
+      setTip(field, "Sets bibliography in the class line of main.tex; biber then reads references.bib.");
+      classControls.bibliography = field.querySelector("input")!;
+      // The last of the class controls: each shows the class line of main.tex now.
+      syncClassControls();
+      return field;
+    },
+    drawShowHidden: state => {
+      const field = createCheckbox({ label: "Show hidden files", checked: state.showHidden, disabled: !project, onChange: checked => setFilesSettings({ showHidden: checked }) });
+      setTip(field, "Lists dot files such as .settings.tex and .labforge.cls.");
+      return field;
+    },
+    fillFileArea: list => renderFileArea(list, project?.files ?? [], {
+      enabled: !!project,
+      settings: prefs.files,
+      selection,
+      collapsed: project ? collapsedFolders.get(project.id)! : new Set(),
+      open: file => { if (project) void openSupportingFile(project, file.path).catch(error => report(`Could not open ${file.path}: ${problemText(error)}`, "error", project)); },
+      trash: path => { if (project) void api.trash(project.id, path).then(value => { updateSnapshot(value); report(`Moved ${path} to the ${api.platform === "win32" ? "Recycle Bin" : "Trash"}.`, "info", project); }).catch(error => report(`Could not remove ${path}: ${problemText(error)}`, "error", project)); },
+      reveal: path => { if (project) void api.reveal(project.id, path).catch(error => report(`Could not show ${path}: ${problemText(error)}`, "error", project)); },
+      add: folder => { if (project) void api.add(project.id, folder).then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
+      drop: (folder, dropped) => { if (project) void api.addDropped(project.id, folder, dropped).then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
+      rename: (from, to) => { if (project) void api.rename(project.id, from, to).then(updateSnapshot).catch(error => report(`Could not rename ${from}: ${problemText(error)}`, "error", project)); },
+      // New entries take the platform's first free name; the tree then renames them in place.
+      newFile, newFolder,
+      copy: (from, to) => { if (project) void api.copy(project.id, from, to).then(updateSnapshot).catch(error => report(`Could not copy ${from}: ${problemText(error)}`, "error", project)); },
+      insert: text => { editor.insertAtCursor(text); },
+      readText: path => api.read(project!.id, path),
+      copyText: text => api.copyText(text),
+      notice: text => report(text, "info", project ?? active),
+      warn: text => report(text, "warning", project ?? active),
+      problem: text => report(text, "error", project ?? active),
+      editMain: () => editor.focus(),
+      rerender: () => renderTree(),
+      workspaceMenu: () => filesMenu(),
+    }),
+    outlineList,
+  };
+}
+/** The report's tree state, made when the report's files are first drawn: no folder collapsed, nothing selected. */
+function selectedFilesOf(project: ProjectView): { path: string | null } {
+  if (!collapsedFolders.has(project.id)) collapsedFolders.set(project.id, new Set());
+  if (!selectedFiles.has(project.id)) selectedFiles.set(project.id, { path: null });
+  return selectedFiles.get(project.id)!;
 }
 function setFilesSettings(patch: Partial<FilesSettings>): void {
   updatePrefs({ files: { ...prefs.files, ...patch } });
@@ -1747,7 +1752,7 @@ app = createApp<ProjectView>(PROFILE, {
     show: project => { if (project) showing = activate(project); else if (active) { active = null; setWorkspace(); } },
   },
   stage: mountStage,
-  inspector: host => { inspectorHost = host; },
+  inspector: { parts: () => inspectorParts(inspectorState(), inspectorHandlers()) },
   // Plots and Tables, between Terminal and Messages: options on the left, code and preview on the right.
   consolePanes: (["plot", "table"] as const).map(kind => {
     let pane: GeneratorPane | undefined;

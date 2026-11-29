@@ -29,14 +29,16 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 
 | LabForge | Shell part | Status |
 | --- | --- | --- |
-| main.ts renderTree: Build, Project, Files, Outline sections drawn into `inspector: host =>` with InspectorSections and InspectorLayout | `forge-shell/app/parts` createApp `inspector: { parts() }`, drawInspector, partsProblems | to move |
-| Build section: Build PDF or Cancel, Open PDF; Builder; Preview PDF | parts `buttons`, `dropdown`, `check` | to move |
-| Project section: Name; Preset, Language, Font size; Plot colours; Bibliography | parts `value`, `dropdown`, `check` | to move |
-| Tips on the Preset, Language, Font size, Plot colours and Bibliography rows | missing: DEF-060 (no tip on dropdown and check parts) | missing |
-| Files section: New file, New folder, Add files…; Show hidden files; the tree (file-browser.ts renderFileArea on `drawFileTree`) | parts `buttons`, `check`; the tree: missing: DEF-058 (no file tree row) | missing (tree) |
+| Inspector: Build, Document, Files, Outline sections (inspector-parts.ts inspectorParts; the drawing with InspectorSections and InspectorLayout is deleted) | `forge-shell/app/parts` createApp `inspector: { parts() }`, `app.redrawInspector()`; tests/app/inspector-parts.test.ts asserts partsProblems is [] | adopted |
+| Build section: Builder; Preview PDF | parts `dropdown`, `check` | adopted |
+| Build section: Build PDF or Cancel, Open PDF, with why a disabled button is off | missing: DEF-066 (no tip on buttons parts); stand-in own row | missing |
+| Document section: Name | parts `value` | adopted |
+| Document section: Preset, Language, Font size, Plot colours, Bibliography, each with the main.tex key it sets as its tip | missing: DEF-060 (no tip on dropdown and check parts); stand-in own rows | missing |
+| Files section: New file, New folder, Add files…; Show hidden files | missing: DEF-066 (buttons), DEF-060 (check tip); stand-in own rows | missing |
+| Files section: the tree (file-browser.ts renderFileArea on `drawFileTree`) | missing: DEF-058 (no file tree row); stand-in own row | missing |
 | file-browser.ts move, rename and keep rules | domain: which report paths are locked or stay in their folder, on `forge-shell/app/file-tree` | domain |
-| Outline section (outline.ts headings for `editorOutline`) | missing: DEF-059 (no outline row); outline.ts headings: domain | missing |
-| Project properties… reveals the Project section (inspectorReveal) | missing: DEF-061 (no reveal with parts) | missing |
+| Outline section (outline.ts headings for `editorOutline`) | missing: DEF-059 (no outline row); stand-in own row; outline.ts headings: domain | missing |
+| Project properties… reveals the Document section (main.ts inspectorReveal) | missing: DEF-061 (no reveal with parts); stand-in opens the shell's drawn section by its toggle | missing |
 | block-form.ts (Block section, switched off) | parts `dropdown`, `text` when switched on | to move (deleted while off) |
 
 ## Stage
