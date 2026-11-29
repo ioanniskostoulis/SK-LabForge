@@ -16,6 +16,7 @@ import { workspaceMenu } from "forge-shell/app/properties";
 import { setTip } from "forge-shell/app/tips";
 import { runSharedCommand } from "forge-shell/app/shared-commands";
 import { editorTarget } from "forge-shell/app/editor-target";
+import { createSplitter } from "forge-shell/app/splitter";
 import { askExternalChange, externalAction } from "forge-shell/app/external-change";
 import { classLineChange, fontSizes, presetNames, readClassOptions, type ClassOptions } from "./document-class";
 import { collectShortcuts, shortcutText, type MenuNode } from "forge-shell/app/menus";
@@ -41,7 +42,6 @@ import { PdfViewer } from "./pdf-viewer";
 import type { PdfView } from "./pdf-stage";
 import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
-import { flashLine } from "./line-flash";
 import { indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
@@ -184,6 +184,7 @@ const selectedFiles = new Map<string, { path: string | null }>();
 /** The Stage's parts, made when the frame draws the Stage (mountStage). */
 let findBar!: FindBar;
 let pdfViewer!: PdfViewer;
+let sideSplitter!: ReturnType<typeof createSplitter>;
 let supportingViews!: SupportingViews;
 let editor!: LatexEditor;
 /** A report that is being opened, before the frame has its tab (include adds it). */
@@ -197,6 +198,12 @@ function menuNodes(hasDocument = !!active): MenuNode[] {
   return menuBarMenus(MENU_BAR, { hasDocument, hasSelection: false, appearance: frame?.appearance ?? "dark", showInspector: frame?.showInspector ?? true,
     showBottomPanel: frame?.showBottomPanel ?? true, desktop: !api.preview, nativeAppMenu: false, mac: isMac });
 }
+/** Put the caret at a column of a line (from 1, kept within the file), scroll it to the middle and flash the line, with the shell's editor target. */
+function landOn(view: EditorView, line: number, column = 1): void {
+  const target = editorTarget(view), at = Math.max(1, Math.min(line, target.lineCount()));
+  target.goTo(at, column);
+  target.flashLine?.(at);
+}
 /** The PDF was built from older text, so a SyncTeX position can be a line or two off. */
 const pdfBehind = (project: ProjectView): boolean => project.pdfStale || project.revision !== project.pdfBuiltRevision;
 /** ⌘-click on the PDF: put the cursor on the source line of that spot, in main.tex or the file it comes from. */
@@ -207,11 +214,11 @@ async function jumpFromPdf(page: number, x: number, y: number): Promise<void> {
   if (project !== active) return;
   if (!found) { updateStatus("No source line for this spot. Build PDF to link the PDF and the text.", "warning"); return; }
   if (found.file !== "main.tex" && !project.files.some(file => file.path === found.file)) { updateStatus("This spot is set by the report class, not by a file of the report.", "info"); return; }
-  if (found.file === "main.tex") flashLine(editor.view, found.line);
+  if (found.file === "main.tex") landOn(editor.view, found.line);
   else {
     try { await openSupportingFile(project, found.file); } catch (error) { report(`Could not open ${found.file}: ${problemText(error)}`, "error", project); return; }
     const view = supportingViews.find(project.id, found.file)?.view;
-    if (view) flashLine(view, found.line);
+    if (view) landOn(view, found.line);
   }
   if (pdfBehind(project)) updateStatus("The PDF is older than the text, so the line may be off. Build PDF to update it.", "info");
 }
@@ -226,7 +233,7 @@ function sourceIndex(): SourceIndex | null {
   return indexCache.index;
 }
 const reportLanguage = (): "greek" | "english" => readClassOptions(editor.text)?.language === "english" ? "english" : "greek";
-function goToOffset(offset: number): void { flashLine(editor.view, editor.state.doc.lineAt(offset).number, offset); }
+function goToOffset(offset: number): void { landOn(editor.view, editor.state.doc.lineAt(offset).number, offset - editor.state.doc.lineAt(offset).from + 1); }
 
 /** ⌘-click in the code: true when the click names a label, file or citation, which then opens. */
 function followCode(offset: number): boolean {
@@ -252,7 +259,7 @@ async function openCodeTarget(target: CodeTarget): Promise<void> {
   if (!view) return;
   const key = target.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const at = new RegExp(`@\\w+\\s*[{(]\\s*${key}\\s*,`).exec(view.state.doc.toString());
-  if (at) flashLine(view, view.state.doc.lineAt(at.index).number); else updateStatus(`No entry ${target.key} in ${path}.`, "warning");
+  if (at) landOn(view, view.state.doc.lineAt(at.index).number); else updateStatus(`No entry ${target.key} in ${path}.`, "warning");
 }
 
 /** Why `from` cannot be renamed to `to`, or null. */
@@ -463,10 +470,10 @@ function updateStatus(detail = "", kind: MessageKind = "info"): void {
 async function openLocation(location: ProblemLocation): Promise<void> {
   const project = active;
   if (!project) return;
-  if (location.file === "main.tex") { flashLine(editor.view, Math.min(location.line, editor.state.doc.lines)); return; }
+  if (location.file === "main.tex") { landOn(editor.view, location.line); return; }
   try { await openSupportingFile(project, location.file); } catch (error) { report(`Could not open ${location.file}: ${problemText(error)}`, "error", project); return; }
   const file = supportingViews.find(project.id, location.file);
-  if (file) flashLine(file.view, Math.min(location.line, file.view.state.doc.lines));
+  if (file) landOn(file.view, location.line);
 }
 function wrapSnapshot(value: Snapshot): ProjectView {
   return { ...value, path: value.archive, dirty: false, text: "", revision: 0, pdfBuiltRevision: 0, diskText: "", startText: "", asking: false, loaded: false, editorState: null, pdfOpen: false, pdfWidth: 48, pdfView: null, pdfBuildState: "idle", buildProblem: "" };
@@ -1018,12 +1025,14 @@ function setFilesSettings(patch: Partial<FilesSettings>): void {
   updatePrefs({ files: { ...prefs.files, ...patch } });
   renderTree();
 }
+/** The side column takes the active report's share; with no side view open, main.tex takes the whole width. */
+function placeSideColumn(): void { sideSplitter.setShare(active && !$("pdf-side").hidden ? 1 - active.pdfWidth / 100 : 1); }
 async function loadPdf(): Promise<void> {
   if (!active) return;
   const project = active;
   supportingViews.setPdfOpen(project.pdfOpen);
   renderPdfBuildState(project);
-  $<HTMLElement>("pdf-side").style.width = `${project.pdfWidth}%`;
+  placeSideColumn();
   pdfViewer.close();
   if (!project.hasPdf || !project.pdfOpen) return;
   try {
@@ -1561,23 +1570,6 @@ function classCommand(verb: "preset" | "language" | "bibliography", arg: string)
   setClassOptions(verb === "bibliography" ? { bibliography: arg === "on" } : { [verb]: arg });
   return { lines: [`${name} set to ${arg}.`] };
 }
-// app-owned: OPEN-105
-function setupPdfSplitter(): void {
-  const split = $("pdf-split");
-  setTip(split, "Sets the width of the side views.");
-  split.addEventListener("pointerdown", event => {
-    if (!active) return;
-    split.setPointerCapture(event.pointerId);
-    const start = event.clientX; const width = active.pdfWidth;
-    const move = (next: PointerEvent) => { if (!active) return; active.pdfWidth = Math.max(25, Math.min(75, width - (next.clientX - start) / $("writing-workspace").clientWidth * 100)); $("pdf-side").style.width = `${active.pdfWidth}%`; };
-    const stop = () => { split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", stop); };
-    split.addEventListener("pointermove", move); split.addEventListener("pointerup", stop);
-  });
-  split.addEventListener("keydown", event => {
-    if (!active || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    event.preventDefault(); active.pdfWidth = Math.max(25, Math.min(75, active.pdfWidth + (event.key === "ArrowLeft" ? 2 : -2))); $("pdf-side").style.width = `${active.pdfWidth}%`;
-  });
-}
 /**
  * The welcome page's backdrop: the text of `assets/welcome.tex`, laid out and coloured exactly as the editor draws it (same gutter, text size,
  * bracket colours), so opening a report changes nothing but the fade. Faded out behind the actions.
@@ -1643,7 +1635,11 @@ function mountStage(host: HTMLElement): void {
   applyFindTips(findBar, new Map(shortcuts.map(item => [item.id.replace(/^edit\./, ""), item.key])));
   pdfViewer = new PdfViewer(() => { if (!active) return; active.pdfOpen = false; renderTree(); void loadPdf(); });
   pdfViewer.onSource = (page, x, y) => { void jumpFromPdf(page, x, y); };
-  supportingViews = new SupportingViews(
+  // The shell's splitter between main.tex and the side views: the editor's share is what the PDF side leaves, each keeps a quarter.
+  sideSplitter = createSplitter($("writing-workspace"), $("editor-side"), $("pdf-side"), { axis: "x", share: 0.52, minShare: 0.25, maxShare: 0.75, label: "Resize side views",
+    onInput: share => { if (active) active.pdfWidth = (1 - share) * 100; } });
+  setTip(sideSplitter.divider, "Sets the width of the side views.");
+  supportingViews = new SupportingViews(sideSplitter.divider, placeSideColumn,
     file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); });
   editor = new LatexEditor({
     parent: $("editor-surface"),
@@ -1658,7 +1654,6 @@ function mountStage(host: HTMLElement): void {
     onCodeClick: offset => followCode(offset),
     contextMenu: () => editorMenu(),
   });
-  setupPdfSplitter();
 }
 
 app = createApp<ProjectView>(PROFILE, {

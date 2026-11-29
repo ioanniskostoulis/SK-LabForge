@@ -10,6 +10,7 @@ import { latexHighlight, latexLanguage, latexPreferences } from "./latex-editor"
 import { FindController, createFindBar } from "forge-shell/app/find-bar";
 import { supportingFileEditable } from "./supporting-file-rules";
 import { moveSupportingView } from "./supporting-view-order";
+import { attachReorder } from "forge-shell/app/reorder";
 
 export type SupportingView = {
   projectId: string; path: string; root: HTMLElement; head: HTMLElement; view: EditorView;
@@ -19,7 +20,6 @@ export type SupportingView = {
 export class SupportingViews {
   private readonly stack: HTMLElement;
   private readonly column: HTMLElement;
-  private readonly divider: HTMLElement;
   private readonly pdf: HTMLElement;
   private readonly views = new Map<string, SupportingView[]>();
   private readonly orders = new Map<string, string[]>();
@@ -28,14 +28,19 @@ export class SupportingViews {
   private language = "el";
 
   constructor(
+    /** The shell splitter's divider between main.tex and this column. */
+    private readonly divider: HTMLElement,
+    /** The column was shown or hidden. */
+    private readonly columnChanged: () => void,
     private readonly changed: (file: SupportingView) => void,
     private readonly closeRequested: (file: SupportingView) => void,
     private readonly revealRequested: (file: SupportingView) => void = () => {}) {
     this.stack = document.getElementById("side-stack")!;
     this.column = document.getElementById("pdf-side")!;
-    this.divider = document.getElementById("pdf-split")!;
     this.pdf = document.getElementById("pdf-tile")!;
-    this.makeDraggable(this.pdf, "pdf");
+    this.pdf.dataset.sideView = "pdf";
+    // The shell's drag to rearrange: the view headers are the handles, and a line shows where a view will land.
+    attachReorder(this.stack, { axis: "y", handle: ".side-view-head", items: () => this.visibleTiles(), onMove: (from, to) => this.move(from, to) });
   }
 
   files(projectId: string): SupportingView[] { return this.views.get(projectId) ?? []; }
@@ -89,7 +94,7 @@ export class SupportingViews {
       } });
     view.contentDOM.lang = this.language;
     file = { projectId, path, root, head, view, diskText: text, dirty: false, editable, asking: false, finder };
-    this.makeDraggable(root, path);
+    root.dataset.sideView = path;
     const group = this.files(projectId);
     if (!this.views.has(projectId)) this.views.set(projectId, group);
     group.push(file);
@@ -109,8 +114,19 @@ export class SupportingViews {
   }
   forget(projectId: string): void { for (const file of [...this.files(projectId)]) this.remove(file); this.views.delete(projectId); this.orders.delete(projectId); }
 
+  private visibleTiles(): HTMLElement[] { return [...this.stack.querySelectorAll<HTMLElement>(":scope > .side-view")].filter(tile => !tile.hidden); }
+  /** The view at `from` among the visible ones goes before the one at `to` (`to` is the count: after the last). */
+  private move(from: number, to: number): void {
+    const projectId = this.projectId, ids = this.visibleTiles().map(tile => tile.dataset.sideView!);
+    if (!projectId || !ids[from]) return;
+    const next = to < ids.length ? moveSupportingView(this.orders.get(projectId) ?? ["pdf"], ids[from], ids[to], "above") : moveSupportingView(this.orders.get(projectId) ?? ["pdf"], ids[from], ids[ids.length - 1], "below");
+    if (!next) return;
+    this.orders.set(projectId, next);
+    this.render();
+  }
+
   private render(): void {
-    if (!this.projectId) { this.column.hidden = this.divider.hidden = true; return; }
+    if (!this.projectId) { this.column.hidden = this.divider.hidden = true; this.columnChanged(); return; }
     const order = this.orders.get(this.projectId) ?? ["pdf"];
     const tiles = order.map(path => path === "pdf" ? this.pdf : this.find(this.projectId!, path)?.root).filter((tile): tile is HTMLElement => !!tile);
     this.stack.replaceChildren(...tiles);
@@ -118,6 +134,7 @@ export class SupportingViews {
     for (const file of this.files(this.projectId)) file.root.hidden = false;
     const visible = tiles.filter(tile => !tile.hidden);
     this.column.hidden = this.divider.hidden = !visible.length;
+    this.columnChanged();
     this.stack.querySelectorAll(".side-view-divider").forEach(node => node.remove());
     for (let i = 1; i < visible.length; i++) {
       const split = document.createElement("div"); split.className = "side-view-divider"; split.setAttribute("role", "separator"); split.setAttribute("aria-label", "Resize adjacent views"); split.tabIndex = 0;
@@ -132,73 +149,5 @@ export class SupportingViews {
       });
     }
     for (const file of this.files(this.projectId)) file.view.requestMeasure();
-  }
-
-  // app-owned: OPEN-106
-  private makeDraggable(tile: HTMLElement, id: string): void {
-    const head = tile.querySelector<HTMLElement>(".side-view-head")!;
-    tile.dataset.sideView = id;
-    head.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || (event.target as Element).closest("button")) return;
-      const projectId = this.projectId;
-      if (!projectId) return;
-      event.preventDefault();
-      const originY = event.clientY;
-      let target: HTMLElement | null = null;
-      let edge: "above" | "below" = "above";
-      let moving = false;
-      const clear = () => {
-        target?.classList.remove("drop-above", "drop-below");
-        target = null;
-      };
-      const move = (next: PointerEvent) => {
-        if (next.pointerId !== event.pointerId) return;
-        if (!moving && Math.abs(next.clientY - originY) < 5) return;
-        moving = true;
-        clear();
-        const candidate = document.elementFromPoint(next.clientX, next.clientY)?.closest<HTMLElement>(".side-view");
-        if (candidate?.parentElement === this.stack && candidate !== tile && !candidate.hidden) {
-          const destinationId = candidate.dataset.sideView;
-          edge = next.clientY < candidate.getBoundingClientRect().top + candidate.getBoundingClientRect().height / 2 ? "above" : "below";
-          if (destinationId && moveSupportingView(this.orders.get(projectId) ?? ["pdf"], id, destinationId, edge)) {
-            target = candidate;
-            candidate.classList.add(edge === "above" ? "drop-above" : "drop-below");
-          }
-        }
-      };
-      const stop = (next: PointerEvent) => {
-        if (next.pointerId !== event.pointerId) return;
-        move(next);
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", stop);
-        window.removeEventListener("pointercancel", cancel);
-        document.removeEventListener("keydown", escape);
-        const destination = target;
-        clear();
-        if (!moving || !destination || this.projectId !== projectId) return;
-        const destinationId = destination.dataset.sideView;
-        if (!destinationId) return;
-        const nextOrder = moveSupportingView(this.orders.get(projectId) ?? ["pdf"], id, destinationId, edge);
-        if (!nextOrder) return;
-        this.orders.set(projectId, nextOrder);
-        this.render();
-      };
-      const cancel = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", stop);
-        window.removeEventListener("pointercancel", cancel);
-        document.removeEventListener("keydown", escape);
-        clear();
-      };
-      const escape = (next: KeyboardEvent) => {
-        if (next.key !== "Escape") return;
-        next.preventDefault();
-        cancel();
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", stop);
-      window.addEventListener("pointercancel", cancel);
-      document.addEventListener("keydown", escape);
-    });
   }
 }

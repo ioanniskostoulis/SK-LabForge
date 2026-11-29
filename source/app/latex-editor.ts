@@ -1,11 +1,11 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { Compartment, EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension, type Range, type Text } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, drawSelection, rectangularSelection, scrollPastEnd, hoverTooltip, highlightActiveLineGutter, keymap, lineNumbers, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { EditorView, rectangularSelection, scrollPastEnd, hoverTooltip, keymap } from "@codemirror/view";
 import { bibliographyEntries, documentLabels, fileArgument, fileChoices, nameArgument, type CitationEntry } from "./references";
 import katex from "katex";
 import "katex/contrib/mhchem";
-import { defaultKeymap, history, historyKeymap, indentLess, redo, toggleComment, undo, selectAll } from "@codemirror/commands";
-import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, bracketMatching, codeFolding, foldAll, foldGutter, foldKeymap, foldService, foldable, indentUnit, syntaxHighlighting, unfoldAll } from "@codemirror/language";
+import { redo, toggleComment, undo, selectAll } from "@codemirror/commands";
+import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, codeFolding, foldAll, foldGutter, foldKeymap, foldService, foldable, indentUnit, syntaxHighlighting, unfoldAll } from "@codemirror/language";
 import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus } from "@codemirror/autocomplete";
 import { CompletionRegistry, editorCompletion, type CompletionItem, type PlacedCompletion } from "forge-shell/app/editor-completion";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
@@ -16,9 +16,9 @@ import { showMinimap } from "@replit/codemirror-minimap";
 import { Tag } from "@lezer/highlight";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { preambleRange } from "../engine/preamble";
-import { joinLines, matchEnvironment, sortLines, tabIndent, trimTrailingWhitespace } from "./editor-commands";
+import { matchEnvironment } from "./editor-commands";
 import { editorDefaults, type EditorSettings } from "./editor-settings";
-import { roundedSelection } from "forge-shell/app/code-editor";
+import { codeEditorSetup, joinLines, sortLines, trimTrailingWhitespace, withoutKeys } from "forge-shell/app/code-editor";
 import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, refSnippet, type FrameworkCommand } from "./framework-commands";
 import { checkTex, type TexProblem } from "./tex-lint";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
@@ -444,19 +444,6 @@ export function bracketDepths(text: string, from: number, to: number): [number, 
   return out;
 }
 
-/* Selection: one rounded shape around the selected text. The current line is highlighted only while nothing is selected. */
-
-const activeLineMark = Decoration.line({ class: "cm-activeLine" });
-const activeLineHighlight = ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = this.build(view); }
-  update(update: ViewUpdate) { if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = this.build(update.view); }
-  build(view: EditorView): DecorationSet {
-    const { main } = view.state.selection;
-    return main.empty ? Decoration.set([activeLineMark.range(view.lineBlockAt(main.head).from)]) : Decoration.none;
-  }
-}, { decorations: plugin => plugin.decorations });
-
 /* Find and replace. */
 
 export interface LatexEditorOptions {
@@ -500,28 +487,19 @@ export class LatexEditor {
     this.commandInput = new CommandLanguageSession(options.onCommandInputSource ?? (() => false));
     this.reportCommandInputContext = options.onCommandInputContext ?? (() => {});
     this.finder = new FindController(() => this.view, options.findBar);
-    // Menu accelerators read `CmdOrCtrl+Shift+Z`; CodeMirror key names read `Mod-Shift-z`.
-    const reserved = new Set(options.reservedKeys.map(key => key.replace("CmdOrCtrl", "Mod").replaceAll("+", "-").toLowerCase()));
-    const bindings = [...defaultKeymap, ...historyKeymap, ...foldKeymap].filter(binding => !binding.key || !reserved.has(binding.key.toLowerCase()));
-    // app-owned: OPEN-107
     this.extensions = [
-      lineNumbers(),
+      // The shared editor's base: line numbers, the current line while nothing is selected, history, selection, brackets, Tab to the next stop.
+      codeEditorSetup({ reservedKeys: options.reservedKeys, activeLine: "no-selection", tab: "spaces" }),
       // Room below the last line, so folding or unfolding keeps the line you clicked where it was instead of re-clamping the scroll.
       scrollPastEnd(),
       // The fold gutter and folding are the shell's (Settings › Editor › Folding); LabForge says where a LaTeX block ends.
       foldService.of((state, lineStart) => latexFoldRange(state, lineStart)),
-      // The current line is drawn while nothing is selected; the shell's Highlight current line hides it when off.
-      activeLineHighlight, highlightActiveLineGutter(),
       latexPreferences(true),
-      history(),
       // The cursor always blinks at CodeMirror's 1.2 s rate; the smooth option only changes the timing function in app.css.
       EditorState.allowMultipleSelections.of(true),
       // Option-click adds a cursor and Shift-Option-drag selects a column, as in VS Code.
       EditorView.clickAddsSelectionRange.of(event => event.altKey && !event.shiftKey),
       rectangularSelection({ eventFilter: event => event.altKey && event.shiftKey }),
-      drawSelection(),
-      roundedSelection(),
-      bracketMatching(),
       latexLanguage,
       syntaxHighlighting(latexHighlight),
       commandHover,
@@ -529,15 +507,14 @@ export class LatexEditor {
       editorCompletion(latexCompletions),
       ...this.finder.extensions(),
       Prec.highest(keymap.of([
-        { key: "Tab", run: view => acceptCompletion(view) || tabIndent(view) },
-        { key: "Shift-Tab", run: indentLess },
+        { key: "Tab", run: acceptCompletion },
         { key: "Mod-d", run: selectNextOccurrence, preventDefault: true },
         { key: "Mod-Shift-l", run: selectSelectionMatches, preventDefault: true },
         { key: "Ctrl-j", run: joinLines, preventDefault: true },
         { key: "Mod-Shift-\\", run: matchEnvironment },
         { key: "Enter", run: view => this.settings.closeBrackets && completionStatus(view.state) !== "active" && (closeEnvironment(view) || explodeBrackets(view)) },
       ])),
-      keymap.of(bindings),
+      keymap.of(withoutKeys(foldKeymap, options.reservedKeys)),
       ...(Object.entries(this.optionContents()) as [keyof LatexEditor["compartments"], Extension][]).map(([key, content]) => this.compartments[key].of(content)),
       ...(options.extensions ?? []),
       EditorView.contentAttributes.of({ "aria-label": "LaTeX source editor", autocapitalize: "off", autocorrect: "off" }),

@@ -7,19 +7,14 @@
 /* LabForge's Stage fills the frame's Stage (#stage, a positioned block), so it is laid over it rather than flexed in it. */
 #canvas-wrap { position: absolute; inset: 0; min-height: 0; display: flex; flex-direction: column; background: var(--well); }
 #writing-workspace { position: absolute; inset: 0; display: flex; min-width: 0; }
-#writing-workspace[hidden], #pdf-side[hidden], #pdf-split[hidden] { display: none; }
+#writing-workspace[hidden], #pdf-side[hidden] { display: none; }
 #editor-side, #pdf-side { min-width: 0; display: flex; flex-direction: column; }
-#editor-side { flex: 1; }
 #editor-surface .cm-panels, #editor-surface .cm-panels-top { border: 0; background: transparent; }
-#pdf-side { width: 48%; background: var(--well); }
+#pdf-side { background: var(--well); }
 #side-stack { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .side-view { position: relative; display: flex; flex: 1 1 0; flex-direction: column; min-height: 120px; overflow: hidden; background: var(--well); }
 .side-view[hidden] { display: none; }
-.side-view.drop-above::before, .side-view.drop-below::before { content: ""; position: absolute; left: 3px; right: 3px; height: 3px; z-index: 2; background: var(--accent); pointer-events: none; }
-.side-view.drop-above::before { top: 0; }
-.side-view.drop-below::before { bottom: 0; }
 .side-view-head { flex: none; cursor: grab; }
-.side-view-head:active { cursor: grabbing; }
 .side-view-divider { height: 1px; flex: none; background: var(--separator); cursor: row-resize; }
 .side-view-divider:focus-visible { outline: var(--line-thin) solid var(--accent-light); }
 .supporting-editor-surface { display: flex; flex: 1; min-height: 0; overflow: hidden; }
@@ -75,8 +70,6 @@
 #editor-surface .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #editor-surface .cm-matchingBracket { background: color-mix(in srgb, var(--text) 14%, transparent); outline: 1px solid color-mix(in srgb, var(--text) 30%, transparent); }
 #editor-surface .cm-nonmatchingBracket { outline: 1px solid var(--error); }
-:is(#editor-surface, .supporting-editor-surface) .cm-activeLine { border-radius: 4px; background: color-mix(in srgb, var(--text) 5%, transparent); }
-:is(#editor-surface, .supporting-editor-surface) .cm-activeLineGutter { background: transparent; color: var(--text); }
 #editor-surface .cm-foldGutter .cm-gutterElement { width: 14px; display: grid; place-items: center; color: var(--text3); cursor: pointer; }
 #editor-surface .cm-foldGutter .cm-gutterElement:hover { color: var(--text); }
 /* A folded range is three mono dots in the colour of comments. */
@@ -88,7 +81,6 @@
 .syntax-math { color: var(--syntax-keyword); }
 .syntax-environment { color: var(--text); }
 /* The line is drawn in the background, not as a text decoration: Chromium repaints decorations of selected text in the text colour. */
-#pdf-split { width: 1px; flex: none; cursor: col-resize; }
 #pdf-content { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 #pdf-readout { color: var(--text2); font: var(--size-xs) var(--mono); white-space: nowrap; }
 #pdf-build-state { flex: none; color: var(--accent); font: 11px var(--ui); white-space: nowrap; }
@@ -99,14 +91,11 @@
 /* Where a line of the source was set, after Show in PDF: one accent hairline that fades. */
 .pdf-sync-mark { position: absolute; box-sizing: border-box; border: 1px solid var(--accent-light); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; transition: opacity 0.4s var(--ease); }
 .pdf-sync-mark.fading { opacity: 0; }
-/* A line reached from the PDF, for a moment. */
-.cm-flash-line { background: color-mix(in srgb, var(--accent) 16%, transparent); transition: background 0.4s var(--ease); }
 #pdf-empty { padding: 20px; color: var(--text2); font: 12px/1.5 var(--ui); }
 #inspector { display: flex; flex-direction: column; }
 #inspector .section { position: relative; }
 #inspector .empty-name-row { min-height: 22px; align-items: center; }
 .inspector-empty { padding: 16px 12px; color: var(--text3); font: 12px var(--ui); }
-@media (max-width: 900px) { #pdf-side { width: 42%; } }
 
 /* Welcome: the workspace faded out behind the actions, instead of the shell's grid. */
 body #empty-state { position: relative; overflow: hidden; background-image: none; }
