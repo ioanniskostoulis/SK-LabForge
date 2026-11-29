@@ -146,8 +146,6 @@ body #empty-state > :not(.empty-backdrop) { position: relative; }
 .about .terms.reference .term { grid-template-columns: 34ch minmax(0, 1fr); }
 
 
-.block-form-kind { padding: 0 var(--pad) 2px; color: var(--text2); font: var(--size-sm) var(--ui); }
-.block-form-kind + .field { margin-top: 2px; }
 
 /* Command summaries in the editor: a long options group or a reference shown as one quiet chip until the cursor enters it. */
 .cm-summary { padding: 0 4px; border: 1px solid var(--separator); border-radius: var(--radius-sm); color: var(--text2); font-family: var(--ui); font-size: 0.85em; cursor: text; }

@@ -1,9 +1,9 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Report-local text views beside main.tex. The PDF is another movable view in the same stack.
-import { EditorState, type Extension } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { bracketMatching, syntaxHighlighting } from "@codemirror/language";
+import { type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { syntaxHighlighting } from "@codemirror/language";
+import { createCodeEditor } from "forge-shell/app/code-editor";
 import { createViewHeader } from "forge-shell/app/view-header";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { latexHighlight, latexLanguage, latexPreferences } from "./latex-editor";
@@ -70,23 +70,23 @@ export class SupportingViews {
     const dirty = head.querySelector<HTMLElement>(".view-dirty")!;
     const surface = document.createElement("div"); surface.className = "supporting-editor-surface"; root.append(head, surface);
     const finder = new FindController(() => view, createFindBar(path));
-    const extensions: Extension[] = [lineNumbers(), history(), bracketMatching(), ...finder.extensions(),
-      ...(path.endsWith(".tex") || path.endsWith(".cls") || path.endsWith(".sty") ? [latexLanguage, syntaxHighlighting(latexHighlight)] : []),
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+    // The shell's editor (line numbers, history, brackets, keymaps, syntax colours); LabForge adds its LaTeX language, find and preferences.
+    const extensions: Extension[] = [...finder.extensions(),
       // The shell's editor preferences, redrawn as they change, as in the LaTeX editor.
       latexPreferences(),
-      EditorState.readOnly.of(!editable), EditorView.editable.of(editable),
+      EditorView.editable.of(editable),
       EditorView.contentAttributes.of({ "aria-label": `${path} editor`, autocapitalize: "off", autocorrect: "off" }),
-      EditorView.updateListener.of(update => {
-        if (!update.docChanged) return;
+    ];
+    const latex = path.endsWith(".tex") || path.endsWith(".cls") || path.endsWith(".sty");
+    const view = createCodeEditor({ parent: surface, doc: text, readOnly: !editable,
+      language: latex ? [latexLanguage, syntaxHighlighting(latexHighlight)] : undefined, extensions,
+      onChange: current => {
         if (!file) return;
         // A file written with CRLF is the same text with LF in the editor.
-        file.dirty = update.state.doc.toString() !== file.diskText.replace(/\r\n/g, "\n");
+        file.dirty = current !== file.diskText.replace(/\r\n/g, "\n");
         dirty.classList.toggle("on", file.dirty);
         this.changed(file);
-      }),
-    ];
-    const view = new EditorView({ parent: surface, state: EditorState.create({ doc: text, extensions }) });
+      } });
     view.contentDOM.lang = this.language;
     file = { projectId, path, root, head, view, diskText: text, dirty: false, editable, asking: false, finder };
     this.makeDraggable(root, path);
@@ -134,6 +134,7 @@ export class SupportingViews {
     for (const file of this.files(this.projectId)) file.view.requestMeasure();
   }
 
+  // app-owned: OPEN-106
   private makeDraggable(tile: HTMLElement, id: string): void {
     const head = tile.querySelector<HTMLElement>(".side-view-head")!;
     tile.dataset.sideView = id;

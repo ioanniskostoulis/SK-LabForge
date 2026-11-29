@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// One reading of main.tex for the navigation tools: the outline, ⌘-click in the code, the block form, label renaming,
+// One reading of main.tex for the navigation tools: the outline, ⌘-click in the code, label renaming,
 // the reference check and the reference summaries. It numbers headings, figures, tables, formulas and reactions the way
 // the class does (documentation/FRAMEWORK.md) and keeps every position, so a tool can jump to or rewrite the exact text.
 import { citeCommands, refCommands } from "./references";

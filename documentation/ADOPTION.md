@@ -39,23 +39,23 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 | file-browser.ts move, rename and keep rules | domain: which report paths are locked or stay in their folder, on `forge-shell/app/file-tree` | domain |
 | Outline section (outline.ts headings for `editorOutline`) | missing: OPEN-098 (no outline row); stand-in own row; outline.ts headings: domain | missing |
 | Project properties… reveals the Document section (main.ts inspectorReveal) | missing: OPEN-097 (no reveal with parts); stand-in opens the shell's drawn section by its toggle | missing |
-| block-form.ts (Block section, switched off) | parts `dropdown`, `text` when switched on | to move (deleted while off) |
+| block-form.ts (Block section, switched off) | deleted while off; parts `dropdown`, `text` when switched on | adopted |
 
 ## Stage
 
 | LabForge | Shell part | Status |
 | --- | --- | --- |
 | latex-editor.ts LaTeX language, completion sources, lint, hover, summaries, spelling ranges | domain: LaTeX | domain |
-| latex-editor.ts base setup (history, keymap, line numbers, bracket matching, highlight) | `forge-shell/app/code-editor` codeEditorSetup, `editor-options` editorPreferenceExtension | to move |
+| latex-editor.ts base setup (history, keymap, line numbers, bracket matching, highlight) | missing: OPEN-107 (codeEditorSetup options: reserved keys, active line only without a selection); own base setup kept | missing |
 | latex-editor.ts find, completion UI, problems, spelling, context menu, selection | `forge-shell/app/find-bar`, `editor-completion`, `editor-problems`, `editor-spelling`, `context-menu`, `code-editor` roundedSelection | adopted |
-| editor-commands.ts Tab over lines | `forge-shell/app/code-editor` codeEditorSetup | to move |
+| editor-commands.ts Tab over lines | missing: OPEN-107 (Tab to the next tab stop, indent a multi-line selection); tabIndent kept | missing |
 | editor-commands.ts Join lines, Sort lines, Trim trailing whitespace | missing: OPEN-102 | missing |
 | editor-commands.ts matching \begin and \end | domain: LaTeX | domain |
 | line-flash.ts | missing: OPEN-102 | missing |
-| supporting-views.ts each view's EditorView setup | `forge-shell/app/code-editor` createCodeEditor | to move |
+| supporting-views.ts each view's EditorView setup | `forge-shell/app/code-editor` createCodeEditor | adopted |
 | supporting-views.ts headers, find bar | `forge-shell/app/view-header`, `find-bar` | adopted |
-| supporting-views.ts, supporting-view-order.ts dragging views in the side stack | `forge-shell/app/reorder` attachReorder | to move |
-| main.ts setupPdfSplitter | `forge-shell/app/splitter` createSplitter | to move |
+| supporting-views.ts, supporting-view-order.ts dragging views in the side stack | missing: OPEN-106 (no drag handle); own header drag kept | missing |
+| main.ts setupPdfSplitter | missing: OPEN-105 (a share range, live resize, divider label); own splitter kept | missing |
 | pdf-stage.ts page layout, pixel budget, pages near the view, pan and zoom | `forge-shell/app/preview-stage` PreviewStage with PdfPreview (pdfLayout, PdfSheets, pdfPagesNear) | missing: OPEN-103 (text layer, source click, view callback) |
 | pdf-stage.ts pdf.js rendering of the report | domain: preview rendering of the document itself | domain |
 | pdf-viewer.ts bar buttons, header | `forge-shell/app/controls` createBarButton, `view-header` | adopted |

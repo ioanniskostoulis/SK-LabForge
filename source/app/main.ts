@@ -43,10 +43,9 @@ import type { PdfView } from "./pdf-stage";
 import { filesDefaults, renderFileArea, restoreFilesSettings, treeIsEmpty, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
 import { flashLine } from "./line-flash";
-import { entryAt, indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
+import { indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { editorOutline } from "forge-shell/app/editor-outline";
-import { renderBlockForm, type BlockEdit } from "./block-form";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
 import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
 import type { EditorState } from "@codemirror/state";
@@ -242,32 +241,8 @@ function sourceIndex(): SourceIndex | null {
   return indexCache.index;
 }
 const reportLanguage = (): "greek" | "english" => readClassOptions(editor.text)?.language === "english" ? "english" : "greek";
-let blockHost: HTMLElement | null = null;
 /** The Outline's list, drawn by the shell's editorOutline and moved into the inspector each time it is drawn. */
 const outlineList = document.createElement("div");
-/** What the Block section shows: the text and command it was drawn for, so a field never writes into changed text. */
-let shownBlock: { text: string; from: number } | null = null;
-let navigationTimer: number | undefined;
-function scheduleNavigation(): void {
-  if (navigationTimer) clearTimeout(navigationTimer);
-  navigationTimer = window.setTimeout(renderNavigation, 150);
-}
-function renderNavigation(): void {
-  const index = sourceIndex(), offset = editor.state.selection.main.head;
-  if (!blockHost || blockHost.contains(document.activeElement)) return;
-  const entry = index ? entryAt(index, offset) : undefined, text = editor.text;
-  if (shownBlock && entry && shownBlock.text === text && shownBlock.from === entry.from) return;
-  shownBlock = entry ? { text, from: entry.from } : null;
-  renderBlockForm(blockHost, entry, text, edit => applyBlockEdit(edit, text));
-}
-/** Write a Block field into main.tex as one undoable edit, unless the text moved on since the form was drawn. */
-function applyBlockEdit(edit: BlockEdit, drawnFor: string): void {
-  if (!active || editor.text !== drawnFor) { shownBlock = null; scheduleNavigation(); return; }
-  if (edit.from === edit.to && !edit.insert) return;
-  editor.replace(edit.from, edit.to, edit.insert);
-  shownBlock = null;
-  scheduleNavigation();
-}
 function goToOffset(offset: number): void { flashLine(editor.view, editor.state.doc.lineAt(offset).number, offset); }
 
 /** ⌘-click in the code: true when the click names a label, file or citation, which then opens. */
@@ -873,7 +848,6 @@ function editorChanged(text: string): void {
   active.text = text;
   active.revision++;
   scheduleCustomMain();
-  scheduleNavigation();
   if (importing) return;
   // Edits stay dirty until Save, Build PDF or an enabled autosave writes them; closing or quitting asks first.
   active.dirty = true;
@@ -1640,6 +1614,7 @@ function classCommand(verb: "preset" | "language" | "bibliography", arg: string)
   setClassOptions(verb === "bibliography" ? { bibliography: arg === "on" } : { [verb]: arg });
   return { lines: [`${name} set to ${arg}.`] };
 }
+// app-owned: OPEN-105
 function setupPdfSplitter(): void {
   const split = $("pdf-split");
   setTip(split, "Sets the width of the side views.");
@@ -1733,7 +1708,7 @@ function mountStage(host: HTMLElement): void {
     extensions: [editorOutline(outlineList, stateHeadings, "No sections.")],
     onCommandInputSource: action => api.commandInputSource(action),
     onCommandInputContext: active => api.commandInputContext(active),
-    onSelection: () => { renderStatus(); scheduleNavigation(); scheduleFollow(); },
+    onSelection: () => { renderStatus(); scheduleFollow(); },
     onCodeClick: offset => followCode(offset),
     contextMenu: () => editorMenu(),
   });

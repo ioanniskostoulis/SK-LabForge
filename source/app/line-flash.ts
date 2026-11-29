@@ -22,6 +22,7 @@ const installed = new WeakSet<EditorView>();
 const timers = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
 
 /** Put the cursor on `line` (1-based), at `anchor` when given or else at its start, scroll it to the middle and mark it for a moment. */
+// app-owned: OPEN-102
 export function flashLine(view: EditorView, line: number, anchor?: number): void {
   if (!installed.has(view)) { view.dispatch({ effects: StateEffect.appendConfig.of(flashField) }); installed.add(view); }
   const target = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));

@@ -28,6 +28,7 @@ const minScale = 0.1, maxScale = 12, margin = 16, gap = 16;
 const pixelBudget = 16_000_000;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
+// app-owned: OPEN-103
 export class PdfStage {
   view: PdfView = { scale: 1, ox: 0, oy: 0, fitting: true };
   private readonly layer: HTMLElement;

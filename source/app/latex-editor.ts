@@ -501,6 +501,7 @@ export class LatexEditor {
     // Menu accelerators read `CmdOrCtrl+Shift+Z`; CodeMirror key names read `Mod-Shift-z`.
     const reserved = new Set(options.reservedKeys.map(key => key.replace("CmdOrCtrl", "Mod").replaceAll("+", "-").toLowerCase()));
     const bindings = [...defaultKeymap, ...historyKeymap, ...foldKeymap].filter(binding => !binding.key || !reserved.has(binding.key.toLowerCase()));
+    // app-owned: OPEN-107
     this.extensions = [
       lineNumbers(),
       // Room below the last line, so folding or unfolding keeps the line you clicked where it was instead of re-clamping the scroll.

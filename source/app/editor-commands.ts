@@ -14,6 +14,7 @@ function touchedLines(state: Parameters<StateCommand>[0]["state"]): { first: num
 }
 
 /** Tab: indent every line of a multi-line selection; otherwise add the spaces that reach the next tab stop at each cursor (replacing a one-line selection). */
+// app-owned: OPEN-107
 export const tabIndent: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false;
   if (touchedLines(state).some(({ first, last }) => last > first)) return indentMore({ state, dispatch });
@@ -28,6 +29,7 @@ export const tabIndent: StateCommand = ({ state, dispatch }) => {
 };
 
 /** Join each cursor's line with the next, or the lines of a selection, replacing the break and the next line's indent with one space. */
+// app-owned: OPEN-102
 export const joinLines: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false;
   const changes: ChangeSpec[] = [];
@@ -50,6 +52,7 @@ export const joinLines: StateCommand = ({ state, dispatch }) => {
 };
 
 /** Sort the selected lines (all lines when nothing spans several) in a natural, case-insensitive order. */
+// app-owned: OPEN-102
 export const sortLines: StateCommand = ({ state, dispatch }) => {
   if (state.readOnly) return false;
   const spans = touchedLines(state).filter(({ first, last }) => last > first);
@@ -78,6 +81,7 @@ export function trailingWhitespaceChanges(doc: Parameters<StateCommand>[0]["stat
   return changes;
 }
 
+// app-owned: OPEN-102
 export const trimTrailingWhitespace: StateCommand = ({ state, dispatch }) => {
   const changes = state.readOnly ? [] : trailingWhitespaceChanges(state.doc);
   if (!changes.length) return false;
