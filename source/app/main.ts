@@ -39,7 +39,7 @@ import { hasUnsavedWork, untitledName } from "forge-shell/app/documents";
 import { createHealthTracker, healthCommand, type HealthTracker } from "forge-shell/app/health";
 import { ABOUT_SECTIONS, INCLUDED_WORKS, showWritingHelper } from "./about";
 import { PdfViewer } from "./pdf-viewer";
-import type { PdfView } from "./pdf-stage";
+import type { PdfViewState } from "forge-shell/app/preview-stage";
 import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
 import { indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
@@ -77,7 +77,7 @@ declare const __LABFORGE_CENTER__: string;
 
 type ProjectBuilder = "xelatex" | "pdflatex" | "lualatex";
 type Snapshot = { id: string; name: string; projectName: string; builder: ProjectBuilder; archive: string | null; files: ProjectFile[]; inputs: string[]; presets: string[]; hasPdf: boolean; building: boolean; pdfStale: boolean; staleGenerated?: string[] };
-type ProjectView = Snapshot & { path: string | null; dirty: boolean; text: string; revision: number; pdfBuiltRevision: number; /** What main.tex held when LabForge last read or wrote it. */ diskText: string; /** What main.tex held when the report was first read; it never follows later writes, so an untitled report built or saved to its scratch folder still has work. */ startText: string; asking: boolean; loaded: boolean; editorState: EditorState | null; pdfOpen: boolean; pdfWidth: number; pdfView: PdfView | null; pdfBuildState: "idle" | "succeeded" | "failed"; buildProblem: string };
+type ProjectView = Snapshot & { path: string | null; dirty: boolean; text: string; revision: number; pdfBuiltRevision: number; /** What main.tex held when LabForge last read or wrote it. */ diskText: string; /** What main.tex held when the report was first read; it never follows later writes, so an untitled report built or saved to its scratch folder still has work. */ startText: string; asking: boolean; loaded: boolean; editorState: EditorState | null; pdfOpen: boolean; pdfWidth: number; pdfView: PdfViewState | null; pdfBuildState: "idle" | "succeeded" | "failed"; buildProblem: string };
 type Api = {
   platform: string; preview?: boolean;
   listOpen(): Promise<Snapshot[]>; create(options?: { plotColors?: string }): Promise<Snapshot | null>; open(): Promise<string[]>; activate(id: string): Promise<Snapshot>;

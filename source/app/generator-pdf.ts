@@ -1,6 +1,6 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // A built plot or table as the shell's preview takes a PDF: LabForge draws each page, since the shell has no PDF library.
-// pdf.js's worker is set by pdf-stage.ts, which the report's PDF view loads.
+// pdf.js's worker is set by pdf-viewer.ts, which the report's PDF view loads.
 import { getDocument } from "pdfjs-dist";
 import type { PdfPreview } from "forge-shell/app/preview-stage";
 

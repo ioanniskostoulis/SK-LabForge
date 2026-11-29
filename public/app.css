@@ -85,12 +85,8 @@
 #pdf-readout { color: var(--text2); font: var(--size-xs) var(--mono); white-space: nowrap; }
 #pdf-build-state { flex: none; color: var(--accent); font: 11px var(--ui); white-space: nowrap; }
 #pdf-build-state[hidden] { display: none; }
-#pdf-content .pdf-stage { height: 100%; }
-.pdf-page { position: relative; background: white; outline: 1px solid var(--separator); }
-.pdf-page canvas { display: block; }
-/* Where a line of the source was set, after Show in PDF: one accent hairline that fades. */
-.pdf-sync-mark { position: absolute; box-sizing: border-box; border: 1px solid var(--accent-light); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; transition: opacity 0.4s var(--ease); }
-.pdf-sync-mark.fading { opacity: 0; }
+#pdf-stage { height: 100%; }
+#pdf-stage[hidden] { display: none; }
 #pdf-empty { padding: 20px; color: var(--text2); font: 12px/1.5 var(--ui); }
 #inspector { display: flex; flex-direction: column; }
 #inspector .section { position: relative; }
@@ -117,18 +113,6 @@ body #empty-state > :not(.empty-backdrop) { position: relative; }
 .empty-sketch .syntax-comment { color: var(--syntax-comment); }
 .empty-sketch-number { display: inline-block; width: 33px; box-sizing: border-box; padding: 0 8px; margin: 0 18px 0 -4px; text-align: right; color: var(--text3); }
 
-.pdf-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: grab; touch-action: none; outline: none; }
-.pdf-stage[hidden] { display: none; }
-.pdf-stage.panning { cursor: grabbing; }
-.pdf-sheets { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; transform-origin: 0 0; }
-.pdf-sheets .pdf-page { flex: none; }
-.pdf-sheets canvas { display: block; }
-.pdf-stage { user-select: none; }
-/* The page's text sits invisibly over its drawing so it can be selected and copied; positions and sizes are in points. */
-.pdf-text-layer { --min-font-size: 1; --text-scale-factor: var(--total-scale-factor); position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: left; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; }
-.pdf-text-layer span, .pdf-text-layer br { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; }
-.pdf-text-layer > :not(.markedContent), .pdf-text-layer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)); }
-.pdf-text-layer .markedContent { display: contents; }
 
 /* Help › Writing helper: one column, with room for a command's syntax in the name column. */
 .about .terms.reference { grid-template-columns: minmax(0, 1fr); }

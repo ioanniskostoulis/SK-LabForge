@@ -56,8 +56,8 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 | supporting-views.ts headers, find bar | `forge-shell/app/view-header`, `find-bar` | adopted |
 | supporting-views.ts, supporting-view-order.ts dragging views in the side stack | `forge-shell/app/reorder` attachReorder with the header as handle; supporting-view-order.ts only maps the move onto the order | adopted |
 | main.ts setupPdfSplitter | `forge-shell/app/splitter` createSplitter (minShare, maxShare, label, onInput) | adopted |
-| pdf-stage.ts page layout, pixel budget, pages near the view, pan and zoom | `forge-shell/app/preview-stage` PreviewStage with PdfPreview (pdfLayout, PdfSheets, pdfPagesNear) | missing: OPEN-103 (text layer, source click, view callback) |
-| pdf-stage.ts pdf.js rendering of the report | domain: preview rendering of the document itself | domain |
+| pdf-stage.ts page layout, pixel budget, pages near the view, pan and zoom, text layer, source click, saved view | `forge-shell/app/preview-stage` PreviewStage with a PdfPreview (drawText, onPointClick, onViewChange, reveal, setPdfView); pdf-stage.ts deleted | adopted |
+| pdf-viewer.ts pdf.js rendering of the report (PdfPreview draw, drawText) | domain: preview rendering of the document itself | domain |
 | pdf-viewer.ts bar buttons, header | `forge-shell/app/controls` createBarButton, `view-header` | adopted |
 
 ## Console
