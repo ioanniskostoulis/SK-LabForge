@@ -2,7 +2,7 @@
 // The inspector's Files section: the shell's file tree (`drawFileTree`) with LabForge's rules, which paths are locked,
 // which must stay in their folder, where a dropped file goes, and the framework command that places a file in the text.
 import { buildTree, moveTarget as shellMoveTarget, renameProblem as shellRenameProblem, renameTarget, topLevel, type FileSelection, type MoveRules, type TreeFile, type TreeNode } from "forge-shell/app/file-tree";
-import { drawFileTree, type FileTreeSpec } from "forge-shell/app/controls";
+import type { FileTreeSpec } from "forge-shell/app/controls";
 import type { MenuEntry } from "forge-shell/app/context-menu";
 import { isProtectedProjectPath, renameBlockReason } from "../engine/project-paths";
 import { supportingFileEditable, supportingTextFile } from "./supporting-file-rules";
@@ -115,16 +115,12 @@ export interface FileAreaHost {
   workspaceMenu?(): MenuEntry[];
 }
 
-/** Whether the tree lists nothing: no report, or only hidden files while they are not shown. */
-export const treeIsEmpty = (files: readonly ProjectFile[], showHidden: boolean): boolean => !files.some(file => showHidden || !file.hidden);
-
 /**
- * The Files section's tree: the report's files as the shell's file tree, drawn into the Tree preset's `list`. Showing
- * hidden files is a preference; its checkbox under the tree (main.ts) sets the same one as Settings › Files, View › Show
- * hidden files and the Terminal.
+ * The Files section's tree as the shell's `tree` part takes it: the report's files and the `FileTreeSpec` with LabForge's
+ * rules. Showing hidden files is a preference; its checkbox under the buttons (main.ts) sets the same one as Settings ›
+ * Files, View › Show hidden files and the Terminal.
  */
-export function renderFileArea(list: HTMLElement, files: readonly ProjectFile[], host: FileAreaHost): void {
-
+export function fileTreeSpec(files: readonly ProjectFile[], host: FileAreaHost): { files: TreeFile[]; spec: FileTreeSpec } {
   // The shell has one icon for text files, so a .tex file is drawn as text; the report's own kind is looked up by path.
   const own = (file: TreeFile) => files.find(item => item.path === file.path)!;
   const tree: TreeFile[] = files.map(file => ({ path: file.path, kind: file.kind === "tex" ? "text" : file.kind, size: file.size, ...(file.hidden ? { hidden: true as const } : {}) }));
@@ -164,5 +160,5 @@ export function renderFileArea(list: HTMLElement, files: readonly ProjectFile[],
     status: file => (file.path === "main.tex" || (supportingTextFile(file.path) && supportingFileEditable(file.path)) ? "editable" : "readOnly"),
     moved: from => { if (from.startsWith("graphics/")) host.warn(`${from} moved. A \\myfigure line that names it needs the new path.`); },
   };
-  drawFileTree(list, tree, treeHost);
+  return { files: tree, spec: treeHost };
 }

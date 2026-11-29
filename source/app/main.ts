@@ -7,7 +7,6 @@
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { attachFileDrop } from "forge-shell/app/file-drop";
-import { createCheckbox, createDropDown, createFieldRow, setDropDownValue } from "forge-shell/app/controls";
 import { ConditionWatch, ProblemLocation, ProblemReporter, type MessageKind } from "forge-shell/app/messages";
 import type { ConsoleResult } from "forge-shell/app/terminal";
 import { createSettingsStore } from "forge-shell/app/settings";
@@ -40,15 +39,14 @@ import { createHealthTracker, healthCommand, type HealthTracker } from "forge-sh
 import { ABOUT_SECTIONS, INCLUDED_WORKS, showWritingHelper } from "./about";
 import { PdfViewer } from "./pdf-viewer";
 import type { PdfView } from "./pdf-stage";
-import { filesDefaults, renderFileArea, restoreFilesSettings, treeIsEmpty, type FilesSettings, type ProjectFile } from "./file-browser";
+import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
 import { flashLine } from "./line-flash";
 import { indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
-import { editorOutline } from "forge-shell/app/editor-outline";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
 import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { redo as redoSupporting, selectAll as selectAllSupporting, undo as undoSupporting } from "@codemirror/commands";
 import { SupportingViews, type SupportingView } from "./supporting-views";
@@ -179,19 +177,6 @@ let statusTimer: number | undefined;
 let generatorPanes: { pane: GeneratorPane; parts: GeneratorPaneParts; files: string }[] = [];
 /** The report the Plots and Tables panes show. */
 let paneProject: string | null = null;
-/**
- * Opens and scrolls to the Project section (Project properties… in the context menus). The shell's parts have no reveal
- * (OPEN-097), so the drawn section is found by its key in the shell's Inspector and opened with the section's own toggle.
- */
-// app-owned: OPEN-097
-function inspectorReveal(key: "project"): void {
-  const section = document.getElementById("inspector")?.querySelector<HTMLElement>(`.section[data-section="${key}"]`);
-  const toggle = section?.querySelector<HTMLElement>(".section-toggle");
-  if (!section || !toggle) return;
-  if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
-  section.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  toggle.focus({ preventScroll: true });
-}
 /** Tree view folders the user collapsed, per report, for this session. */
 const collapsedFolders = new Map<string, Set<string>>();
 /** The selected row of the Files tree, per report. */
@@ -241,8 +226,6 @@ function sourceIndex(): SourceIndex | null {
   return indexCache.index;
 }
 const reportLanguage = (): "greek" | "english" => readClassOptions(editor.text)?.language === "english" ? "english" : "greek";
-/** The Outline's list, drawn by the shell's editorOutline and moved into the inspector each time it is drawn. */
-const outlineList = document.createElement("div");
 function goToOffset(offset: number): void { flashLine(editor.view, editor.state.doc.lineAt(offset).number, offset); }
 
 /** ⌘-click in the code: true when the click names a label, file or citation, which then opens. */
@@ -435,7 +418,7 @@ function filesMenu(): MenuEntry[] {
 }
 function projectProperties(): void {
   if (app && !app.store.settings.showInspector) app.store.updateSettings({ showInspector: true });
-  inspectorReveal("project");
+  app?.revealInspector("project");
 }
 function updatePrefs(patch: Partial<Preferences>): void {
   settingsStore.updateSettings(patch);
@@ -445,6 +428,7 @@ function updatePrefs(patch: Partial<Preferences>): void {
 function refreshMenu(): void {
   Object.assign(menuState, { wrap: editorSettings().wrap, showHidden: prefs.files.showHidden, pdfFollow: prefs.pdfFollow, buildOnSave: prefs.buildOnSave });
   app?.refresh();
+  syncOutline();
 }
 
 /** A line in Messages, for every report (the frame keeps one log), and the same sentence in the status bar for a while. */
@@ -516,7 +500,7 @@ function renderTabs(): void {
   // A tab is marked unsaved while main.tex or a file beside it is; the frame draws the tabs at once (refresh).
   const open = projects(), mainDirty = open.map(project => project.dirty);
   open.forEach(project => { project.dirty ||= supportingViews.hasDirty(project.id); });
-  try { app?.refresh(); }
+  try { app?.refresh(); syncOutline(); }
   finally { open.forEach((project, index) => { project.dirty = mainDirty[index]; }); }
 }
 function writingLanguage(project: ProjectView): string { return readClassOptions(project.text)?.language === "english" ? "en" : "el"; }
@@ -887,24 +871,17 @@ function editAction(id: "undo" | "redo" | "cut" | "copy" | "paste"): void {
   else if (id === "redo") editor.redo();
   else document.execCommand(id);
 }
-/** The Builder's class controls, kept in step with the class line of main.tex. */
-const classControls: { preset?: HTMLButtonElement; language?: HTMLButtonElement; fontsize?: HTMLButtonElement; bibliography?: HTMLInputElement } = {};
+/** What the Inspector shows of the class line and the plot colours, as last drawn: the Inspector is drawn again when it changes. */
+let shownClass = "";
+function classState() {
+  const project = active;
+  const options = project ? readClassOptions(project.text) : null;
+  const colours = plotColoursShown();
+  return { classEditable: !!options, bibliography: options?.bibliography ?? false, preset: options?.preset ?? "", language: options?.language ?? "greek", fontsize: options?.fontsize ?? "10pt", plotColours: colours.value, plotChoices: colours.choices };
+}
+/** The class line or the preamble changed (typing, undo, a recovered draft): draw the Inspector again when what it shows did. */
 function syncClassControls(): void {
-  const options = active ? readClassOptions(active.text) : null;
-  let unlisted = false;
-  for (const key of ["preset", "language", "fontsize"] as const) {
-    const select = classControls[key]; if (!select) continue;
-    select.disabled = !options; select.setAttribute("aria-disabled", String(!options));
-    // The class line changed elsewhere (typing, undo, a recovered draft): the field shows its value. A preset the field
-    // does not list yet draws the section again, which lists it; a language or size the class lacks is left as shown.
-    const value = options?.[key];
-    if (value) try { setDropDownValue(select, value); } catch { if (key === "preset") unlisted = true; }
-  }
-  if (unlisted && classControls.preset?.isConnected) { renderTree(); return; }
-  const bibliography = classControls.bibliography;
-  if (bibliography) { bibliography.disabled = !options; bibliography.checked = options?.bibliography ?? false; }
-  // Typing, undo or `plot default colors` may change plot-colors; redraw the dropdown only then.
-  if (plotColorsShown?.field.isConnected && plotColorsShown.value !== currentPlotColors()) plotColorsShown.field.replaceWith(plotColorsField());
+  if (JSON.stringify(classState()) !== shownClass) renderTree();
 }
 /** Edit the class line through the editor, so the change can be undone. Returns false when there is nothing to change. */
 function setClassOptions(patch: Partial<ClassOptions>): boolean {
@@ -914,45 +891,39 @@ function setClassOptions(patch: Partial<ClassOptions>): boolean {
   editor.replace(change.from, change.to, change.insert);
   return true;
 }
-function selectField(label: string, tooltip: string, choices: readonly (readonly [string, string])[], value: string, change: (value: string) => void): [HTMLLabelElement, HTMLButtonElement] {
-  const select = createDropDown({ label, value, disabled: false, onChange: change,
-    choices: choices.filter(([choice]) => choice !== "-").map(([choice, text]) => ({ type: "choice" as const, value: choice, label: text, colours: [] })) });
-  const field = createFieldRow({ label, control: select, width: "fill", disabled: false });
-  setTip(field, tooltip);
-  return [field, select];
-}
 /** .settings.tex of each open report, read for the styles' plot colours; refreshed when the report is activated. */
 const settingsTexts = new Map<string, string>();
-let plotColorsShown: { field: HTMLLabelElement; value: string } | null = null;
 /** The plot colours the open report has now, after its style and the preamble of main.tex. */
 function currentPlotColors(): string {
   return active ? readPlotDefaults(active.text, settingsTexts.get(active.id) ?? "").get("colors")!.value : "black";
 }
-/** Builder › Plot colours: this report's plot-colors, written into the preamble of main.tex like `plot default colors`. */
-function plotColorsField(): HTMLLabelElement {
+/** Builder › Plot colours: the colour shown and the choices, Black then the palettes. */
+function plotColoursShown(): { value: string; choices: InspectorState["plotChoices"] } {
   const project = active;
-  const settings = project ? settingsTexts.get(project.id) : "";
-  if (project && settings === undefined) void api.read(project.id, ".settings.tex").then(text => { settingsTexts.set(project.id, text); if (active === project) renderTree(); }).catch(() => settingsTexts.set(project.id, ""));
-  const value = currentPlotColors();
+  if (project && settingsTexts.get(project.id) === undefined) void api.read(project.id, ".settings.tex").then(text => { settingsTexts.set(project.id, text); if (active === project) renderTree(); }).catch(() => settingsTexts.set(project.id, ""));
   // A report with an earlier palette name shows the one that took its place.
+  const value = currentPlotColors();
   const shown = dataPaletteIdOf(value) ?? value;
-  const choices = plotColorChoices.map(choice => ({ type: "choice" as const, value: choice.id, label: choice.name, colours: choice.swatches }));
-  if (!choices.some(choice => choice.value === shown)) choices.push({ type: "choice", value: shown, label: `${shown} (not a palette)`, colours: [] });
-  const select = createDropDown({ label: "Plot colours", choices, value: shown, disabled: !project || !readClassOptions(project.text), onChange: next => {
-    if (!active || next === shown) return;
-    const target = active;
-    const text = setPlotDefault(editor.text, "colors", next);
-    if (text === null) return;
-    editor.applyText(text);
-    void saveText(target);
-  } });
-  const field = createFieldRow({ label: "Plot colours", control: select, width: "fill", disabled: false });
-  setTip(field, "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.");
-  plotColorsShown = { field, value };
-  return field;
+  const choices = plotColorChoices.map(choice => ({ value: choice.id, label: choice.name, colours: choice.swatches }));
+  if (!choices.some(choice => choice.value === shown)) choices.push({ value: shown, label: `${shown} (not a palette)`, colours: [] });
+  return { value: shown, choices };
 }
-/** The Inspector's draw again, after the state it shows changed: the shell draws the parts anew (it keeps the open sections). */
-function renderTree(): void { app?.redrawInspector(); }
+/** Write plot-colors into the preamble of main.tex, like `plot default colors`. */
+function setPlotColours(next: string): void {
+  if (!active) return;
+  const target = active;
+  const text = setPlotDefault(editor.text, "colors", next);
+  if (text === null) return;
+  editor.applyText(text);
+  void saveText(target);
+}
+/** The Inspector's draw again, after the state it shows changed: the shell draws the parts anew (it keeps the open sections), and the editor takes the new Outline's extension. */
+function renderTree(): void { app?.redrawInspector(); syncOutline(); }
+/** The editor keeps the Outline's list current with the extension of the part as drawn now; the shell makes a new one with each draw. */
+function syncOutline(): void {
+  const part = app?.inspectorPart<{ extension: Extension }>("outline");
+  if (part) editor.setOutline(part.extension);
+}
 /** What the Inspector shows now, read from the open report and the preferences (inspector-parts.ts draws it). */
 function inspectorState(): InspectorState {
   const project = active;
@@ -961,11 +932,14 @@ function inspectorState(): InspectorState {
   const presetChoices: [string, string][] = definedPresets.map(name => [name, name[0].toUpperCase() + name.slice(1)]);
   if (selectedPreset && !definedPresets.includes(selectedPreset)) presetChoices.push([selectedPreset, `${selectedPreset} (not defined)`]);
   const options = readClassOptions(project?.text ?? "");
+  const shown = classState();
+  shownClass = JSON.stringify(shown);
   return {
     key: project?.id ?? "none", hasReport: !!project, building: !!project?.building, hasPdf: !!project?.hasPdf, previewOnly: !!api.preview,
     builder: project?.builder ?? "xelatex", pdfOpen: project?.pdfOpen ?? false, projectName: project?.projectName ?? "",
     presetChoices, preset: selectedPreset ?? presetChoices[0][0], language: options?.language ?? "greek", fontsize: options?.fontsize ?? "10pt",
-    showHidden: prefs.files.showHidden, treeEmpty: treeIsEmpty(project?.files ?? [], prefs.files.showHidden),
+    classEditable: shown.classEditable, bibliography: shown.bibliography, plotColours: shown.plotColours, plotChoices: shown.plotChoices,
+    showHidden: prefs.files.showHidden,
   };
 }
 /** What the Inspector does: the report open now is the one every handler acts on. */
@@ -1004,37 +978,11 @@ function inspectorHandlers(): InspectorHandlers {
     newFile: () => { void newFile("").then(created); },
     newFolder: () => { void newFolder("").then(created); },
     addFiles: () => { if (project) void api.add(project.id, "").then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
-    // app-owned: OPEN-096
-    drawPreset: state => {
-      const [field, select] = selectField("Preset", "Sets preset= in the class line of main.tex.", state.presetChoices, state.preset, value => setClassOptions({ preset: value }));
-      classControls.preset = select;
-      return field;
-    },
-    drawLanguage: state => {
-      const [field, select] = selectField("Language", "Sets language= in the class line of main.tex.", [["greek", "Greek"], ["english", "English"]], state.language, value => setClassOptions({ language: value }));
-      classControls.language = select;
-      return field;
-    },
-    drawFontsize: state => {
-      const [field, select] = selectField("Font size", "Sets fontsize= in the class line of main.tex.", fontSizes.map(size => [size, size.replace("pt", " pt")] as const), state.fontsize, value => setClassOptions({ fontsize: value }));
-      classControls.fontsize = select;
-      return field;
-    },
-    drawPlotColours: () => plotColorsField(),
-    drawBibliography: () => {
-      const field = createCheckbox({ label: "Bibliography", checked: false, disabled: false, onChange: checked => setClassOptions({ bibliography: checked }) });
-      setTip(field, "Sets bibliography in the class line of main.tex; biber then reads references.bib.");
-      classControls.bibliography = field.querySelector("input")!;
-      // The last of the class controls: each shows the class line of main.tex now.
-      syncClassControls();
-      return field;
-    },
-    drawShowHidden: state => {
-      const field = createCheckbox({ label: "Show hidden files", checked: state.showHidden, disabled: !project, onChange: checked => setFilesSettings({ showHidden: checked }) });
-      setTip(field, "Lists dot files such as .settings.tex and .labforge.cls.");
-      return field;
-    },
-    fillFileArea: list => renderFileArea(list, project?.files ?? [], {
+    setClass: patch => { setClassOptions(patch); },
+    setPlotColours,
+    setShowHidden: checked => setFilesSettings({ showHidden: checked }),
+    headings: stateHeadings,
+    fileTree: () => fileTreeSpec(project?.files ?? [], {
       enabled: !!project,
       settings: prefs.files,
       selection,
@@ -1058,7 +1006,6 @@ function inspectorHandlers(): InspectorHandlers {
       rerender: () => renderTree(),
       workspaceMenu: () => filesMenu(),
     }),
-    outlineList,
   };
 }
 /** The report's tree state, made when the report's files are first drawn: no folder collapsed, nothing selected. */
@@ -1705,7 +1652,6 @@ function mountStage(host: HTMLElement): void {
     findBar,
     settings: editorSettings(),
     onChange: text => editorChanged(text),
-    extensions: [editorOutline(outlineList, stateHeadings, "No sections.")],
     onCommandInputSource: action => api.commandInputSource(action),
     onCommandInputContext: active => api.commandInputContext(active),
     onSelection: () => { renderStatus(); scheduleFollow(); },
@@ -1757,6 +1703,8 @@ app = createApp<ProjectView>(PROFILE, {
   openProblem: location => { void openLocation(location); },
   about: { sections: ABOUT_SECTIONS, included: INCLUDED_WORKS },
 });
+// The Outline part is drawn inside createApp, after the Stage: the editor takes its extension now and after each draw.
+syncOutline();
 
 async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
   window.addEventListener("blur", () => autosave.blurred([...projects()]));

@@ -31,14 +31,14 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 | --- | --- | --- |
 | Inspector: Build, Document, Files, Outline sections (inspector-parts.ts inspectorParts; the drawing with InspectorSections and InspectorLayout is deleted) | `forge-shell/app/parts` createApp `inspector: { parts() }`, `app.redrawInspector()`; tests/app/inspector-parts.test.ts asserts partsProblems is [] | adopted |
 | Build section: Builder; Preview PDF | parts `dropdown`, `check` | adopted |
-| Build section: Build PDF or Cancel, Open PDF, with why a disabled button is off | missing: OPEN-096 (no tip on buttons parts); stand-in own row | missing |
+| Build section: Build PDF or Cancel, Open PDF, with why a disabled button is off | parts `buttons` with a `tip` on each button (OPEN-096) | adopted |
 | Document section: Name | parts `value` | adopted |
-| Document section: Preset, Language, Font size, Plot colours, Bibliography, each with the main.tex key it sets as its tip | missing: OPEN-096 (no tip on dropdown and check parts); stand-in own rows | missing |
-| Files section: New file, New folder, Add files…; Show hidden files | missing: OPEN-096 (button and check tips); stand-in own rows | missing |
-| Files section: the tree (file-browser.ts renderFileArea on `drawFileTree`) | missing: OPEN-098 (no file tree row); stand-in own row | missing |
+| Document section: Preset, Language, Font size, Plot colours, Bibliography, each with the main.tex key it sets as its tip; the rows follow the class line by drawing again when it changes (main.ts syncClassControls) | parts `dropdown`, `check` with `tip` (OPEN-096) | adopted |
+| Files section: New file, New folder, Add files…; Show hidden files | parts `buttons`, `check` with `tip` (OPEN-096) | adopted |
+| Files section: the tree (file-browser.ts fileTreeSpec: the `FileTreeSpec` with LabForge's rules) | part `tree` (OPEN-098) | adopted |
 | file-browser.ts move, rename and keep rules | domain: which report paths are locked or stay in their folder, on `forge-shell/app/file-tree` | domain |
-| Outline section (outline.ts headings for `editorOutline`) | missing: OPEN-098 (no outline row); stand-in own row; outline.ts headings: domain | missing |
-| Project properties… reveals the Document section (main.ts inspectorReveal) | missing: OPEN-097 (no reveal with parts); stand-in opens the shell's drawn section by its toggle | missing |
+| Outline section (outline.ts headings) | part `outline`; the editor takes `app.inspectorPart("outline").extension` through latex-editor.ts `setOutline` (a compartment) after each draw (OPEN-098); outline.ts headings: domain | adopted |
+| Project properties… reveals the Document section (key `project`) | `app.revealInspector("project")`; folds are the shell's `inspectorFolds` (OPEN-097) | adopted |
 | block-form.ts (Block section, switched off) | deleted while off; parts `dropdown`, `text` when switched on | adopted |
 
 ## Stage

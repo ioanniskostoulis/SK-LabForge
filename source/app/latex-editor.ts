@@ -474,7 +474,7 @@ export interface LatexEditorOptions {
   onCodeClick?(offset: number): boolean;
   /** The menu a right-click opens where no misspelled word offers its own (`workspaceMenu`). */
   contextMenu?(): MenuEntry[];
-  /** Further extensions of every report's state, such as the shell's outline. */
+  /** Further extensions of every report's state. */
   extensions?: readonly Extension[];
 }
 
@@ -490,7 +490,9 @@ export class LatexEditor {
   private mathTimer: number | undefined;
   private mathPopup: HTMLElement | undefined;
   /** LabForge's own options; the shared ones are the shell's (latexPreferences). */
-  readonly compartments = { minimap: new Compartment(), summaries: new Compartment() };
+  readonly compartments = { minimap: new Compartment(), summaries: new Compartment(), outline: new Compartment() };
+  /** The Inspector's Outline part's extension (the shell makes a new one each time it draws the Inspector). */
+  private outline: Extension = [];
   private readonly extensions: Extension[];
 
   constructor(options: LatexEditorOptions) {
@@ -589,7 +591,15 @@ export class LatexEditor {
 
   /** What each option compartment holds for the current settings. */
   private optionContents(): Record<keyof LatexEditor["compartments"], Extension> {
-    return { minimap: this.settings.minimap ? diagnosticMinimap() : [], summaries: this.settings.summaries ? codeSummaries : [] };
+    return { minimap: this.settings.minimap ? diagnosticMinimap() : [], summaries: this.settings.summaries ? codeSummaries : [], outline: this.outline };
+  }
+
+  /** Use the Outline part's extension in every report's state; false when it is the one already in use. */
+  setOutline(extension: Extension): boolean {
+    if (extension === this.outline) return false;
+    this.outline = extension;
+    this.view.dispatch({ effects: this.compartments.outline.reconfigure(extension) });
+    return true;
   }
 
   /** Apply new settings to the visible state. */

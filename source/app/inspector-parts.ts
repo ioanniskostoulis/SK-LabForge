@@ -1,11 +1,14 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // The Inspector of LabForge as the shell's parts (forge-shell/app/parts): Build, the report's settings, its Files and its
-// Outline. Pure: it reads a plain `state` and calls `handlers`; main.ts builds both from its own state. The rows the shell
-// has no part for yet are `own` rows, each naming the shell defect that would replace it.
+// Outline. Pure: it reads a plain `state` and calls `handlers`; main.ts builds both from its own state. Every row is a
+// shell part.
 import type { InspectorParts, RowPart } from "forge-shell/app/parts";
 import { DOCUMENT_HEADING, NO_FILES } from "forge-shell/app/inspector-presets";
-import { createButton, createButtonRow, createNote, type ButtonSpec } from "forge-shell/app/controls";
-import { setTip } from "forge-shell/app/tips";
+import type { FileTreeSpec } from "forge-shell/app/controls";
+import type { TreeFile } from "forge-shell/app/file-tree";
+import type { EditorState } from "@codemirror/state";
+import type { EditorHeading } from "forge-shell/app/editor-outline";
+import { fontSizes } from "./document-class";
 
 /** What the Inspector shows now. */
 export interface InspectorState {
@@ -29,13 +32,18 @@ export interface InspectorState {
   preset: string;
   language: string;
   fontsize: string;
+  /** The report's class line has a preset, language and size to set (a report is open and main.tex has the class line). */
+  classEditable: boolean;
+  /** The class line's bibliography option. */
+  bibliography: boolean;
+  /** The plot colours shown, and the choices (Black, then the palettes, with a fallback for a name that is none). */
+  plotColours: string;
+  plotChoices: readonly { value: string; label: string; colours: readonly string[] }[];
   /** The Files preference Show hidden files. */
   showHidden: boolean;
-  /** The Files tree lists nothing (with the hidden files as `showHidden` has them). */
-  treeEmpty: boolean;
 }
 
-/** What the Inspector does, and the draws of its own rows. */
+/** What the Inspector does. */
 export interface InspectorHandlers {
   build(): void;
   cancelBuild(): void;
@@ -47,95 +55,69 @@ export interface InspectorHandlers {
   newFile(): void;
   newFolder(): void;
   addFiles(): void;
-  /** The own rows: each builds what the shell has no part for (tooltips, OPEN-096) from the state. */
-  drawPreset(state: InspectorState): HTMLElement;
-  drawLanguage(state: InspectorState): HTMLElement;
-  drawFontsize(state: InspectorState): HTMLElement;
-  drawPlotColours(state: InspectorState): HTMLElement;
-  drawBibliography(state: InspectorState): HTMLElement;
-  drawShowHidden(state: InspectorState): HTMLElement;
-  /** Draw the file tree into `list` (renderFileArea with the report's selection and callbacks). */
-  fillFileArea(list: HTMLElement): void;
-  /** The Outline's list, which the editor's outline keeps current. */
-  outlineList: HTMLElement;
-}
-
-/** A row of buttons as the shell's buttons part draws it, each with its tooltip (null for none). */
-function buttonRow(buttons: readonly (readonly [ButtonSpec, string | null])[]): HTMLElement {
-  const elements = buttons.map(([spec, tip]) => {
-    const button = createButton(spec);
-    if (tip) setTip(button, tip);
-    return button;
-  });
-  return createButtonRow(elements);
+  /** Set one option of the class line of main.tex. */
+  setClass(patch: { preset?: string; language?: string; fontsize?: string; bibliography?: boolean }): void;
+  setPlotColours(value: string): void;
+  setShowHidden(checked: boolean): void;
+  /** The Files tree: the report's files and the spec (file-browser.ts fileTreeSpec with the report's selection and callbacks). */
+  fileTree(): { files: readonly TreeFile[]; spec: FileTreeSpec };
+  /** The headings of main.tex, for the Outline. */
+  headings(state: EditorState): readonly EditorHeading[];
 }
 
 const BUILDERS = [["xelatex", "XeLaTeX"], ["lualatex", "LuaLaTeX"]] as const;
+const choice = (value: string, label: string, colours: readonly string[] = []) => ({ type: "choice" as const, value, label, colours });
 
 export function inspectorParts(state: InspectorState, handlers: InspectorHandlers): InspectorParts {
-  // While a build runs the same button cancels it: its label names what a click does next.
+  // While a build runs the same button cancels it: its label names what a click does next. A disabled button keeps its tip.
   const buildRows: RowPart[] = [
-    // The shell's button takes no tooltip, so the row is drawn with its builders and each disabled button says why.
-    // app-owned: OPEN-096
-    { id: "build-actions", part: "own", reason: "OPEN-096", draw: () => buttonRow([
-      [{ label: state.building ? "Cancel" : "Build PDF", icon: null, kind: "primary", disabled: !state.hasReport || state.previewOnly, busy: null, row: [2, 1], width: "full",
-        onClick: () => { if (state.building) handlers.cancelBuild(); else handlers.build(); } }, state.previewOnly ? "Building needs the LabForge desktop app." : null],
-      [{ label: "Open PDF", icon: null, kind: "button", disabled: !state.hasPdf, busy: null, row: [2, 2], width: "full", onClick: () => handlers.openPdf() }, state.hasPdf ? null : "Build the PDF first."],
-    ]) },
+    { id: "build-actions", part: "buttons", buttons: [
+      { label: state.building ? "Cancel" : "Build PDF", icon: null, kind: "primary", disabled: !state.hasReport || state.previewOnly, busy: null, row: [2, 1], width: "full",
+        tip: state.previewOnly ? "Building needs the LabForge desktop app." : null,
+        onClick: () => { if (state.building) handlers.cancelBuild(); else handlers.build(); } },
+      { label: "Open PDF", icon: null, kind: "button", disabled: !state.hasPdf, busy: null, row: [2, 2], width: "full", tip: state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.openPdf() },
+    ] },
     { id: "builder", part: "dropdown", row: { label: "Builder", width: "fill", disabled: false },
-      spec: { label: "PDF builder", value: state.builder, disabled: false, onChange: value => handlers.setBuilder(value),
-        choices: BUILDERS.map(([value, label]) => ({ type: "choice" as const, value, label, colours: [] })) } },
+      spec: { label: "PDF builder", value: state.builder, disabled: false, onChange: value => handlers.setBuilder(value), choices: BUILDERS.map(([value, label]) => choice(value, label)) } },
     { id: "preview-pdf", part: "check", spec: { label: "Preview PDF", checked: state.pdfOpen, disabled: false, onChange: checked => handlers.setPdfOpen(checked) } },
   ];
+
+  const off = !state.classEditable;
+  const classRow = (id: string, label: string, tip: string, value: string, choices: readonly (readonly [string, string])[], change: (value: string) => void): RowPart =>
+    ({ id, part: "dropdown", row: { label, width: "fill", disabled: off, tip },
+      spec: { label, value, disabled: off, tip, onChange: change, choices: choices.filter(([value]) => value !== "-").map(([value, text]) => choice(value, text)) } });
 
   // The report's name is renamed here only (shell 1.5.5); a saved report keeps its .lfg file name.
   const projectRows: RowPart[] = [
     { id: "name", part: "value", spec: { label: "Name", type: "text", value: state.projectName, unit: null, editable: state.hasReport ? "rename" : "no", step: null,
       width: state.hasReport ? "fill" : null, disabled: !state.hasReport, tip: null,
       onCommit: state.hasReport ? value => handlers.rename(String(value)) : null } },
-    // app-owned: OPEN-096
-    { id: "preset", part: "own", reason: "OPEN-096", draw: () => handlers.drawPreset(state) },
-    // app-owned: OPEN-096
-    { id: "language", part: "own", reason: "OPEN-096", draw: () => handlers.drawLanguage(state) },
-    // app-owned: OPEN-096
-    { id: "fontsize", part: "own", reason: "OPEN-096", draw: () => handlers.drawFontsize(state) },
-    // app-owned: OPEN-096
-    { id: "plot-colours", part: "own", reason: "OPEN-096", draw: () => handlers.drawPlotColours(state) },
-    // app-owned: OPEN-096
-    { id: "bibliography", part: "own", reason: "OPEN-096", draw: () => handlers.drawBibliography(state) },
+    classRow("preset", "Preset", "Sets preset= in the class line of main.tex.", state.preset, state.presetChoices, value => handlers.setClass({ preset: value })),
+    classRow("language", "Language", "Sets language= in the class line of main.tex.", state.language, [["greek", "Greek"], ["english", "English"]], value => handlers.setClass({ language: value })),
+    classRow("fontsize", "Font size", "Sets fontsize= in the class line of main.tex.", state.fontsize, fontSizes.map(size => [size, size.replace("pt", " pt")] as const), value => handlers.setClass({ fontsize: value })),
+    { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: false, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
+      spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.",
+        onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)) } },
+    { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Sets bibliography in the class line of main.tex; biber then reads references.bib.",
+      onChange: checked => handlers.setClass({ bibliography: checked }) } },
   ];
 
+  const tree = handlers.fileTree();
   const filesRows: RowPart[] = [
-    // app-owned: OPEN-096
-    { id: "file-actions", part: "own", reason: "OPEN-096", draw: () => buttonRow([
-      [{ label: "New file", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 1], width: "full", onClick: () => handlers.newFile() }, state.hasReport ? null : "Open a report first."],
-      [{ label: "New folder", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 2], width: "full", onClick: () => handlers.newFolder() }, state.hasReport ? null : "Open a report first."],
-      [{ label: "Add files…", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 3], width: "full", onClick: () => handlers.addFiles() }, state.hasReport ? "Copies files into the report." : "Open a report first."],
-    ]) },
+    { id: "file-actions", part: "buttons", buttons: [
+      { label: "New file", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 1], width: "full", tip: state.hasReport ? null : "Open a report first.", onClick: () => handlers.newFile() },
+      { label: "New folder", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 2], width: "full", tip: state.hasReport ? null : "Open a report first.", onClick: () => handlers.newFolder() },
+      { label: "Add files…", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 3], width: "full", tip: state.hasReport ? "Copies files into the report." : "Open a report first.", onClick: () => handlers.addFiles() },
+    ] },
     // The same preference as Settings › Files, View › Show hidden files and `files hidden on|off`; under the buttons, above the tree.
-    // app-owned: OPEN-096
-    { id: "show-hidden", part: "own", reason: "OPEN-096", draw: () => handlers.drawShowHidden(state) },
-    // app-owned: OPEN-098
-    { id: "file-tree", part: "own", reason: "OPEN-098", draw: () => {
-      // The list and the empty note are the section's children, as the shell's Tree preset draws them.
-      const holder = document.createElement("div");
-      holder.style.display = "contents";
-      const list = document.createElement("div");
-      list.className = "file-list";
-      const note = createNote({ kind: "empty", text: NO_FILES });
-      list.hidden = state.treeEmpty;
-      note.hidden = !state.treeEmpty;
-      holder.append(list, note);
-      handlers.fillFileArea(list);
-      return holder;
-    } },
+    { id: "show-hidden", part: "check", spec: { label: "Show hidden files", checked: state.showHidden, disabled: !state.hasReport, tip: "Lists dot files such as .settings.tex and .labforge.cls.",
+      onChange: checked => handlers.setShowHidden(checked) } },
+    { id: "file-tree", part: "tree", files: tree.files, spec: tree.spec, empty: NO_FILES },
   ];
 
-  // The headings of main.tex; the list keeps itself current as the text and the caret change (editorOutline), and says
-  // "No sections." itself while there are none.
+  // The headings of main.tex; the part's extension (app.inspectorPart("outline")) keeps the list current in the editor.
   const outlineRows: RowPart[] = [
-    // app-owned: OPEN-098
-    { id: "outline", part: "own", reason: "OPEN-098", draw: () => handlers.outlineList },
+    { id: "outline", part: "outline", spec: { headings: handlers.headings, empty: "No sections." } },
   ];
 
   return {
