@@ -36,10 +36,10 @@ test("the Inspector's sections come in the order Build, Document, Files, Outline
 // A released shell part replaces its own row: this list then changes with the shell.
 test("the Inspector's own rows are the ones the shell has no part for", () => {
   assert.deepEqual(ownParts(inspectorParts(open, handlers)), [
-    { section: "Build", reason: "DEF-066" },
-    { section: "Document", reason: "DEF-060" }, { section: "Document", reason: "DEF-060" }, { section: "Document", reason: "DEF-060" },
-    { section: "Document", reason: "DEF-060" }, { section: "Document", reason: "DEF-060" },
-    { section: "Files", reason: "DEF-066" }, { section: "Files", reason: "DEF-060" }, { section: "Files", reason: "DEF-058" },
-    { section: "Outline", reason: "DEF-059" },
+    { section: "Build", reason: "OPEN-096" },
+    { section: "Document", reason: "OPEN-096" }, { section: "Document", reason: "OPEN-096" }, { section: "Document", reason: "OPEN-096" },
+    { section: "Document", reason: "OPEN-096" }, { section: "Document", reason: "OPEN-096" },
+    { section: "Files", reason: "OPEN-096" }, { section: "Files", reason: "OPEN-096" }, { section: "Files", reason: "OPEN-098" },
+    { section: "Outline", reason: "OPEN-098" },
   ]);
 });

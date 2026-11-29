@@ -182,9 +182,9 @@ let generatorPanes: { pane: GeneratorPane; parts: GeneratorPaneParts; files: str
 let paneProject: string | null = null;
 /**
  * Opens and scrolls to the Project section (Project properties… in the context menus). The shell's parts have no reveal
- * (DEF-061), so the drawn section is found by its key in the shell's Inspector and opened with the section's own toggle.
+ * (OPEN-097), so the drawn section is found by its key in the shell's Inspector and opened with the section's own toggle.
  */
-// app-owned: DEF-061
+// app-owned: OPEN-097
 function inspectorReveal(key: "project"): void {
   const section = document.getElementById("inspector")?.querySelector<HTMLElement>(`.section[data-section="${key}"]`);
   const toggle = section?.querySelector<HTMLElement>(".section-toggle");
@@ -1030,7 +1030,7 @@ function inspectorHandlers(): InspectorHandlers {
     newFile: () => { void newFile("").then(created); },
     newFolder: () => { void newFolder("").then(created); },
     addFiles: () => { if (project) void api.add(project.id, "").then(updateSnapshot).catch(error => report(`Could not add files: ${problemText(error)}`, "error", project)); },
-    // app-owned: DEF-060
+    // app-owned: OPEN-096
     drawPreset: state => {
       const [field, select] = selectField("Preset", "Sets preset= in the class line of main.tex.", state.presetChoices, state.preset, value => setClassOptions({ preset: value }));
       classControls.preset = select;

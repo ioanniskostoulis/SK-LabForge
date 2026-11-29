@@ -2,7 +2,7 @@
 
 Pinned shell: 2.7.12 (OPEN-095). Every LabForge module or app-drawn block, and the shell part that covers it. A
 **covered** line is moved to the shell in OPEN-095 and its app code is deleted; **domain** is LabForge's own; a
-**missing** line waits on the shell DEF named.
+**missing** line waits on the shell OPEN card named.
 
 Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing`.
 
@@ -31,14 +31,14 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 | --- | --- | --- |
 | Inspector: Build, Document, Files, Outline sections (inspector-parts.ts inspectorParts; the drawing with InspectorSections and InspectorLayout is deleted) | `forge-shell/app/parts` createApp `inspector: { parts() }`, `app.redrawInspector()`; tests/app/inspector-parts.test.ts asserts partsProblems is [] | adopted |
 | Build section: Builder; Preview PDF | parts `dropdown`, `check` | adopted |
-| Build section: Build PDF or Cancel, Open PDF, with why a disabled button is off | missing: DEF-066 (no tip on buttons parts); stand-in own row | missing |
+| Build section: Build PDF or Cancel, Open PDF, with why a disabled button is off | missing: OPEN-096 (no tip on buttons parts); stand-in own row | missing |
 | Document section: Name | parts `value` | adopted |
-| Document section: Preset, Language, Font size, Plot colours, Bibliography, each with the main.tex key it sets as its tip | missing: DEF-060 (no tip on dropdown and check parts); stand-in own rows | missing |
-| Files section: New file, New folder, Add files…; Show hidden files | missing: DEF-066 (buttons), DEF-060 (check tip); stand-in own rows | missing |
-| Files section: the tree (file-browser.ts renderFileArea on `drawFileTree`) | missing: DEF-058 (no file tree row); stand-in own row | missing |
+| Document section: Preset, Language, Font size, Plot colours, Bibliography, each with the main.tex key it sets as its tip | missing: OPEN-096 (no tip on dropdown and check parts); stand-in own rows | missing |
+| Files section: New file, New folder, Add files…; Show hidden files | missing: OPEN-096 (button and check tips); stand-in own rows | missing |
+| Files section: the tree (file-browser.ts renderFileArea on `drawFileTree`) | missing: OPEN-098 (no file tree row); stand-in own row | missing |
 | file-browser.ts move, rename and keep rules | domain: which report paths are locked or stay in their folder, on `forge-shell/app/file-tree` | domain |
-| Outline section (outline.ts headings for `editorOutline`) | missing: DEF-059 (no outline row); stand-in own row; outline.ts headings: domain | missing |
-| Project properties… reveals the Document section (main.ts inspectorReveal) | missing: DEF-061 (no reveal with parts); stand-in opens the shell's drawn section by its toggle | missing |
+| Outline section (outline.ts headings for `editorOutline`) | missing: OPEN-098 (no outline row); stand-in own row; outline.ts headings: domain | missing |
+| Project properties… reveals the Document section (main.ts inspectorReveal) | missing: OPEN-097 (no reveal with parts); stand-in opens the shell's drawn section by its toggle | missing |
 | block-form.ts (Block section, switched off) | parts `dropdown`, `text` when switched on | to move (deleted while off) |
 
 ## Stage
@@ -49,14 +49,14 @@ Status: `adopted` (done), `to move` (covered, not yet moved), `domain`, `missing
 | latex-editor.ts base setup (history, keymap, line numbers, bracket matching, highlight) | `forge-shell/app/code-editor` codeEditorSetup, `editor-options` editorPreferenceExtension | to move |
 | latex-editor.ts find, completion UI, problems, spelling, context menu, selection | `forge-shell/app/find-bar`, `editor-completion`, `editor-problems`, `editor-spelling`, `context-menu`, `code-editor` roundedSelection | adopted |
 | editor-commands.ts Tab over lines | `forge-shell/app/code-editor` codeEditorSetup | to move |
-| editor-commands.ts Join lines, Sort lines, Trim trailing whitespace | missing: DEF-064 | missing |
+| editor-commands.ts Join lines, Sort lines, Trim trailing whitespace | missing: OPEN-102 | missing |
 | editor-commands.ts matching \begin and \end | domain: LaTeX | domain |
-| line-flash.ts | missing: DEF-063 | missing |
+| line-flash.ts | missing: OPEN-102 | missing |
 | supporting-views.ts each view's EditorView setup | `forge-shell/app/code-editor` createCodeEditor | to move |
 | supporting-views.ts headers, find bar | `forge-shell/app/view-header`, `find-bar` | adopted |
 | supporting-views.ts, supporting-view-order.ts dragging views in the side stack | `forge-shell/app/reorder` attachReorder | to move |
 | main.ts setupPdfSplitter | `forge-shell/app/splitter` createSplitter | to move |
-| pdf-stage.ts page layout, pixel budget, pages near the view, pan and zoom | `forge-shell/app/preview-stage` PreviewStage with PdfPreview (pdfLayout, PdfSheets, pdfPagesNear) | missing: DEF-062 (text layer, source click, view callback) |
+| pdf-stage.ts page layout, pixel budget, pages near the view, pan and zoom | `forge-shell/app/preview-stage` PreviewStage with PdfPreview (pdfLayout, PdfSheets, pdfPagesNear) | missing: OPEN-103 (text layer, source click, view callback) |
 | pdf-stage.ts pdf.js rendering of the report | domain: preview rendering of the document itself | domain |
 | pdf-viewer.ts bar buttons, header | `forge-shell/app/controls` createBarButton, `view-header` | adopted |
 

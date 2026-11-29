@@ -47,7 +47,7 @@ export interface InspectorHandlers {
   newFile(): void;
   newFolder(): void;
   addFiles(): void;
-  /** The own rows: each builds what the shell has no part for (tooltips, DEF-060) from the state. */
+  /** The own rows: each builds what the shell has no part for (tooltips, OPEN-096) from the state. */
   drawPreset(state: InspectorState): HTMLElement;
   drawLanguage(state: InspectorState): HTMLElement;
   drawFontsize(state: InspectorState): HTMLElement;
@@ -76,8 +76,8 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   // While a build runs the same button cancels it: its label names what a click does next.
   const buildRows: RowPart[] = [
     // The shell's button takes no tooltip, so the row is drawn with its builders and each disabled button says why.
-    // app-owned: DEF-066
-    { id: "build-actions", part: "own", reason: "DEF-066", draw: () => buttonRow([
+    // app-owned: OPEN-096
+    { id: "build-actions", part: "own", reason: "OPEN-096", draw: () => buttonRow([
       [{ label: state.building ? "Cancel" : "Build PDF", icon: null, kind: "primary", disabled: !state.hasReport || state.previewOnly, busy: null, row: [2, 1], width: "full",
         onClick: () => { if (state.building) handlers.cancelBuild(); else handlers.build(); } }, state.previewOnly ? "Building needs the LabForge desktop app." : null],
       [{ label: "Open PDF", icon: null, kind: "button", disabled: !state.hasPdf, busy: null, row: [2, 2], width: "full", onClick: () => handlers.openPdf() }, state.hasPdf ? null : "Build the PDF first."],
@@ -93,30 +93,30 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
     { id: "name", part: "value", spec: { label: "Name", type: "text", value: state.projectName, unit: null, editable: state.hasReport ? "rename" : "no", step: null,
       width: state.hasReport ? "fill" : null, disabled: !state.hasReport, tip: null,
       onCommit: state.hasReport ? value => handlers.rename(String(value)) : null } },
-    // app-owned: DEF-060
-    { id: "preset", part: "own", reason: "DEF-060", draw: () => handlers.drawPreset(state) },
-    // app-owned: DEF-060
-    { id: "language", part: "own", reason: "DEF-060", draw: () => handlers.drawLanguage(state) },
-    // app-owned: DEF-060
-    { id: "fontsize", part: "own", reason: "DEF-060", draw: () => handlers.drawFontsize(state) },
-    // app-owned: DEF-060
-    { id: "plot-colours", part: "own", reason: "DEF-060", draw: () => handlers.drawPlotColours(state) },
-    // app-owned: DEF-060
-    { id: "bibliography", part: "own", reason: "DEF-060", draw: () => handlers.drawBibliography(state) },
+    // app-owned: OPEN-096
+    { id: "preset", part: "own", reason: "OPEN-096", draw: () => handlers.drawPreset(state) },
+    // app-owned: OPEN-096
+    { id: "language", part: "own", reason: "OPEN-096", draw: () => handlers.drawLanguage(state) },
+    // app-owned: OPEN-096
+    { id: "fontsize", part: "own", reason: "OPEN-096", draw: () => handlers.drawFontsize(state) },
+    // app-owned: OPEN-096
+    { id: "plot-colours", part: "own", reason: "OPEN-096", draw: () => handlers.drawPlotColours(state) },
+    // app-owned: OPEN-096
+    { id: "bibliography", part: "own", reason: "OPEN-096", draw: () => handlers.drawBibliography(state) },
   ];
 
   const filesRows: RowPart[] = [
-    // app-owned: DEF-066
-    { id: "file-actions", part: "own", reason: "DEF-066", draw: () => buttonRow([
+    // app-owned: OPEN-096
+    { id: "file-actions", part: "own", reason: "OPEN-096", draw: () => buttonRow([
       [{ label: "New file", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 1], width: "full", onClick: () => handlers.newFile() }, state.hasReport ? null : "Open a report first."],
       [{ label: "New folder", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 2], width: "full", onClick: () => handlers.newFolder() }, state.hasReport ? null : "Open a report first."],
       [{ label: "Add files…", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 3], width: "full", onClick: () => handlers.addFiles() }, state.hasReport ? "Copies files into the report." : "Open a report first."],
     ]) },
     // The same preference as Settings › Files, View › Show hidden files and `files hidden on|off`; under the buttons, above the tree.
-    // app-owned: DEF-060
-    { id: "show-hidden", part: "own", reason: "DEF-060", draw: () => handlers.drawShowHidden(state) },
-    // app-owned: DEF-058
-    { id: "file-tree", part: "own", reason: "DEF-058", draw: () => {
+    // app-owned: OPEN-096
+    { id: "show-hidden", part: "own", reason: "OPEN-096", draw: () => handlers.drawShowHidden(state) },
+    // app-owned: OPEN-098
+    { id: "file-tree", part: "own", reason: "OPEN-098", draw: () => {
       // The list and the empty note are the section's children, as the shell's Tree preset draws them.
       const holder = document.createElement("div");
       holder.style.display = "contents";
@@ -134,8 +134,8 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   // The headings of main.tex; the list keeps itself current as the text and the caret change (editorOutline), and says
   // "No sections." itself while there are none.
   const outlineRows: RowPart[] = [
-    // app-owned: DEF-059
-    { id: "outline", part: "own", reason: "DEF-059", draw: () => handlers.outlineList },
+    // app-owned: OPEN-098
+    { id: "outline", part: "own", reason: "OPEN-098", draw: () => handlers.outlineList },
   ];
 
   return {
