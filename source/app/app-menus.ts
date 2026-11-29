@@ -19,9 +19,6 @@ export const MENU_BAR = defineMenuBar({
       { type: "action", id: "file.show-in-finder", name: mac ? "Show file in Finder" : "Show file in File Explorer", command: null, shortcut: null, requires: "document" },
     ],
     edit: [
-      { type: "action", id: "edit.join-lines", name: "Join lines", command: null, shortcut: null, requires: "document" },
-      { type: "action", id: "edit.sort-lines", name: "Sort lines", command: null, shortcut: null, requires: "document" },
-      { type: "action", id: "edit.trim-whitespace", name: "Trim trailing whitespace", command: null, shortcut: null, requires: "document" },
       { type: "action", id: "edit.rename-label", name: "Rename label…", command: null, shortcut: null, requires: "document" },
     ],
     view: [

@@ -1273,9 +1273,9 @@ function runAction(id: string): boolean {
     case "edit.goToLine": if (active) editor.gotoLine(); return true;
     case "edit.selectAll": selectAll(); return true;
     case "edit.toggleComment": if (active) { editor.focus(); editor.toggleComment(); } return true;
-    case "edit.join-lines": if (active) { editor.focus(); editor.joinLines(); } return true;
-    case "edit.sort-lines": if (active) { editor.focus(); editor.sortLines(); } return true;
-    case "edit.trim-whitespace": if (active) { editor.focus(); editor.trimWhitespace(); } return true;
+    case "edit.joinLines": if (active) { editor.focus(); editor.joinLines(); } return true;
+    case "edit.sortLines": if (active) { editor.focus(); editor.sortLines(); } return true;
+    case "edit.trimTrailingWhitespace": if (active) { editor.focus(); editor.trimWhitespace(); } return true;
     case "edit.rename-label": if (active) renameLabelAtCursor(); return true;
     case "edit.undo": case "edit.redo": editAction(id === "edit.undo" ? "undo" : "redo"); return true;
     case "edit.cut": case "edit.copy": case "edit.paste": editAction(id.slice(5) as "cut" | "copy" | "paste"); return true;

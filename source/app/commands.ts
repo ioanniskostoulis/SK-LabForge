@@ -24,7 +24,7 @@ export const PROFILE = { ...config, environment: ENVIRONMENT, blocks: BLOCKS };
  * (Actual size is the editor's text size). */
 export const ACTIONS: StandardAction[] = [
   "file.new", "file.open", "file.save", "file.saveAs", "file.close", "file.export", "edit.undo", "edit.redo",
-  "view.zoomIn", "view.zoomOut", "view.actualSize", "app.settings", "about", "about.whatsNew", "about.shortcuts", "about.licenses",
+  "edit.joinLines", "edit.sortLines", "edit.trimTrailingWhitespace", "view.zoomIn", "view.zoomOut", "view.actualSize", "app.settings", "about", "about.whatsNew", "about.shortcuts", "about.licenses",
 ];
 /** An editor has no items: the plot and table commands are LabForge's own, below. */
 export const ITEMS: ItemCommand[] = [];
