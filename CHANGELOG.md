@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.0.6
+
 ## 2.0.5
 
 - On forge-shell 2.7.11. Plots and Tables are the shell's panes: the Code tile has find and replace.
