@@ -1,0 +1,77 @@
+// Licensed under the GNU General Public License v2 or later. See LICENSE.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ownParts, partsProblems } from "forge-shell/app/parts";
+import { fileTreeSpec, filesDefaults } from "../../source/app/file-browser";
+import { inspectorParts, type InspectorHandlers, type InspectorState } from "../../source/app/inspector-parts";
+
+const none = () => {};
+const handlers: InspectorHandlers = {
+  build: none, cancelBuild: none, openPdf: none, revealPdf: none, setBuilder: none, setPdfOpen: none, rename: () => true, newFile: none, newFolder: none, addFiles: none,
+  setClass: none, setPlotColours: none, setShowHidden: none, fileTree: () => fileTreeSpec([], { enabled: false, settings: filesDefaults, selection: { path: null }, collapsed: new Set(),
+  open: none, reveal: none, trash: none, add: none, drop: none, rename: none, newFile: none as never, newFolder: none as never, copy: none, warn: none, problem: none,
+  insert: none, readText: none as never, copyText: none as never, notice: none, editMain: none, rerender: none } as never), headings: () => [],
+};
+const closed: InspectorState = {
+  key: "none", hasReport: false, building: false, hasPdf: false, previewOnly: false, fileManager: "Finder", builder: "xelatex", pdfOpen: false, projectName: "",
+  presetChoices: [["default", "Default"], ["report", "Report"], ["thesis", "Thesis"]], preset: "default", language: "greek", fontsize: "10pt",
+  classEditable: false, bibliography: false, plotColours: "black", plotChoices: [{ value: "black", label: "Black", colours: [] }], showHidden: false,
+};
+const open: InspectorState = { ...closed, key: "report-1", hasReport: true, hasPdf: true, projectName: "Lab report", classEditable: true };
+
+test("the Inspector's parts break no rule with no report open", () => {
+  assert.deepEqual(partsProblems(inspectorParts(closed, handlers)), []);
+});
+
+test("the Inspector's parts break no rule with a report open", () => {
+  assert.deepEqual(partsProblems(inspectorParts(open, handlers)), []);
+});
+
+test("the Inspector's sections come in the order Build, Document, Files, Outline", () => {
+  const sections = inspectorParts(open, handlers).sections;
+  assert.deepEqual(sections.map(section => [section.key, section.title, section.place]),
+    [["build", "Build", "workspace"], ["project", "Document", "document"], ["files", "Files", "content"], ["outline", "Outline", "content"]]);
+  assert.equal(inspectorParts(closed, handlers).key, "none");
+  assert.equal(inspectorParts(open, handlers).key, "report-1");
+});
+
+// Every row is a shell part now: no escape hatch is left.
+test("the Inspector has no own rows", () => {
+  assert.deepEqual(ownParts(inspectorParts(open, handlers)), []);
+  assert.deepEqual(ownParts(inspectorParts(closed, handlers)), []);
+});
+
+type Row = ReturnType<typeof inspectorParts>["sections"][number]["rows"][number];
+const row = (state: InspectorState, id: string): Row => inspectorParts(state, handlers).sections.flatMap(section => section.rows).find(item => item.id === id)!;
+const buttons = (state: InspectorState, id: string) => (row(state, id) as Extract<Row, { part: "buttons" }>).buttons;
+
+test("the Build button is Cancel while building, and cancels", () => {
+  const calls: string[] = [];
+  const own = { ...handlers, build: () => calls.push("build"), cancelBuild: () => calls.push("cancel") };
+  const at = (state: InspectorState) => (inspectorParts(state, own).sections[0].rows[0] as Extract<Row, { part: "buttons" }>).buttons[0];
+  assert.equal(at(open).label, "Build PDF");
+  assert.equal(at({ ...open, building: true }).label, "Cancel");
+  at(open).onClick(); at({ ...open, building: true }).onClick();
+  assert.deepEqual(calls, ["build", "cancel"]);
+});
+
+test("a disabled button keeps its tip, which says why", () => {
+  assert.deepEqual(buttons(closed, "build-actions").map(button => [button.label, button.disabled, button.tip]),
+    [["Build PDF", true, null], ["Open PDF", true, "Build the PDF first."]]);
+  assert.equal(buttons({ ...open, previewOnly: true }, "build-actions")[0].tip, "Building needs the LabForge desktop app.");
+  assert.deepEqual(buttons(closed, "pdf-reveal").map(button => [button.label, button.disabled, button.tip]), [["Show PDF in Finder", true, "Build the PDF first."]]);
+  assert.deepEqual(buttons(open, "pdf-reveal").map(button => [button.disabled, button.tip]), [[false, null]]);
+  assert.equal(buttons({ ...open, previewOnly: true }, "pdf-reveal")[0].disabled, true);
+  assert.deepEqual(buttons(closed, "file-actions").map(button => [button.label, button.disabled, button.tip]),
+    [["New file", true, "Open a report first."], ["New folder", true, "Open a report first."], ["Add files…", true, "Open a report first."]]);
+  assert.deepEqual(buttons(open, "file-actions").map(button => [button.disabled, button.tip]), [[false, null], [false, null], [false, "Copies files into the report."]]);
+});
+
+test("the class rows carry their tips and follow the class line", () => {
+  const preset = row(open, "preset") as Extract<Row, { part: "dropdown" }>;
+  assert.equal(preset.spec.tip, "Sets preset= in the class line of main.tex.");
+  assert.equal(preset.row.tip, preset.spec.tip);
+  assert.equal(preset.spec.disabled, false);
+  assert.equal((row(closed, "language") as Extract<Row, { part: "dropdown" }>).spec.disabled, true);
+  assert.equal((row(open, "bibliography") as Extract<Row, { part: "check" }>).spec.tip?.startsWith("Sets bibliography"), true);
+});
