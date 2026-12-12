@@ -1,29 +1,21 @@
 # Changelog
 
-## 2.3.4
-
-- On forge-shell 2.7.30. In the desktop app Settings opens in a window of its own, which you can move and resize and which keeps its size and place. **Restore all** puts every setting on every page back to its default, after asking.
-- On macOS, **View › Toggle full screen** is listed with its own key, Fn + F.
-
-## 2.3.3
-
-- With `section-numbers = false`, headings start at the margin instead of leaving room for a number: sections, appendices and the bibliography's heading alike.
-- ACS, RSC and IEEE lists follow the report's `indent`, as the numbered, Harvard and APA lists do.
-
-## 2.3.2
-
-- Harvard names both authors when there are two, as in (Patel and Lee, 2024), and writes et al. from three. Its list follows *Cite Them Right*: Patel, A. and Lee, B. (2023) ‘Title’, *Journal*, 14(3), pp. 20–29.
-- Numbers in the reference list are in the normal font, not bold, and DOIs use the text font. In IEEE, ACS and RSC lists wrapped lines start beside the number, not under it.
-- RSC lists number 1, 2, 3 without brackets and leave out article titles, with the DOI only when an entry has no page numbers.
-- ACS lists include the DOI and name ten authors before et al.
-
 ## 2.3.1
 
+- In the desktop app **Settings** opens in a window of its own, which you can move and resize and which keeps its size and place. A double-click on its title bar returns it to its default size. A wider window shows more of a long Terminal command.
+- **Restore defaults…** at the bottom of Settings puts the settings of this page or of every page back to their defaults, after asking which.
+- The dots of the Health chart and of the colour preview in Settings stay round and reach the right edge at every width.
 - ACS and RSC references are cited with superscript numbers after the full stop or comma, not with [1]. `\textcite{key}` writes the author with the number, and page numbers are kept.
 - Under APA, `\cite{key}` puts the citation in brackets with &, as in (Patel & Lee, 2024). `\textcite{key}` still writes Patel and Lee (2024).
 - IEEE joins three or more numbers in a row, as in [1]–[3].
-- Harvard lists show only the year when an entry also has a month.
-- IEEE, ACS and RSC lists print an entry's `shortjournal`, such as J. Chem. Educ., when references.bib has one.
+- Harvard names both authors when there are two, as in (Patel and Lee, 2024), and writes et al. from three. Its list follows *Cite Them Right*: Patel, A. and Lee, B. (2023) ‘Title’, *Journal*, 14(3), pp. 20–29. It shows only the year when an entry also has a month.
+- IEEE, ACS and RSC lists print an entry's `shortjournal`, such as J. Chem. Educ., when references.bib has one. Wrapped lines start beside the number, not under it, and the lists follow the report's `indent`, as the numbered, Harvard and APA lists do.
+- RSC lists number 1, 2, 3 without brackets and leave out article titles, with the DOI only when an entry has no page numbers.
+- ACS lists include the DOI and name ten authors before et al.
+- Numbers in the reference list are in the normal font, not bold, and DOIs use the text font.
+- With `section-numbers = false`, headings start at the margin instead of leaving room for a number: sections, appendices and the bibliography's heading alike.
+- On macOS, **View › Toggle full screen** is listed with its own key, Fn + F.
+- On forge-shell 2.7.31.
 
 ## 2.3.0
 
