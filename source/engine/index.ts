@@ -1,7 +1,7 @@
 export { EXTENSIONS, listInputs, loadSpreadsheet, sheetNames, seriesPoints, tableCells } from "./spreadsheets";
 export { parseRange, resolveRanges } from "./ranges";
 export { isZip, saveArchive, extractArchive } from "./archive";
-export { createProjectArchive, createUntitledProject, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZip, saveProjectArchiveAs, closeProjectArchive, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, isHiddenProjectPath, listProjectFiles, readProjectText, writeProjectText, addProjectFile, renameProjectFile, isProtectedProjectPath, renameBlockReason, removableProjectPath, resolveProjectFile, readProjectSettings, updateProjectSettings } from "./project-archive";
+export { createProjectArchive, createUntitledProject, createPlainProject, addMissingClass, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZip, saveProjectArchiveAs, closeProjectArchive, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, usesLabForgeClass, isHiddenProjectPath, listProjectFiles, readProjectText, writeProjectText, addProjectFile, renameProjectFile, isProtectedProjectPath, renameBlockReason, removableProjectPath, resolveProjectFile, readProjectSettings, updateProjectSettings } from "./project-archive";
 export { buildProjectPdf } from "./tex-build";
 export { parseEdit, parseView, pdfAt, sourceAt } from "./synctex";
 export { parseBuildDiagnostics, buildFailureSummary, locateWarnings } from "./tex-diagnostics";

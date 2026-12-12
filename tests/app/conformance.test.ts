@@ -44,4 +44,5 @@ test("Settings › Editing ends with LabForge's LaTeX options, and General has P
   assert.equal(editing.sections.at(-1)?.title, "LaTeX");
   const general = pages.find(page => page.id === "general")!;
   assert.ok(general.sections.some(section => section.rows.some(row => "label" in row && row.label === "Plot colours")));
+  assert.ok(general.sections.some(section => section.title === "New reports" && section.rows.some(row => "label" in row && row.label === "Reference style")));
 });

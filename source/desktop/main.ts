@@ -18,7 +18,7 @@ import type { MenuNode } from "forge-shell/app/menus";
 import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
 import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { registerSpelling, spellingPaths } from "forge-shell/desktop/spelling-main";
-import { addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
+import { addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
 import { buildProjectPdf } from "../engine/tex-build";
 import { pdfAt, sourceAt } from "../engine/synctex";
 import { checkTex, isTexDownload } from "../engine/tex-check";
@@ -265,9 +265,14 @@ function createWindow(): void {
 }
 
 ipcMain.handle("project:list-open", () => [...sessions.values()].map(snapshot));
-ipcMain.handle("project:new", (_event, options?: { plotColors?: unknown }) => {
+ipcMain.handle("project:new", (_event, options?: { plotColors?: unknown; bibStyle?: unknown; paperSize?: unknown; plain?: unknown }) => {
+  if (options?.plain === true) return include(createPlainProject(untitledName([...sessions.values()].map(snapshot))));
   const plotColors = typeof options?.plotColors === "string" ? options.plotColors : undefined;
-  return include(createUntitledProject(untitledName([...sessions.values()].map(snapshot)), resourceFolder("templates", "report"), resourceFolder("framework"), plotColors));
+  const start = {
+    ...(typeof options?.bibStyle === "string" ? { bibStyle: options.bibStyle } : {}),
+    ...(typeof options?.paperSize === "string" ? { paperSize: options.paperSize } : {}),
+  };
+  return include(createUntitledProject(untitledName([...sessions.values()].map(snapshot)), resourceFolder("templates", "report"), resourceFolder("framework"), plotColors, start));
 });
 ipcMain.handle("project:open", async () => {
   // Windows cannot choose files and folders in one dialog; a .lfg there is a folder.
@@ -442,6 +447,8 @@ ipcMain.handle("project:build", async (_event, id: string) => {
   if (session.building) throw new Error("This report is already building.");
   session.building = true; session.abort = new AbortController(); notify(session);
   try {
+    migrateProjectStyles(session.project, resourceFolder("templates", "report", "settings.tex"));
+    addMissingClass(session.project, resourceFolder("framework"));
     refreshProjectClass(session.project, resourceFolder("framework"));
     const result = await buildProjectPdf(session.project, readProjectSettings(session.project).builder, undefined, session.abort.signal);
     session.pdfStale = result.stale;

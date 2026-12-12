@@ -15,6 +15,8 @@ The smaller BasicTeX also works. Add `latexmk`, `biber` and `extsizes` to it wit
 - **File › Save** asks for a name and place the first time. **File › Autosave** saves a named report for you.
 - If LabForge closes unexpectedly, it offers the unsaved reports at the next start.
 
+**File › New plain LaTeX file** starts a file without the LabForge class. You choose the class and packages; the insert buttons and the Document choices need the LabForge class, so they are off.
+
 Each open report has its own tab. [Report format](FILE-FORMAT.md) says what a report holds.
 
 ## Write
@@ -27,11 +29,12 @@ Write the report in `main.tex`. The [writing guide](WRITING-GUIDE.md) teaches th
 - Hover a command to read its entry. **Help › Writing helper…** lists the class options, settings and commands; `helper` in the Terminal opens it too.
 - Mistakes are underlined while you type. Hover one to read it.
 - **Edit › Rename label…** renames a label and every reference to it.
+- **Document › Insights…** counts words and characters, in the text a reader sees and in the source. Select text first to count it too. The text count is an estimate: math, references and table cells are left out, captions and footnotes count.
 - **Settings › Editing** turns on spell checking (English and Greek) and the formula preview.
 
 ## Set up the document
 
-The **Document** section of the inspector sets the name, style preset, language, font size, plot colours and bibliography. Each choice edits the code of `main.tex`, so Undo reverts it. The **Outline** section lists the headings, standard ones such as `\section` included; click one to go to it.
+The **Document** section of the inspector sets the name, style preset, language, font size, paper size, plot colours, bibliography and reference style. Turn on **Bibliography** to choose a **Reference style**; **Settings › General** sets the style and paper new reports start with. For a paper of your own choose **Custom** and type its width and height. Each choice edits the code of `main.tex`, so Undo reverts it. The **Outline** section lists the headings, standard ones such as `\section` included; click one to go to it. Starred headings show no number, and appendices show theirs as in the PDF.
 
 ## Add files
 

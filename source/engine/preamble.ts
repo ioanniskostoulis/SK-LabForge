@@ -6,6 +6,9 @@ const classLine = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\.?labforge\}/;
 const marker = /^[ \t]*%[ \t]*Main writing section\b/im;
 const rule = /^[ \t]*%[ \t]*={8,}[ \t]*$/;
 
+/** main.tex of a new plain LaTeX file: no LabForge class, so the writer chooses the class and the packages. */
+export const plainMainTex = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
+
 /** Where the preamble starts (the end of the class line) and ends (just before the rule above the main writing section, else before `\begin{document}`). `null` when main.tex has no class line. */
 export function preambleRange(text: string): { from: number; to: number } | null {
   let from = -1;

@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { currentHeading } from "forge-shell/app/editor-outline";
+import { outlineNumbers } from "forge-shell/app/outline-list";
 import { latexHeadings, stateHeadings } from "../../source/app/outline";
 
 const report = String.raw`\documentclass[language=english]{.labforge}
@@ -35,8 +36,29 @@ test("standard headings and appendices are listed with the report's own", () => 
 \mysubsection{Runs}
 \titleformat{\section}{\bfseries}{}{0pt}{}
 \end{document}`;
-  assert.deepEqual(latexHeadings(text).map(({ title, level }) => [title, level]), [["Long title", 1], ["Plain", 2], ["Results", 1], ["Appendix A. Raw data", 1], ["Runs", 2]]);
+  assert.deepEqual(latexHeadings(text).map(({ title, level }) => [title, level]), [["Long title", 1], ["Plain", 2], ["Results", 1], ["Raw data", 1], ["Runs", 2]]);
   assert.deepEqual(latexHeadings("\\chapter{One}\n\\section{Two}\n\\partial{x}").map(({ title, level }) => [title, level]), [["One", 0], ["Two", 1]]);
+});
+
+test("starred headings have an empty number, appendices the number the PDF prints, and the rest are counted (OPEN-144)", () => {
+  const numbers = (text: string) => latexHeadings(text).map(({ title, number }) => [title, number]);
+  const report = (language: string) => String.raw`\documentclass[language=${language}]{.labforge}
+\section*{Summary}
+\mysection{Results}
+\subsection*{Plain}
+\myappendix{Raw data}
+\mysubsection{Runs}
+\mysubsubsection{First}
+\mysubsubsection{Second}
+\paragraph{Note}
+\myappendix{Code}`;
+  const english = report("english");
+  assert.deepEqual(numbers(english), [["Summary", ""], ["Results", undefined], ["Plain", ""], ["Raw data", "A"], ["Runs", "A.I"], ["First", "A.I.I"], ["Second", "A.I.II"], ["Note", ""], ["Code", "B"]]);
+  assert.deepEqual(outlineNumbers(latexHeadings(english)).slice(0, 3), ["", "1", ""], "the starred heading is left out of the count");
+  assert.deepEqual(numbers(report("greek")).at(-1), ["Code", "Β"], "a Greek report has Greek letters");
+  const plain = (body: string) => numbers(`\\documentclass{article}\n${body}`);
+  assert.deepEqual(plain("\\section{One}\n\\appendix\n\\section{Two}\n\\subsection{Three}\n\\section*{Four}"), [["One", undefined], ["Two", "A"], ["Three", "A.1"], ["Four", ""]]);
+  assert.deepEqual(plain("\\chapter{One}\n\\appendix\n\\chapter{Two}\n\\section{Three}"), [["One", undefined], ["Two", undefined], ["Three", undefined]], "the chapters are lettered, which the index does not count");
 });
 
 test("the caret is under the last heading that starts before it, and the state's reading is kept until the text changes", () => {

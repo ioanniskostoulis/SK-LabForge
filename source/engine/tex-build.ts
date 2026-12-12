@@ -2,7 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawn } from "node:child_process";
-import type { ProjectArchive, ProjectBuilder } from "./project-archive";
+import { usesLabForgeClass, type ProjectArchive, type ProjectBuilder } from "./project-archive";
 import { buildFailureSummary, locateWarnings, parseBuildDiagnostics, type BuildDiagnostic } from "./tex-diagnostics";
 
 export type TexBuildResult = { success: boolean; hasPdf: boolean; stale: boolean; summary: string; diagnostics: string[]; issues: BuildDiagnostic[]; cancelled?: boolean };
@@ -38,13 +38,16 @@ export function findTexDir(tool: string, exists: (file: string) => boolean = fs.
   return dirs.find(dir => exists(path.join(dir, tool))) ?? null;
 }
 
+/** The folders a report's .latexmkrc sets. A plain LaTeX project has no such file from LabForge, so its build gets them on the command line. */
+const plainFolders = ["-auxdir=.build", "-outdir=."];
+
 /** With `synctex`, TeX also writes the links between PDF and source that the PDF tile uses to jump to a line. */
-export async function runLatexmk(cwd: string, builder: ProjectBuilder, file: string, onOutput: (output: string) => void = () => {}, timeout = 120_000, signal?: AbortSignal, synctex = false): Promise<{ code: number | null; error: string | null; output: string; cancelled: boolean }> {
+export async function runLatexmk(cwd: string, builder: ProjectBuilder, file: string, onOutput: (output: string) => void = () => {}, timeout = 120_000, signal?: AbortSignal, synctex = false, folders: readonly string[] = []): Promise<{ code: number | null; error: string | null; output: string; cancelled: boolean }> {
   const texDir = findTexDir("latexmk");
   const command = texDir ? path.join(texDir, "latexmk") : process.platform === "win32" ? "latexmk.exe" : "latexmk";
   const env = { ...process.env, ...(texDir ? { PATH: `${texDir}${path.delimiter}${process.env.PATH || ""}` } : {}) };
   return new Promise(resolve => {
-    const child = spawn(command, [builder === "pdflatex" ? "-pdf" : `-${builder}`, ...(synctex ? ["-synctex=1"] : []), "-interaction=nonstopmode", "-file-line-error", "-halt-on-error", file],
+    const child = spawn(command, [builder === "pdflatex" ? "-pdf" : `-${builder}`, ...(synctex ? ["-synctex=1"] : []), ...folders, "-interaction=nonstopmode", "-file-line-error", "-halt-on-error", file],
       { cwd, windowsHide: true, shell: false, env, detached: process.platform !== "win32" });
     let output = "";
     let error: string | null = null;
@@ -67,7 +70,7 @@ export async function buildProjectPdf(project: ProjectArchive, builder: ProjectB
   if (hadPdf) fs.copyFileSync(pdf, previous);
   else fs.rmSync(previous, { force: true });
 
-  const { code, error, output, cancelled } = await runLatexmk(project.root, builder, "main.tex", onOutput, 120_000, signal, true);
+  const { code, error, output, cancelled } = await runLatexmk(project.root, builder, "main.tex", onOutput, 120_000, signal, true, usesLabForgeClass(project) ? [] : plainFolders);
   const success = !cancelled && !error && code === 0 && fs.existsSync(pdf);
   // A run stopped half way leaves truncated intermediates that make the next build fail, so the next one starts clean.
   if (cancelled) fs.rmSync(path.join(project.root, ".build"), { recursive: true, force: true });

@@ -3,7 +3,7 @@
 // the reference check and the reference summaries. It numbers headings, figures, tables, formulas and reactions the way
 // the class does (documentation/user/FRAMEWORK.md) and keeps every position, so a tool can jump to or rewrite the exact text.
 import { citeCommands, refCommands } from "./references";
-import { readClassOptions } from "./document-class";
+import { readClassOptions, reportLanguage } from "./document-class";
 
 export type BlockKind = "section" | "figure" | "plot" | "table" | "formula" | "equation" | "reaction";
 export interface Span { from: number; to: number }
@@ -126,13 +126,10 @@ function numberedRows(math: string): number {
   return splitSpans(rows, 0, "\u0001").map(span => rows.slice(span.from, span.to)).filter(row => !/\\(?:nonumber|notag)\b/.test(row)).length || 1;
 }
 
-/** The report language as the Builder reads it, from the class line. */
-const languageOf = (text: string): "greek" | "english" => readClassOptions(text)?.language === "english" ? "english" : "greek";
-
 /** Read main.tex. Positions are offsets into `source`. */
 export function indexSource(source: string): SourceIndex {
   const text = blankComments(source);
-  const language = languageOf(text), word = words[language];
+  const language = reportLanguage(text), word = words[language];
   const entries: IndexEntry[] = [];
   const labels: SourceIndex["labels"] = new Map();
   const defined = new Map<string, Span[]>();
@@ -143,6 +140,8 @@ export function indexSource(source: string): SourceIndex {
   const sections = [0, 0, 0];
   const letters = language === "greek" ? "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let appendix = false;
+  // In plain LaTeX \appendix letters the sections after it, or the chapters of a document that has them.
+  const appendixFrom = readClassOptions(text) || /\\chapter\b/.test(text) ? -1 : text.search(/\\appendix\b/);
   const counts = { figure: 0, table: 0, equation: 0, reaction: 0 };
   const commandPattern = /\\(mysection|mysubsection|mysubsubsection|myappendix|part|chapter|section|subsection|subsubsection|paragraph|myfigure|myplot|mytable|myformula|myequation|myreaction)\b(\*?)/g;
   for (let match; (match = commandPattern.exec(text));) {
@@ -162,7 +161,7 @@ export function indexSource(source: string): SourceIndex {
     let number = "", reference = "";
     if (kind === "section") {
       const level = sectionLevels[command] - 1;
-      if (command === "myappendix" && !appendix) { appendix = true; sections.fill(0); }
+      if ((command === "myappendix" || (appendixFrom >= 0 && match.index > appendixFrom)) && !appendix) { appendix = true; sections.fill(0); }
       if (!star && level >= 0 && level < 3) {
         sections[level]++; sections.fill(0, level + 1);
         number = sections.slice(0, level + 1).map((count, index) => appendix && index === 0 ? letters[count - 1] ?? "" : count).join(".");

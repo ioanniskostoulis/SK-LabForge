@@ -15,6 +15,7 @@ export const MENU_BAR = defineMenuBar({
   environment: ENVIRONMENT, blocks: BLOCKS, product: config.identity.name, noun: config.document.noun,
   items: {
     file: [
+      { type: "action", id: "file.new-plain", name: "New plain LaTeX file", command: null, shortcut: null, requires: "none" },
       { type: "action", id: "file.show-contents", name: "Show project contents", command: null, shortcut: null, requires: "document" },
       { type: "action", id: "file.show-in-finder", name: mac ? "Show file in Finder" : "Show file in File Explorer", command: null, shortcut: null, requires: "document" },
     ],
@@ -43,6 +44,8 @@ export const MENU_BAR = defineMenuBar({
       { type: "action", id: "document.show-in-pdf", name: "Show in PDF", command: null, shortcut: null, requires: "document" },
       { type: "action", id: "document.reveal-pdf", name: mac ? "Show PDF in Finder" : "Show PDF in File Explorer", command: null, shortcut: "CmdOrCtrl+Alt+R", requires: "document" },
       { type: "toggle", id: "document.build-on-save", name: "Build on save", command: null, shortcut: null, requires: "none", checked: () => menuState.buildOnSave },
+      { type: "separator" },
+      { type: "action", id: "document.insights", name: "Insights…", command: null, shortcut: null, requires: "document" },
     ],
   }],
   // The zooms set the editor's text size; text has nothing to fit, so LabForge has no Fit.

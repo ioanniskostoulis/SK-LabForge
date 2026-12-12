@@ -9,6 +9,7 @@ export const classOptionRows: readonly SettingRow[] = [
   { key: "preset", takes: "a name defined in .settings.tex, such as default, report, thesis", initial: "default", what: "The style applied on top of the class's baseline values." },
   { key: "language", takes: "greek, english", initial: "greek", what: "Main language, and the language of Figure, Table and the title labels." },
   { key: "fontsize", takes: "8pt, 9pt, 10pt, 11pt, 12pt, 14pt, 17pt, 20pt", initial: "10pt", what: "Base text size." },
+  { key: "paper-size", takes: "a3, a4, a5, a6, b4, b5, letter, legal, or a width and a height such as 170mm x 240mm", initial: "a4", what: "Size of the page." },
   { key: "bibliography", takes: "on or off (write the word to turn it on)", initial: "off", what: "Makes biblatex and biber read references.bib." },
   { key: "bib-style", takes: "numeric, harvard, or an installed biblatex style such as apa, ieee, chem-acs", initial: "numeric", what: "How references are cited and listed; needs bibliography." },
 ];

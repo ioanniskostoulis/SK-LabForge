@@ -4,7 +4,8 @@
 import { readClassOptions } from "./document-class";
 import { preloadedPackages, type PackageEntry } from "./tex-commands";
 
-export type ReportPackages = { included: PackageEntry[]; added: string[]; names: ReadonlySet<string> };
+/** `plain` is a main.tex without the LabForge class: nothing is included, only what it declares. */
+export type ReportPackages = { plain: boolean; included: PackageEntry[]; added: string[]; names: ReadonlySet<string> };
 
 /** Literal package names declared in source before \begin{document}; comments and macro-built names are skipped. */
 export function declaredPackages(text: string): string[] {
@@ -22,9 +23,9 @@ export function declaredPackages(text: string): string[] {
 
 /** Packages the current LabForge class selects, then literal additions in main.tex. */
 export function reportPackages(mainTex: string): ReportPackages {
-  const bibliography = readClassOptions(mainTex)?.bibliography ?? false;
-  const included = preloadedPackages.filter(item => item.name !== "biblatex" || bibliography);
+  const options = readClassOptions(mainTex), bibliography = options?.bibliography ?? false;
+  const included = !options ? [] : preloadedPackages.filter(item => item.name !== "biblatex" || bibliography);
   const builtIn = new Set(included.map(item => item.name));
   const added = declaredPackages(mainTex).filter(name => !builtIn.has(name));
-  return { included, added, names: new Set([...builtIn, ...added]) };
+  return { plain: !options, included, added, names: new Set([...builtIn, ...added]) };
 }

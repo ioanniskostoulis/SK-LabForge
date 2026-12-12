@@ -41,7 +41,8 @@ export const mathEnvironments = new Set([...displayMathEnvironments, "aligned", 
 export const codeEnvironments = new Set(["verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*"]);
 const commandPattern = /\\([A-Za-z@]+\*?)/y;
 
-function balancedEnd(text: string, from: number, open: string, close: string): number {
+/** Where the group opened at `from` ends, after its closing character. */
+export function balancedEnd(text: string, from: number, open: string, close: string): number {
   let depth = 0;
   for (let i = from; i < text.length; i++) {
     if (text[i] === "\\") { i++; continue; }

@@ -102,6 +102,8 @@ export interface FileAreaHost {
   warn(text: string): void;
   /** Report a rejected input (an error in Messages and the status bar). */
   problem(text: string): void;
+  /** main.tex does not use the LabForge class, so the commands that place a file cannot work and are not offered. */
+  plain?: boolean;
   /** Put text at the editor's cursor. */
   insert(text: string): void;
   /** Read a plot or table file and write text to the system clipboard. */
@@ -136,18 +138,18 @@ export function fileTreeSpec(files: readonly ProjectFile[], host: FileAreaHost):
     newFile: host.newFile, newFolder: host.newFolder, copy: host.copy,
     lockedReason, keepReason, reserved, moveRules, dropFolder,
     menu: (file): MenuEntry[] => {
-      const item = own(file), text = insertText(item);
+      const item = own(file), text = host.plain ? null : insertText(item);
       return text && !referenceText(item) ? [{ label: "Insert in editor", action: () => host.insert(text) }] : [];
     },
     contextMenu: target => {
       if (target.paths.length > 1) {
         const selected = target.paths.map(path => files.find(item => item.path === path)).filter((item): item is ProjectFile => !!item);
-        const row = selected.length === target.paths.length ? sideBySideText(selected) : null;
+        const row = selected.length === target.paths.length && !host.plain ? sideBySideText(selected) : null;
         return row ? [{ label: "Insert side by side", title: "Sets the selected files in one row under one caption.", action: () => host.insert(row) }] : [];
       }
       if (!target.file && !target.paths.length) return host.workspaceMenu?.() ?? [];
       if (!target.file || target.paths.length !== 1) return [];
-      const file = own(target.file), insertion = insertText(file), reference = referenceText(file);
+      const file = own(target.file), insertion = host.plain ? null : insertText(file), reference = referenceText(file);
       if (!insertion || !reference) return [];
       return [
         { label: "Insert in editor", action: () => host.insert(insertion) },

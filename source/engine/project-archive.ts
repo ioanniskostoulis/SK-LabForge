@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { archiveBytes, extractArchive, isPackageMark, isZip, saveArchive } from "./archive";
-import { withPlotColors } from "./preamble";
+import { withStartOptions, type StartOptions } from "../app/document-class";
+import { plainMainTex, withPlotColors } from "./preamble";
 import { isProtectedProjectPath, projectClassFile, projectSettingsFile, renameBlockReason } from "./project-paths";
 export { isProtectedProjectPath, projectClassFile, projectSettingsFile, renameBlockReason };
 
@@ -45,7 +46,7 @@ export function resolveProjectFile(project: ProjectArchive, relative: string): s
   if (fs.existsSync(full) && !fs.realpathSync(full).startsWith(root + path.sep)) throw new Error("The project path points outside the project.");
   return full;
 }
-export function createUntitledProject(name: string, template: string, framework: string, plotColors?: string): ProjectArchive {
+export function createUntitledProject(name: string, template: string, framework: string, plotColors?: string, start: StartOptions = {}): ProjectArchive {
   if (!/^Untitled [1-9]\d*$/.test(name)) throw new Error("Choose an Untitled project name.");
   if (!fs.existsSync(path.join(template, "main.tex")) || !fs.existsSync(path.join(framework, "labforge.cls"))) {
     throw new Error("The LabForge TeX template or report class is missing.");
@@ -57,8 +58,8 @@ export function createUntitledProject(name: string, template: string, framework:
     fs.renameSync(path.join(root, "settings.tex"), path.join(root, projectSettingsFile));
     const main = path.join(root, "main.tex");
     const text = fs.readFileSync(main, "utf8");
-    const coloured = withPlotColors(text, plotColors);
-    if (coloured !== text) fs.writeFileSync(main, coloured, "utf8");
+    const started = withStartOptions(withPlotColors(text, plotColors), start);
+    if (started !== text) fs.writeFileSync(main, started, "utf8");
     fs.copyFileSync(path.join(framework, "labforge.cls"), path.join(root, projectClassFile));
     // Created here rather than kept in the template: packaging leaves out dot-files and empty folders.
     fs.writeFileSync(path.join(root, ".latexmkrc"), latexmkSettings, "utf8");
@@ -67,6 +68,15 @@ export function createUntitledProject(name: string, template: string, framework:
     return { archive: null, root, temporary };
   }
   catch (error) { fs.rmSync(temporary, { recursive: true, force: true }); throw error; }
+}
+/** A new project that holds only a plain main.tex, with none of the report class's files and folders. */
+export function createPlainProject(name: string): ProjectArchive {
+  if (!/^Untitled [1-9]\d*$/.test(name)) throw new Error("Choose an Untitled project name.");
+  const temporary = workingDirectory(), root = path.join(temporary, "contents");
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, "main.tex"), plainMainTex, "utf8");
+  fs.writeFileSync(path.join(root, ".labforge.json"), JSON.stringify({ name, builder: "xelatex" }, null, 2) + "\n", "utf8");
+  return { archive: null, root, temporary };
 }
 /**
  * Gives a report its place on disk: its folder is copied to `archive`, a `.lfg` package, and the report continues there.
@@ -131,6 +141,15 @@ export function exportProjectZip(project: ProjectArchive, destination: string): 
 }
 /** The ZIP bytes exported through the shell's guarded export flow. */
 export function exportProjectZipBytes(project: ProjectArchive): Uint8Array { return archiveBytes(project.root); }
+/** Before a build: a plain main.tex that was given the `.labforge` class line gets the class it now names, and the build settings unless it has its own. Returns whether it was added. */
+export function addMissingClass(project: ProjectArchive, framework: string): boolean {
+  const target = path.join(project.root, projectClassFile), latest = path.join(framework, "labforge.cls");
+  if (fs.existsSync(target) || fs.existsSync(path.join(project.root, "labforge.cls")) || !fs.existsSync(latest) || !usesLabForgeClass(project)) return false;
+  fs.copyFileSync(latest, target);
+  const build = path.join(project.root, ".latexmkrc");
+  if (!fs.existsSync(build)) fs.writeFileSync(build, latexmkSettings, "utf8");
+  return true;
+}
 /** Replace a project's report class with the app's when they differ. Projects without the class (older layouts) are left alone. Returns whether it changed. */
 export function refreshProjectClass(project: ProjectArchive, framework: string): boolean {
   const current = path.join(project.root, projectClassFile), latest = path.join(framework, "labforge.cls");
@@ -139,6 +158,13 @@ export function refreshProjectClass(project: ProjectArchive, framework: string):
   if (bytes.equals(fs.readFileSync(current))) return false;
   fs.writeFileSync(current, bytes);
   return true;
+}
+const labforgeClassLine = /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\.?labforge\}/;
+/** Whether main.tex uses the LabForge class. Without that class line the project is plain LaTeX, and LabForge adds none of its own files to it. */
+export function usesLabForgeClass(project: ProjectArchive): boolean {
+  const main = path.join(project.root, "main.tex");
+  if (!fs.existsSync(main)) return false;
+  return labforgeClassLine.test(fs.readFileSync(main, "utf8").split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n"));
 }
 /** Move an older report's two support files to dotted names and update its ordinary class line. */
 export function migrateProjectDotFiles(project: ProjectArchive): boolean {
@@ -160,10 +186,10 @@ export function migrateProjectDotFiles(project: ProjectArchive): boolean {
   if (!fs.existsSync(newSettings) && fs.existsSync(oldSettings)) { fs.renameSync(oldSettings, newSettings); changed = true; }
   return changed;
 }
-/** Add the named style definitions to an older report without changing its existing overrides. */
+/** Add the named style definitions to an older report without changing its existing overrides. A plain LaTeX project is left alone. */
 export function migrateProjectStyles(project: ProjectArchive, template: string): boolean {
   const target = path.join(project.root, projectSettingsFile);
-  if (!fs.existsSync(template)) return false;
+  if (!fs.existsSync(template) || !usesLabForgeClass(project)) return false;
   if (!fs.existsSync(target)) { fs.copyFileSync(template, target); return true; }
   const current = fs.readFileSync(target, "utf8");
   const code = current.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");

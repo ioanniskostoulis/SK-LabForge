@@ -1,16 +1,18 @@
 # Changelog
 
-## 2.2.6
+## 2.3.0
 
-- The sample report behind the welcome page is in English and no longer starts with a section heading.
-
-## 2.2.5
-
-- References can follow Harvard or another style: add `bib-style=harvard` (or `apa`, `ieee`, `chem-acs`) beside `bibliography` on the class line. Numbered stays the default. Harvard cites as (Atkins et al., 2014).
-- The bibliography's heading looks like a section without a number, and follows the capitals of your section titles.
+- **Document › Insights…** counts the words and characters of a report: the text a reader sees, the source, and the selection when there is one. Files added with `\input` count too. Type `insights` in the Terminal for the same counts.
+- **Paper size** in the inspector sets the page: A3 to A6, B4, B5, Letter, Legal, or Custom with your own width and height. In the class line it is `paper-size=a5` or `paper-size=170mm x 240mm`. **Settings › General** sets the paper new reports start with.
+- **Reference style** in the inspector chooses how references look: numbered, Harvard, APA, IEEE, ACS or RSC. Numbered stays the default. In the class line it is `bib-style=harvard` beside `bibliography`. **Settings › General** sets the style new reports start with.
+- **File › New plain LaTeX file** starts a `main.tex` without the LabForge class, for any class and packages you have installed.
+- A folder whose `main.tex` does not use the LabForge class opens and builds without LabForge adding its own files to it. Search and completion offer standard LaTeX there, the insert buttons are off, and it is no longer taken for Greek. Adding or removing the class line switches, and a build then adds the class the line names.
 - `\myappendix{Title}` starts Appendix A, Appendix B and so on, set like a section without a number; `\myref` names them.
-- The Outline lists standard headings such as `\section` and `\subsection` too.
+- The Outline lists standard headings such as `\section` and `\subsection` too. A starred heading shows only its title, and an appendix and its subsections show the number the PDF prints.
+- The bibliography's heading looks like a section without a number, and follows the capitals of your section titles.
 - Type `helper` in the Terminal to open the Writing helper.
+- The sample report behind the welcome page is in English and no longer starts with a section heading.
+- On forge-shell 2.7.29. After LabForge updates itself on macOS, Spotlight no longer lists its helper apps.
 
 ## 2.2.4
 

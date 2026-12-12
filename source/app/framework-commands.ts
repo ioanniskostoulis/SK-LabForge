@@ -81,11 +81,14 @@ let packages: ReportPackages = reportPackages("\\documentclass{.labforge}");
 export function setReportPackageSource(mainTex: string): void { packages = reportPackages(mainTex); cachedCommands = null; }
 export function getReportPackages(): ReportPackages { return packages; }
 
+/** LabForge's own commands, or none while main.tex is plain LaTeX: they come from the report class. */
+export const reportCommands = (): readonly FrameworkCommand[] => packages.plain ? [] : frameworkCommands;
+
 /** One report-aware catalogue shared by completion, search, hover and Terminal help. */
 export function availableCommands(): readonly FrameworkCommand[] {
   if (cachedCommands) return cachedCommands;
   const found = new Map<string, FrameworkCommand>();
-  for (const command of [...frameworkCommands, ...customCommands]) if (!found.has(command.name)) found.set(command.name, command);
+  for (const command of [...reportCommands(), ...customCommands]) if (!found.has(command.name)) found.set(command.name, command);
   for (const command of standardCommands) if ((command.package === "LaTeX" || packages.names.has(command.package)) && !found.has(command.name)) found.set(command.name, command);
   return cachedCommands = [...found.values()];
 }
@@ -153,9 +156,9 @@ const row = (label: string, comment: string): ConsoleRow => ({ type: "entry", la
 /** `latex` lists LabForge's commands; topics list indexed commands, report packages or custom commands; `latex <command>` shows one entry. Returns `null` for an unknown name. */
 export function latexHelp(arg: string): (string | ConsoleRow)[] | null {
   const topic = arg.trim().replace(/^\\/, "").toLowerCase();
-  if (!topic) return ["latex <command> for details.", `latex <topic> lists more: ${latexTopics.join(", ")}.`, ...listing(frameworkCommands)];
+  if (!topic) return ["latex <command> for details.", `latex <topic> lists more: ${latexTopics.join(", ")}.`, ...listing(reportCommands())];
   if (topic === "packages") {
-    return ["Included by LabForge:", ...packages.included.map(item => row(item.name, `${item.description}; ${item.gives}`)),
+    return [...(packages.plain ? [] : ["Included by LabForge:", ...packages.included.map(item => row(item.name, `${item.description}; ${item.gives}`))]),
       "Added in this report:", ...(packages.added.length ? packages.added.map(name => row(name, "Declared in main.tex")) : ["No additional packages declared."])];
   }
   if (topic === "custom") return customCommands.length ? ["The commands this report defines.", ...listing(customCommands)] : ["No custom commands yet. Add one with latex new or in the preamble of main.tex."];

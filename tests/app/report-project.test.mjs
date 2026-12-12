@@ -71,6 +71,52 @@ test("older settings gain style declarations without losing project overrides", 
   assert.equal(app.migrateProjectStyles(project, "assets/templates/report/settings.tex"), false);
 });
 
+test("a plain LaTeX folder opens and builds without LabForge's own files", async t => {
+  const folder = mkdtempSync(join(tmpdir(), "labforge-plain-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const main = "\\documentclass{article}\n% \\documentclass{.labforge}\n\\begin{document}\nPlain text, see \\ref{nowhere}.\n\\end{document}\n";
+  writeFileSync(join(folder, "main.tex"), main);
+  const project = app.openProjectArchive(folder);
+  t.after(() => app.closeProjectArchive(project));
+  const supportFiles = () => [".settings.tex", ".labforge.cls", ".latexmkrc"].filter(file => existsSync(join(folder, file)));
+  assert.equal(app.usesLabForgeClass(project), false);
+  assert.equal(app.migrateProjectDotFiles(project), false);
+  assert.equal(app.migrateProjectStyles(project, "assets/templates/report/settings.tex"), false);
+  assert.equal(app.refreshProjectClass(project, "assets/framework"), false);
+  assert.deepEqual(supportFiles(), []);
+  assert.equal(readFileSync(join(folder, "main.tex"), "utf8"), main);
+  if (existsSync("/Library/TeX/texbin/latexmk") || !spawnSync("latexmk", ["-v"]).error) {
+    const built = await app.buildProjectPdf(project, "xelatex");
+    assert.equal(built.success, true, built.summary);
+    assert.ok(existsSync(join(folder, "main.pdf")));
+    // The log is read from .build, and no intermediates land beside main.tex.
+    assert.ok(existsSync(join(folder, ".build", "main.log")));
+    assert.equal(existsSync(join(folder, "main.aux")), false);
+    assert.ok(built.issues.some(issue => issue.message.includes("nowhere")));
+    assert.deepEqual(supportFiles(), []);
+  }
+  // Adding the class line makes it a report again.
+  writeFileSync(join(folder, "main.tex"), main.replace("{article}", "[language=english]{.labforge}"));
+  assert.equal(app.usesLabForgeClass(project), true);
+  assert.equal(app.migrateProjectStyles(project, "assets/templates/report/settings.tex"), true);
+  assert.deepEqual(supportFiles(), [".settings.tex"]);
+});
+
+test("a new plain LaTeX file holds only main.tex and its name", t => {
+  const project = app.createPlainProject("Untitled 2");
+  t.after(() => app.closeProjectArchive(project));
+  assert.equal(app.usesLabForgeClass(project), false);
+  assert.deepEqual(app.listProjectFiles(project).map(file => file.path), [".labforge.json", "main.tex"]);
+  assert.equal(app.readProjectSettings(project).name, "Untitled 2");
+  // Plain, a build adds nothing; with the class line it adds the class once.
+  assert.equal(app.addMissingClass(project, "assets/framework"), false);
+  writeFileSync(app.resolveProjectFile(project, "main.tex"), "\\documentclass{.labforge}\n\\begin{document}\nText\n\\end{document}\n");
+  assert.equal(app.addMissingClass(project, "assets/framework"), true);
+  assert.ok(existsSync(app.resolveProjectFile(project, ".labforge.cls")));
+  assert.ok(existsSync(app.resolveProjectFile(project, ".latexmkrc")));
+  assert.equal(app.addMissingClass(project, "assets/framework"), false);
+});
+
 test("an older report migrates its class line and support files to dotted names", t => {
   const project = app.createUntitledProject("Untitled 1", "assets/templates/report", "assets/framework");
   t.after(() => app.closeProjectArchive(project));

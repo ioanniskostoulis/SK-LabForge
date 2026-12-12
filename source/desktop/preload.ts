@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld("forge", bridge);
 contextBridge.exposeInMainWorld("labforge", {
   platform: process.platform,
   listOpen: () => ipcRenderer.invoke("project:list-open"),
-  create: (options?: { plotColors?: string }) => ipcRenderer.invoke("project:new", options),
+  create: (options?: { plotColors?: string; bibStyle?: string; paperSize?: string; plain?: boolean }) => ipcRenderer.invoke("project:new", options),
   open: () => ipcRenderer.invoke("project:open"),
   isLegacyArchive: (file: string) => ipcRenderer.invoke("project:is-legacy", file),
   openPath: (file: string, convertLegacy?: boolean) => ipcRenderer.invoke("project:open-path", file, convertLegacy),

@@ -4,6 +4,7 @@
 // the declared blocks; LabForge adds its Files and LaTeX options by definition only (forge-shell/app/settings-block).
 import { defineSettings } from "forge-shell/app/settings-block";
 import { APP_COMMANDS, BLOCKS, ENVIRONMENT } from "./commands";
+import { bibStyles, classDefaults, paperSizes } from "./document-class";
 import { latexEditorDefaults, latexToggles, type LatexEditorOptions } from "./editor-settings";
 
 /** What LabForge's own rows read and change; main.ts connects it to the stored preferences. */
@@ -12,9 +13,15 @@ export const settingsHost: {
   setLatex(change: Partial<LatexEditorOptions>): void;
   showHidden(): boolean;
   setShowHidden(show: boolean): void;
+  bibStyle(): string;
+  setBibStyle(style: string): void;
+  paperSize(): string;
+  setPaperSize(size: string): void;
 } = {
   latex: () => latexEditorDefaults, setLatex: () => {},
   showHidden: () => false, setShowHidden: () => {},
+  bibStyle: () => classDefaults.bibStyle, setBibStyle: () => {},
+  paperSize: () => classDefaults.paperSize, setPaperSize: () => {},
 };
 
 export const SETTINGS = defineSettings({
@@ -24,6 +31,12 @@ export const SETTINGS = defineSettings({
     general: [{ name: "Files", items: [{
       type: "toggle", id: "hidden-files", name: "Show hidden files", tip: "Lists dot files such as .settings.tex and .labforge.cls in the inspector.", default: false,
       command: on => `files hidden ${on ? "on" : "off"}`, value: () => settingsHost.showHidden(), set: on => settingsHost.setShowHidden(on),
+    }] }, { name: "New reports", items: [{
+      type: "choice", id: "paper-size", name: "Paper size", tip: "The paper of a new report. Each report keeps its own.", default: classDefaults.paperSize,
+      options: paperSizes, command: null, value: () => settingsHost.paperSize(), set: size => settingsHost.setPaperSize(size),
+    }, {
+      type: "choice", id: "reference-style", name: "Reference style", tip: "How references look in a new report. Each report keeps its own.", default: classDefaults.bibStyle,
+      options: bibStyles, command: null, value: () => settingsHost.bibStyle(), set: style => settingsHost.setBibStyle(style),
     }] }],
     // LabForge's LaTeX options, after the shell's editor groups; each is also a command of its own (`mathpreview on`).
     editor: [{ name: "LaTeX", items: latexToggles.map(toggle => ({

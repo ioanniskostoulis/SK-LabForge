@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ownParts, partsProblems } from "forge-shell/app/parts";
 import { fileTreeSpec, filesDefaults } from "../../source/app/file-browser";
+import { bibStyles } from "../../source/app/document-class";
 import { inspectorParts, type InspectorHandlers, type InspectorState } from "../../source/app/inspector-parts";
 
 const none = () => {};
@@ -14,8 +15,8 @@ const handlers: InspectorHandlers = {
 };
 const closed: InspectorState = {
   key: "none", hasReport: false, building: false, hasPdf: false, previewOnly: false, fileManager: "Finder", builder: "xelatex", pdfOpen: false, projectName: "",
-  presetChoices: [["default", "Default"], ["report", "Report"], ["thesis", "Thesis"]], preset: "default", language: "greek", fontsize: "10pt",
-  classEditable: false, bibliography: false, plotColours: "black", plotChoices: [{ value: "black", label: "Black", colours: [] }], showHidden: false,
+  presetChoices: [["default", "Default"], ["report", "Report"], ["thesis", "Thesis"]], preset: "default", language: "greek", fontsize: "10pt", paperSize: "a4",
+  classEditable: false, bibliography: false, bibStyle: "numeric", bibStyles, plotColours: "black", plotChoices: [{ value: "black", label: "Black", colours: [] }], showHidden: false,
 };
 const open: InspectorState = { ...closed, key: "report-1", hasReport: true, hasPdf: true, projectName: "Lab report", classEditable: true };
 
@@ -74,4 +75,27 @@ test("the class rows carry their tips and follow the class line", () => {
   assert.equal(preset.spec.disabled, false);
   assert.equal((row(closed, "language") as Extract<Row, { part: "dropdown" }>).spec.disabled, true);
   assert.equal((row(open, "bibliography") as Extract<Row, { part: "check" }>).spec.tip?.startsWith("Sets bibliography"), true);
+});
+
+test("Reference style needs Bibliography", () => {
+  const style = (state: InspectorState) => (row(state, "bib-style") as Extract<Row, { part: "dropdown" }>).spec;
+  assert.deepEqual([style(open).disabled, style(open).tip], [true, "Turn on Bibliography first."]);
+  assert.equal(style({ ...open, bibliography: true }).disabled, false);
+  assert.equal(style({ ...closed, bibliography: true }).disabled, true);
+});
+
+test("a custom paper shows its width and height, and takes other units", () => {
+  assert.equal(row(open, "paper-width"), undefined);
+  const set: (string | undefined)[] = [];
+  const parts = inspectorParts({ ...open, paperSize: "170mm x 240mm" }, { ...handlers, setClass: patch => { set.push(patch.paperSize); } });
+  assert.deepEqual(partsProblems(parts), []);
+  const find = (id: string) => parts.sections.flatMap(section => section.rows).find(item => item.id === id)!;
+  const height = (find("paper-height") as Extract<Row, { part: "value" }>).spec;
+  assert.equal(height.value, 240);
+  assert.equal(height.onCommit!(height.parse!("25cm")!), true);
+  assert.equal(typeof height.onCommit!(5), "string");
+  const size = (find("paper-size") as Extract<Row, { part: "dropdown" }>).spec;
+  assert.equal(size.value, "custom");
+  size.onChange("a5");
+  assert.deepEqual(set, ["170mm x 250mm", "a5"]);
 });

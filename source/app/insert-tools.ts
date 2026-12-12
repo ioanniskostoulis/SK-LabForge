@@ -3,7 +3,7 @@
 // They never format text; they only place a framework command (`documentation/user/FRAMEWORK.md`) where the cursor is.
 import { DOCUMENT_ICONS, GRAPH_ICONS, MATH_ICONS, UI_ICONS } from "forge-shell/app/tool-icons";
 import { FILE_ICONS } from "forge-shell/app/file-tree";
-import { availableCommands, findFrameworkCommand, frameworkCommands } from "./framework-commands";
+import { availableCommands, findFrameworkCommand, frameworkCommands, getReportPackages } from "./framework-commands";
 import type { TexCommand } from "./tex-commands";
 import { insertText, type ProjectFile } from "./file-browser";
 
@@ -62,7 +62,7 @@ export interface CommandHit { id: string; label: string; category: string; detai
 
 /**
  * The command finder searches every available command's name, syntax, description, example, keys and package.
- * Exact name prefixes rank first; all matches remain in the shell's scrollable results panel.
+ * A plain LaTeX file gets no LabForge command, nor the files those commands would place. Exact name prefixes rank first; all matches remain in the shell's scrollable results panel.
  */
 export function searchCommands(query: string, files: readonly ProjectFile[] = [], custom: readonly TexCommand[] = []): CommandHit[] {
   const needle = query.trim().replace(/^\\/, "").toLowerCase();
@@ -76,7 +76,7 @@ export function searchCommands(query: string, files: readonly ProjectFile[] = []
     if (rank >= 0) hits.push({ id, label, category, detail, snippet, rank });
   };
   const toolNames = new Map<string, { id: string; label: string; category: string }>();
-  for (const family of insertFamilies) {
+  if (!getReportPackages().plain) for (const family of insertFamilies) {
     const tools = family.id === "insert-figures" ? figureTools(files) : family.tools;
     for (const item of tools) {
       const command = item.snippet.replace(/[{[].*$/s, "").toLowerCase();

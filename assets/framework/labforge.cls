@@ -11,6 +11,9 @@
 % citation order), harvard, or any installed biblatex style such as apa, ieee
 % or chem-acs.
 %
+% paper-size=<name> sets the page: a3, a4 (the default), a5, a6, b4, b5, letter
+% or legal, or a width and a height such as 170mm x 240mm (mm, cm, in or pt).
+%
 % Every block command has the same form, \my<thing>[keys]{content}, and the
 % same key names:
 %
@@ -59,6 +62,7 @@
 \def\lf@fontsize{10pt}
 \def\lf@greek{greek}
 \def\lf@bibstyle{numeric}
+\def\lf@papersize{a4}
 \DeclareKeys[labforge]
   {
     preset.store         = \lf@preset,
@@ -66,6 +70,7 @@
     fontsize.store       = \lf@fontsize,
     bibliography.if      = lf@bibliography,
     bib-style.store      = \lf@bibstyle,
+    paper-size.store     = \lf@papersize,
   }
 \ProcessKeyOptions[labforge]
 
@@ -81,6 +86,30 @@
 % ========================================
 % PACKAGES
 % ========================================
+% extarticle knows few papers, so geometry sets the page from paper-size.
+\ExplSyntaxOn
+\str_set:Ne \l_tmpa_str { \str_lowercase:f { \tl_to_str:N \lf@papersize } }
+\str_case:VnTF \l_tmpa_str { {a3}{} {a4}{} {a5}{} {a6}{} {b4}{} {b5}{} {letter}{} {legal}{} }
+  { \exp_args:Ne \PassOptionsToPackage { \l_tmpa_str paper } { geometry } }
+  {
+    \regex_extract_once:nVNTF
+      { \A \s* (\d+\.?\d*|\.\d+) \s* (mm|cm|in|pt) \s* x \s* (\d+\.?\d*|\.\d+) \s* (mm|cm|in|pt) \s* \Z }
+      \l_tmpa_str \l_tmpa_seq
+      {
+        \exp_args:Ne \PassOptionsToPackage
+          {
+            paperwidth = \seq_item:Nn \l_tmpa_seq { 2 } \seq_item:Nn \l_tmpa_seq { 3 } ,
+            paperheight = \seq_item:Nn \l_tmpa_seq { 4 } \seq_item:Nn \l_tmpa_seq { 5 }
+          }
+          { geometry }
+      }
+      {
+        \ClassError { labforge } { Unknown~paper-size~'\lf@papersize' }
+          { Use~a3,~a4,~a5,~a6,~b4,~b5,~letter~or~legal,~or~a~width~and~a~height~such~as~170mm~x~240mm. }
+        \PassOptionsToPackage { a4paper } { geometry }
+      }
+  }
+\ExplSyntaxOff
 \RequirePackage{geometry}
 \RequirePackage{fontspec}
 \RequirePackage{polyglossia}

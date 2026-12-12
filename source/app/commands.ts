@@ -121,6 +121,8 @@ export const APP_COMMANDS: DefinedCommand[] = [
   command({ name: "cancel", group: "Document", summary: "Cancel the running build", alone: { value: "", summary: "Cancel the running build" },
     details: ["The last good PDF stays in the preview."], document: true }),
   command({ name: "status", group: "Document", summary: "Show the report's name, file count and unsaved state", alone: { value: "", summary: "Show the report's name, file count and unsaved state" }, document: true }),
+  command({ name: "insights", group: "Document", summary: "Count the report's words and characters", alone: { value: "", summary: "Count words and characters in the text and in the source" },
+    details: ["The text is an estimate of what a reader sees, without commands, math, comments, references and table cells.", "Files added with \\input or \\include count too."], example: "insights", document: true }),
   command({ name: "plots", group: "Plots and tables", summary: "List the report's plots and whether their data changed", alone: { value: "", summary: "List the report's plots" },
     details: ["Plots are the .tex files in plots/. Out of date means a data file changed since the plot was written."], document: true }),
   command({ name: "tables", group: "Plots and tables", summary: "List the report's tables and whether their data changed", alone: { value: "", summary: "List the report's tables" },

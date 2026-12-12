@@ -19,7 +19,7 @@ import { preambleRange } from "../engine/preamble";
 import { matchEnvironment } from "./editor-commands";
 import { editorDefaults, type EditorSettings } from "./editor-settings";
 import { codeEditorSetup, joinLines, sortLines, trimTrailingWhitespace, withoutKeys } from "forge-shell/app/code-editor";
-import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, refSnippet, type FrameworkCommand } from "./framework-commands";
+import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, refSnippet, reportCommands, type FrameworkCommand } from "./framework-commands";
 import { checkTex, type TexProblem } from "./tex-lint";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
 import { texCommandNames } from "./tex-names";
@@ -208,7 +208,7 @@ latexCompletions.register({
     if (!/^my[a-z]+$/.test(query.word) || query.word.length < 3) return [];
     const before = query.before.slice(0, query.before.length - query.word.length);
     if (/[a-zA-Z@\\]$/.test(before) || inComment(before)) return [];
-    return frameworkCommands.filter(command => command.name.startsWith(query.word) && command.name !== query.word && command.name !== "myref*")
+    return reportCommands().filter(command => command.name.startsWith(query.word) && command.name !== query.word && command.name !== "myref*")
       .map(command => snippetItem(command.name === "myref" ? refSnippet(before.slice(-40)) : command.snippet, command.description.replace(/;.*$/, "")));
   },
 });

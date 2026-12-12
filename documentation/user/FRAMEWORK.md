@@ -16,6 +16,7 @@ A new project holds `main.tex`, `.settings.tex`, `.labforge.cls`, `.latexmkrc`, 
 | `language` | `greek`, `english` | `greek` |
 | `bibliography` | present or absent; reads `references.bib` and runs biber | absent |
 | `fontsize` | `8pt`, `9pt`, `10pt`, `11pt`, `12pt`, `14pt`, `17pt`, `20pt` (the class builds on `extarticle`, from the `extsizes` package; BasicTeX needs `tlmgr install extsizes`) | `10pt` |
+| `paper-size` | `a3`, `a4`, `a5`, `a6`, `b4`, `b5`, `letter`, `legal`, or a width and a height such as `170mm x 240mm` (mm, cm, in or pt; write the longer side first for landscape) | `a4` |
 
 Columns are not a class option: write `\begin{multicols}{2}` … `\end{multicols}` in `main.tex`, as in plain LaTeX. Put `\myreport` or `\mythesis`, an abstract or anything else that should run across the page before `\begin{multicols}`. Inside it, the title commands and `place=span` blocks still run across all columns. Write `\mybibliography` inside them for a list in the columns, or after `\end{multicols}` for one across the page.
 

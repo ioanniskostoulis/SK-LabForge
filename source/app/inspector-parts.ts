@@ -8,7 +8,7 @@ import type { FileTreeSpec } from "forge-shell/app/controls";
 import type { TreeFile } from "forge-shell/app/file-tree";
 import type { EditorState } from "@codemirror/state";
 import type { EditorHeading } from "forge-shell/app/editor-outline";
-import { fontSizes } from "./document-class";
+import { customPaper, fontSizes, lengthInMm, paperDimensions, paperLimits, paperSizes } from "./document-class";
 
 /** What the Inspector shows now. */
 export interface InspectorState {
@@ -34,10 +34,15 @@ export interface InspectorState {
   preset: string;
   language: string;
   fontsize: string;
+  /** The class line's paper-size: a paper's name, or a width and a height. */
+  paperSize: string;
   /** The report's class line has a preset, language and size to set (a report is open and main.tex has the class line). */
   classEditable: boolean;
   /** The class line's bibliography option. */
   bibliography: boolean;
+  /** The class line's bib-style, and the choices (the offered styles, with the report's own when it is another). */
+  bibStyle: string;
+  bibStyles: readonly { id: string; name: string }[];
   /** The plot colours shown, and the choices (Black, then the palettes, with a fallback for a name that is none). */
   plotColours: string;
   plotChoices: readonly { value: string; label: string; colours: readonly string[] }[];
@@ -60,7 +65,7 @@ export interface InspectorHandlers {
   newFolder(): void;
   addFiles(): void;
   /** Set one option of the class line of main.tex. */
-  setClass(patch: { preset?: string; language?: string; fontsize?: string; bibliography?: boolean }): void;
+  setClass(patch: { preset?: string; language?: string; fontsize?: string; bibliography?: boolean; bibStyle?: string; paperSize?: string }): void;
   setPlotColours(value: string): void;
   setShowHidden(checked: boolean): void;
   /** The Files tree: the report's files and the spec (file-browser.ts fileTreeSpec with the report's selection and callbacks). */
@@ -91,9 +96,28 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   ];
 
   const off = !state.classEditable;
+  const noReferences = off || !state.bibliography;
+  const styleTip = !off && noReferences ? "Turn on Bibliography first." : "Sets bib-style= in the class line of main.tex: how references are cited and listed.";
   const classRow = (id: string, label: string, tip: string, value: string, choices: readonly (readonly [string, string])[], change: (value: string) => void): RowPart =>
     ({ id, part: "dropdown", row: { label, width: "fill", disabled: off, tip },
       spec: { label, value, disabled: off, tip, onChange: change, choices: choices.filter(([value]) => value !== "-").map(([value, text]) => choice(value, text)) } });
+
+  // A paper the class knows by name, or Custom with its width and height in two rows of their own.
+  const named = paperSizes.find(paper => paper.id === state.paperSize.trim().toLowerCase());
+  const page = paperDimensions(state.paperSize) ?? { width: 210, height: 297 };
+  const side = (id: string, label: string, value: number, size: (next: number) => string): RowPart => ({ id, part: "value", spec: {
+    label, type: "number+unit", value, unit: "mm", editable: off ? "no" : "step", step: off ? null : 1, width: off ? null : "fill", disabled: off,
+    tip: "Type millimetres, or another unit such as 17cm or 6.5in.", parse: lengthInMm,
+    onCommit: off ? null : next => {
+      const length = Number(next);
+      if (!(length >= paperLimits.min && length <= paperLimits.max)) return `Invalid paper size. Enter ${paperLimits.min} to ${paperLimits.max} mm.`;
+      handlers.setClass({ paperSize: size(length) });
+      return true;
+    } } });
+  const customRows = named ? [] : [
+    side("paper-width", "Paper width", page.width, width => customPaper(width, page.height)),
+    side("paper-height", "Paper height", page.height, height => customPaper(page.width, height)),
+  ];
 
   // The report's name is renamed here only (shell 1.5.5); a saved report keeps its .lfg file name.
   const projectRows: RowPart[] = [
@@ -103,11 +127,17 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
     classRow("preset", "Preset", "Sets preset= in the class line of main.tex.", state.preset, state.presetChoices, value => handlers.setClass({ preset: value })),
     classRow("language", "Language", "Sets language= in the class line of main.tex.", state.language, [["greek", "Greek"], ["english", "English"]], value => handlers.setClass({ language: value })),
     classRow("fontsize", "Font size", "Sets fontsize= in the class line of main.tex.", state.fontsize, fontSizes.map(size => [size, size.replace("pt", " pt")] as const), value => handlers.setClass({ fontsize: value })),
+    classRow("paper-size", "Paper size", "Sets paper-size= in the class line of main.tex.", named?.id ?? "custom", [...paperSizes.map(paper => [paper.id, paper.name] as const), ["custom", "Custom"]],
+      value => handlers.setClass({ paperSize: value === "custom" ? customPaper(page.width, page.height) : value })),
+    ...customRows,
     { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: false, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
       spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.",
         onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)) } },
     { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Sets bibliography in the class line of main.tex; biber then reads references.bib.",
       onChange: checked => handlers.setClass({ bibliography: checked }) } },
+    { id: "bib-style", part: "dropdown", row: { label: "Reference style", width: "fill", disabled: noReferences, tip: styleTip },
+      spec: { label: "Reference style", value: state.bibStyle, disabled: noReferences, tip: styleTip, onChange: value => handlers.setClass({ bibStyle: value }),
+        choices: state.bibStyles.map(style => choice(style.id, style.name)) } },
   ];
 
   const tree = handlers.fileTree();
