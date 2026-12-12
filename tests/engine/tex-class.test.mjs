@@ -141,6 +141,34 @@ test("the bibliography and appendix headings are set like a section, capitals in
   }
 });
 
+test("headings start at the margin without section numbers, and every list follows the report's indent", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  for (const [style, indent, wide] of [["numeric", 50], ["ieee", 50], ["chem-acs", 50], ["chem-rsc", 50], ["ieee", 2, true]]) {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-indent-"));
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zed}, title={Last}, year={2020}}\n");
+    writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=english, bib-style=${style}]{.labforge}
+\labforgesetup{margin=72bp, indent=${indent}bp, section-numbers=false}
+\begin{document}
+\mysection{Results}
+\cite{z}
+\mysubsection{Inner}
+\myappendix{Rawdata}
+\mybibliography
+\end{document}
+`);
+    const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, run.stdout.slice(-1500));
+    const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+    const left = word => Number(new RegExp(`xMin="([\\d.]+)"[^>]*>${word}<`).exec(html)?.[1]);
+    for (const word of ["Results", "Inner", "Appendix", "References"]) assert.ok(Math.abs(left(word) - 72) < 1.5, `${style}: ${word} at ${left(word)}`);
+    const entry = left(style === "numeric" || style === "ieee" ? "(?:Zed|Z\\.)" : "(?:Zed,|Z\\.)");
+    if (wide) assert.ok(entry > 72 + 10, `the entry clears its number, at ${entry}`);
+    else assert.ok(Math.abs(entry - 72 - indent) < 1.5, `${style}: entry at ${entry}`);
+  }
+});
+
 test("individual margins and scientific number defaults work in a report", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   const folder = mkdtempSync(join(tmpdir(), "labforge-units-margins-"));

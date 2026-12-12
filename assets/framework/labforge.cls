@@ -2901,7 +2901,8 @@
         { \centering }
       \addfontfeatures { LetterSpace = -2.0 }
       \noindent
-      % References and appendices are set like a section, with the space of the number left empty.
+      % References and appendices are set like a section, with the space of the number left empty. With
+      % section-numbers off no heading has a number, so all of them start at the margin.
       \bool_if:NTF \l_lf_section_hang_bool
         {
           \bool_if:NT \l_lf_heading_number_bool
@@ -2909,7 +2910,8 @@
               \makebox [ 0pt ] [ l ]
                 { \addfontfeatures { LetterSpace = 0.0 } \textbf { \l_lf_heading_number_tl } }
             }
-          \hspace* { \l_lf_indent_dim } \textbf { \l_lf_heading_prefix_tl #3 }
+          \bool_if:NT \l_lf_section_numbers_bool { \hspace* { \l_lf_indent_dim } }
+          \textbf { \l_lf_heading_prefix_tl #3 }
         }
         {
           \bool_if:NT \l_lf_heading_number_bool
@@ -3119,10 +3121,10 @@
                 \setlength \itemindent { \l_lf_indent_dim }
               }
               {
-                \setlength \labelwidth { \labelnumberwidth }
-                \setlength \labelsep { \biblabelsep }
+                % The text starts at the report's indent, or further in when the widest number needs the room.
+                \setlength \labelwidth { \dim_max:nn { \l_lf_indent_dim } { \labelnumberwidth + \biblabelsep } }
+                \setlength \labelsep { 0pt }
                 \setlength \leftmargin { \labelwidth }
-                \addtolength \leftmargin { \labelsep }
                 \setlength \itemindent { 0pt }
               }
             \setlength \itemsep { 0pt }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.3
+
+- With `section-numbers = false`, headings start at the margin instead of leaving room for a number: sections, appendices and the bibliography's heading alike.
+- ACS, RSC and IEEE lists follow the report's `indent`, as the numbered, Harvard and APA lists do.
+
 ## 2.3.2
 
 - Harvard names both authors when there are two, as in (Patel and Lee, 2024), and writes et al. from three. Its list follows *Cite Them Right*: Patel, A. and Lee, B. (2023) ‘Title’, *Journal*, 14(3), pp. 20–29.

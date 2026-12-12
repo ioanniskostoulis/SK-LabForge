@@ -33,7 +33,7 @@ export const settingRows: readonly SettingRow[] = [
   { key: "block-snap", takes: "auto, line, half, off", initial: "auto", what: "Whether the space around blocks grows to keep text on the grid; auto does so in columns only." },
   { key: "sub-figure-gap", takes: "a length: 1.5em, 5mm", initial: "1.5em", what: "Space between figures or plots set side by side." },
   { key: "math-space", takes: "a whole number of lines from 0", initial: "0", what: "Extra lines around equations and reactions." },
-  { key: "section-numbers", takes: "true, false", initial: "true", what: "Shows heading numbers (I., I.II.)." },
+  { key: "section-numbers", takes: "true, false", initial: "true", what: "Shows heading numbers (I., I.II.); without them headings start at the margin." },
   { key: "section-hang", takes: "true, false", initial: "true", what: "Hangs the heading number in the left margin." },
   { key: "section-center", takes: "true, false", initial: "false", what: "Centres top-level headings; applies when section-hang is false." },
   { key: "number-depth", takes: "1, 2, 3, 4", initial: "2", what: "How deep figure, table and equation numbers go: 3, 1.3, 1.2.3, 1.2.3.4." },
