@@ -1,27 +1,22 @@
 # Changelog
 
-## 2.3.5
-
-- Selecting text in the PDF preview marks the text as it is printed: the highlight is as wide and high as each line, with no gaps and no strip at the left edge (DEF-129).
-- Select all in the PDF preview selects only the PDF, not the Terminal and the rest of the window, and Copy then takes every page, also those not scrolled to yet.
-
-## 2.3.4
+## 2.3.2
 
 - `place=top` and `place=bottom` put a figure, plot or table whole at the top or foot of a column, as in a journal: the text fills the rest of the column, and a paragraph goes on in the next one, in the middle of a sentence if need be. Several blocks with the same place stack there while they fit. In a one-column report they use the top and foot of the page.
 - `place` is shorter: `top`, `bottom`, `span`, `wrap` and `wrap-left`. Without it a block stands where you write it, so `place=here` is no longer needed; it still works. `place=float` now means `bottom`, and the build log says so.
 - A wrapped figure at the end of a page with no paragraph after it no longer stops the build, and one that waits for the next page follows the first paragraph there instead of the second.
-
-## 2.3.3
-
 - `caption-width` in `\myfigure`, `\myplot` and `\mytable` sets how wide one caption is: a length, or a fraction of the column. A small image can have a wide caption: `width=0.3, caption-width=0.8`.
-
-## 2.3.2
-
 - Links in the PDF preview work: a web address opens in your browser and a mail address in your mail app, and a reference, citation or footnote mark moves the preview to its place. Cmd-click (Ctrl-click on Windows) still finds the source of that spot.
 - The two example cards of the splash are in English and fill their space.
 - `\mytableofcontents` prints a table of contents: sections, subsections, appendices and the bibliography, with their pages and a link to each. `depth=1` or `depth=2` shortens it. It is in the toolbar under Structure, and its heading follows your section titles.
 - The bibliography and appendix headings start at the left margin, where the section numbers stand, instead of leaving room for a number. Where sections are centred, they stay centred.
 - The sample code behind the welcome page has the editor's own text size and line height, and follows them when you change them in Settings.
+- Selecting text in the PDF preview marks the text as it is printed: the highlight is as wide and high as each line, with no gaps and no strip at the left edge (DEF-129).
+- Select all in the PDF preview selects only the PDF, not the Terminal and the rest of the window, and Copy then takes every page, also those not scrolled to yet.
+- A paper width or height typed in another unit stays in it: type `17cm` in the Inspector and it shows 17 cm, while the report keeps millimetres.
+- A second click on a drop-down field closes its list, and lists and menus close when you click elsewhere.
+- Settings opens a little smaller, at 740 by 540; a size you set yourself is kept.
+- On forge-shell 2.7.33.
 
 ## 2.3.1
 

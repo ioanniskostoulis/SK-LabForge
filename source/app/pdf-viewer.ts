@@ -141,8 +141,6 @@ export class PdfViewer {
         },
         drawText: async (number, container) => {
           const page = await document.getPage(number);
-          // pdf.js gives each piece of text its size in points; app.css turns it into px with this.
-          container.style.setProperty("--total-scale-factor", String(point));
           await new TextLayer({ textContentSource: page.streamTextContent(), container, viewport: page.getViewport({ scale: point }) }).render();
           await this.addLinks(document, page, container);
         },
