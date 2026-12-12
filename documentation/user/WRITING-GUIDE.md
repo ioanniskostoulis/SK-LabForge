@@ -154,7 +154,7 @@ Add `bibliography` to the class line, or turn it on in the inspector. Put the en
 
 Cite with `\cite{atkins}` and write `\mybibliography` where the list belongs, normally before `\end{document}`.
 
-References are numbered. For Harvard, add `bib-style=harvard` beside `bibliography` on the class line; `apa`, `ieee`, `chem-acs` and `chem-rsc` work the same way. Harvard cites as (Atkins et al., 2014) and `apa` as (Atkins & de Paula, 2014); `chem-acs` and `chem-rsc` use a superscript number after the punctuation. To name the author in your sentence, write `\textcite{atkins}`.
+References are numbered. For Harvard, add `bib-style=harvard` beside `bibliography` on the class line; `apa`, `ieee`, `chem-acs` and `chem-rsc` work the same way. Harvard cites as (Atkins and de Paula, 2014) and `apa` as (Atkins & de Paula, 2014); `chem-acs` and `chem-rsc` use a superscript number after the punctuation. To name the author in your sentence, write `\textcite{atkins}`.
 
 ## Appendices
 

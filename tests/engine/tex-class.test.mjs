@@ -40,7 +40,7 @@ for (const name of ["report-two-column", "thesis-one-column", "caption-keys"]) {
 
 test("bib-style selects numbered, Harvard and APA references", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const styles = [["", /\[1\], \[2\]/], [", bib-style=harvard", /\(Zed et al\., 2020\), \(Adams, 2014\)[\s\S]*Yu/], [", bib-style=apa", /\(Zed & Yu, 2020\), \(Adams, 2014\)[\s\S]*Adams, A\. \(2014\)/]];
+  const styles = [["", /\[1\], \[2\]/], [", bib-style=harvard", /\(Zed and Yu, 2020\), \(Adams, 2014\)[\s\S]*Yu/], [", bib-style=apa", /\(Zed & Yu, 2020\), \(Adams, 2014\)[\s\S]*Adams, A\. \(2014\)/]];
   for (const [option, expected] of styles) {
     const folder = mkdtempSync(join(tmpdir(), "labforge-bibliography-"));
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
@@ -64,16 +64,16 @@ test("each reference style cites and lists as its guide says", { timeout: 600_00
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   const authors = count => Array.from({ length: count }, (_, index) => `Name${String.fromCharCode(65 + index)}, Al`).join(" and ");
-  const bib = `@article{z, author={Zed, Zoe and Yu, Yan}, title={Fast Reactions}, journal={Journal of Chemical Education}, shortjournal={J. Chem. Educ.}, volume={14}, pages={20--29}, month=mar, year={2023}}
+  const bib = `@article{z, author={Zed, Zoe and Yu, Yan}, title={Fast Reactions}, journal={Journal of Chemical Education}, shortjournal={J. Chem. Educ.}, doi={10.1000/z}, volume={14}, number={3}, pages={20--29}, month=mar, year={2023}}
 @article{a, author={Adams, Ann and Brown, Bo and Cole, Cy}, title={Slow Reactions}, journal={Nature Chemistry}, volume={12}, pages={1--9}, year={2021}}
 @article{m, author={${authors(22)}}, title={Many Hands}, journal={Nature Chemistry}, volume={13}, pages={1--9}, year={2022}}
 `;
   const superscript = [/First\.1 Again,1 then\. Both\.1,2 Range\.1–3/, /Zed and Yu1 , Adams et al\.2 and NameA et al\.3/, /Page\.1, p\.? 12/, /J\. Chem\. Educ\./];
   const styles = {
-    "chem-acs": [...superscript, /\(1\) Zed, Z\.; Yu, Y\./, /\(3\) NameA, A\. et al\./],
-    "chem-rsc": [...superscript, /\(1\) Z\. Zed and Y\. Yu/, /A\. NameU and A\. NameV/],
-    ieee: [/First \[1\]\. Again \[1\], then\. Both \[1\], \[2\]\. Range \[1\]–\[3\]\./, /Mar\. 2023/, /Zed and Yu \[1\], Adams et al\. \[2\]/, /\[1\] Z\. Zed and Y\. Yu, “Fast reactions,” J\. Chem\. Educ\./, /\[3\] A\. NameA et al\./],
-    harvard: [/First \(Zed et al\., 2023\)/, /Zed et al\. \(2023\), Adams et al\. \(2021\)/, /Adams, Ann, Bo Brown, and Cy Cole \(2021\)[\s\S]*and Al NameV \(2022\)[\s\S]*Zed, Zoe and Yan Yu \(2023\)/],
+    "chem-acs": [...superscript, /\(1\) Zed, Z\.; Yu, Y\. Fast Reactions\. J\. Chem\. Educ\. 2023, 14, 20–29\. DOI: 10\.1000\/z\./, /NameI, A\.; NameJ, A\.; et al\. Many Hands/],
+    "chem-rsc": [...superscript, /References 1 Z\. Zed and Y\. Yu, J\. Chem\. Educ\., 2023, 14, 20–29\. 2 A\. Adams/, /A\. NameU and A\. NameV/],
+    ieee: [/First \[1\]\. Again \[1\], then\. Both \[1\], \[2\]\. Range \[1\]–\[3\]\./, /Mar\. 2023\. doi: 10\.1000\/z/, /Zed and Yu \[1\], Adams et al\. \[2\]/, /\[1\] Z\. Zed and Y\. Yu, “Fast reactions,” J\. Chem\. Educ\./, /\[3\] A\. NameA et al\./],
+    harvard: [/First \(Zed and Yu, 2023\)/, /Zed and Yu \(2023\), Adams et al\. \(2021\)/, /Adams, A\., Brown, B\. and Cole, C\. \(2021\) ‘Slow Reactions’, Nature Chemistry, 12, pp\. 1–9\.[\s\S]*and NameV, A\. \(2022\)[\s\S]*Zed, Z\. and Yu, Y\. \(2023\) ‘Fast Reactions’, Journal of Chemical Education, 14\(3\), pp\. 20–29\. Available at: https ?: ?\/\/doi\.org\/10\.1000\/z\./],
     apa: [/First \(Zed & Yu, 2023\)\. Again \(Zed & Yu, 2023\), then\./, /Named Adams et al\. \(2021\), NameA et al\. \(2022\), and Zed and Yu \(2023\)/, /Page \(Zed & Yu, 2023, p\. 12\)/, /Adams, A\., Brown, B\., & Cole, C\. \(2021\)\. Slow reactions[\s\S]*… NameV, A\. \(2022\)[\s\S]*Zed, Z\./],
   };
   for (const [style, expected] of Object.entries(styles)) {
@@ -85,6 +85,10 @@ test("each reference style cites and lists as its guide says", { timeout: 600_00
     assert.equal(run.status, 0, run.stdout.slice(-1500));
     const text = spawnSync("pdftotext", ["-layout", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout.replace(/\s+/g, " ");
     for (const pattern of expected) assert.match(text, pattern, style);
+    if (spawnSync("pdffonts", ["-v"]).error) continue;
+    // Bold is the heading, the ACS year and the RSC volume; numbers and DOIs use the text font.
+    const fonts = spawnSync("pdffonts", [join(folder, "main.pdf")], { encoding: "utf8" }).stdout;
+    assert.doesNotMatch(fonts, /DejaVu/, style);
   }
 });
 

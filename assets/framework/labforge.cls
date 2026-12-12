@@ -135,15 +135,18 @@
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{calc}
 \iflf@bibliography
-  % harvard is author-year: the first author et al. in the text, every author in the list, which is sorted by name. Numbered styles list in citation order; others sort as they define.
+  % harvard is author-year: one or two authors in the text and et al. from three, every author in the list, which is sorted by name. Numbered styles list in citation order; others sort as they define.
   \ExplSyntaxOn
   \str_if_eq:onTF \lf@bibstyle { harvard }
-    { \tl_gset:Nn \lf@bibopts { style=authoryear, date=year, sorting=nyt, useprefix=true, maxcitenames=1, uniquelist=false, maxbibnames=99 } }
+    { \tl_gset:Nn \lf@bibopts { style=authoryear, date=year, sorting=nyt, useprefix=true, giveninits=true, uniquename=init, maxcitenames=2, mincitenames=1, uniquelist=false, maxbibnames=99 } }
     {
       % ieee-comp joins three or more numbers in a row: [1]–[3].
       \str_if_eq:onTF \lf@bibstyle { ieee }
         { \tl_gset:Nn \lf@bibopts { bibstyle=ieee, citestyle=ieee-comp } }
         { \tl_gset:Ne \lf@bibopts { style= \lf@bibstyle } }
+      % ACS gives the DOI and names ten authors before et al.; RSC leaves out article titles and numbers its list 1, 2, 3.
+      \str_if_eq:onT \lf@bibstyle { chem-acs } { \tl_gput_right:Nn \lf@bibopts { , doi=true, urldate=iso, seconds=true, maxbibnames=10, minbibnames=10 } }
+      \str_if_eq:onT \lf@bibstyle { chem-rsc } { \tl_gput_right:Nn \lf@bibopts { , articletitle=false, biblabel=plain } }
       \clist_if_in:noT
         { numeric, numeric-comp, numeric-verb, ieee, chem-acs, chem-angew, chem-biochem, chem-rsc, nature, science, phys }
         \lf@bibstyle
@@ -187,6 +190,45 @@
   \ifboolexpr{ test {\ifdefstring{\lf@bibstyle}{ieee}} or test {\ifdefstring{\lf@bibstyle}{chem-acs}} or test {\ifdefstring{\lf@bibstyle}{chem-rsc}} }{%
     \AtEveryBibitem{\iffieldundef{shortjournal}{}{%
       \savefield{shortjournal}{\lf@shortjournal}\restorefield{journaltitle}{\lf@shortjournal}\clearfield{journalsubtitle}}}}{}
+  % DOIs and web addresses are set in the text font. IEEE writes doi: in small letters; ACS writes "; et al." after ten
+  % authors and starts the DOI as a sentence of its own.
+  \AtBeginBibliography{\urlstyle{same}}
+  \ifdefstring{\lf@bibstyle}{ieee}{%
+    \DeclareFieldFormat{doi}{doi\addcolon\space
+      \ifhyperref{\href{https://doi.org/#1}{\nolinkurl{#1}}}{\nolinkurl{#1}}}}{}
+  \ifdefstring{\lf@bibstyle}{chem-acs}{%
+    \renewbibmacro*{name:andothers}{%
+      \ifboolexpr{ test {\ifnumequal{\value{listcount}}{\value{liststop}}} and test \ifmorenames }
+        {\ifnumgreater{\value{liststop}}{1}{\addsemicolon\space}{\printdelim{andothersdelim}}\bibstring{andothers}}{}}%
+    \renewbibmacro*{doi+eprint+url}{%
+      \iftoggle{bbx:doi}{\setunit{\addperiod\space}\printfield{doi}\newunit\newblock}{}%
+      \iftoggle{bbx:eprint}{\usebibmacro{eprint}\newunit\newblock}{}%
+      \iftoggle{bbx:url}{\usebibmacro{url+urldate}}{}}}{}
+  % The Harvard list follows Cite Them Right: Patel, A. and Lee, B. (2023) ‘Title’, Journal, 14(3), pp. 20–29.
+  \ifdefstring{\lf@bibstyle}{harvard}{%
+    \DeclareNameAlias{sortname}{family-given}%
+    \DefineBibliographyExtras{english}{\let\finalandcomma\empty}%
+    \DefineBibliographyStrings{english}{edition = {edn\adddot}}%
+    \DeclareDelimFormat[bib]{nametitledelim}{\addspace}%
+    \DeclareFieldFormat[article,inbook,incollection,inproceedings]{title}{\textquoteleft #1\textquoteright}%
+    \DeclareFieldFormat[thesis]{title}{\mkbibemph{#1}}%
+    \DeclareFieldFormat[article]{number}{\mkbibparens{#1}}%
+    \DeclareFieldFormat{url}{Available at\addcolon\space\url{#1}}%
+    \renewbibmacro*{urldate}{\printtext[parens]{Accessed\addcolon\space
+      \iffieldundef{urlday}{}{\stripzeros{\thefield{urlday}}\space}%
+      \iffieldundef{urlmonth}{}{{\let\abx@bibmonth\biblstring\mkbibmonth{\thefield{urlmonth}}}\space}\thefield{urlyear}}}%
+    \DeclareFieldFormat{doi}{Available at\addcolon\space
+      \ifhyperref{\href{https://doi.org/#1}{\nolinkurl{https://doi.org/#1}}}{\nolinkurl{https://doi.org/#1}}}%
+    \AtEveryBibitem{\ifentrytype{article}{\renewcommand*{\newunitpunct}{\addcomma\space}}{}}%
+    \renewbibmacro*{in:}{\ifentrytype{article}{}{\setunit{\addcomma\space}\printtext{\bibstring{in}\intitlepunct}}}%
+    \renewcommand*{\intitlepunct}{\addspace}%
+    \renewbibmacro*{volume+number+eid}{%
+      \setunit*{\addcomma\space}\printfield{volume}\printfield{number}%
+      \setunit{\addcomma\space}\printfield{eid}}%
+    \renewbibmacro*{doi+eprint+url}{%
+      \iftoggle{bbx:doi}{\setunit{\addperiod\space}\printfield{doi}\newunit\newblock}{}%
+      \iftoggle{bbx:eprint}{\usebibmacro{eprint}\newunit\newblock}{}%
+      \iftoggle{bbx:url}{\usebibmacro{url+urldate}}{}}}{}
   \IfFileExists{references.bib}{\addbibresource{references.bib}}{\addbibresource{data/references.bib}}
   % A key that is not in the .bib file prints ?? in bold, like an undefined \ref, instead of the key itself.
   \protected\def\abx@missing#1{\mbox{\reset@font\bfseries ??}}
@@ -3057,21 +3099,32 @@
 \iflf@bibliography
   \ExplSyntaxOn
   \defbibheading { bibliography } [ \lf_heading_text:n { references } ] { \lf_heading_kind:nn { plain } {#1} }
-  % Numbered styles hang their numbers at the margin; author-year styles such as harvard and apa hang each entry.
+  % numeric, the report's own style, hangs its numbers at the margin and starts each entry at the indent. The other
+  % numbered styles keep their wrapped lines clear of the number; author-year styles such as harvard and apa hang each entry.
   % Alphabetic styles keep their own list.
   \iftoggle {blx@labelnumber}
   {
     \defbibenvironment { bibliography }
       {
         \list
-          { \textbf { \printtext [ labelnumberwidth ] { \printfield { labelprefix } \printfield { labelnumber } } } }
+          { \printtext [ labelnumberwidth ] { \printfield { labelprefix } \printfield { labelnumber } } }
           {
             \setlength \topsep { 0pt }
             \setlength \partopsep { 0pt }
-            \setlength \labelwidth { \l_lf_indent_dim }
-            \setlength \labelsep { 0pt }
-            \setlength \leftmargin { 0pt }
-            \setlength \itemindent { \l_lf_indent_dim }
+            \clist_if_in:noTF { numeric, numeric-comp, numeric-verb } \lf@bibstyle
+              {
+                \setlength \labelwidth { \l_lf_indent_dim }
+                \setlength \labelsep { 0pt }
+                \setlength \leftmargin { 0pt }
+                \setlength \itemindent { \l_lf_indent_dim }
+              }
+              {
+                \setlength \labelwidth { \labelnumberwidth }
+                \setlength \labelsep { \biblabelsep }
+                \setlength \leftmargin { \labelwidth }
+                \addtolength \leftmargin { \labelsep }
+                \setlength \itemindent { 0pt }
+              }
             \setlength \itemsep { 0pt }
             \setlength \parsep { 0pt }
             \setlength \parskip { 0pt }

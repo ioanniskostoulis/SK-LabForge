@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.2
+
+- Harvard names both authors when there are two, as in (Patel and Lee, 2024), and writes et al. from three. Its list follows *Cite Them Right*: Patel, A. and Lee, B. (2023) ‘Title’, *Journal*, 14(3), pp. 20–29.
+- Numbers in the reference list are in the normal font, not bold, and DOIs use the text font. In IEEE, ACS and RSC lists wrapped lines start beside the number, not under it.
+- RSC lists number 1, 2, 3 without brackets and leave out article titles, with the DOI only when an entry has no page numbers.
+- ACS lists include the DOI and name ten authors before et al.
+
 ## 2.3.1
 
 - ACS and RSC references are cited with superscript numbers after the full stop or comma, not with [1]. `\textcite{key}` writes the author with the number, and page numbers are kept.
