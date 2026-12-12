@@ -28,6 +28,8 @@ test("the figures family lists the report's graphics, plots and tables by their 
 test("search finds commands by name first, then by description, and files by name", () => {
   assert.equal(searchCommands("form")[0].label, "\\myformula");
   assert.equal(searchCommands("\\mysec")[0].label, "\\mysection");
+  assert.deepEqual(searchCommands("\\mytable").slice(0, 2).map(hit => hit.label), ["\\mytable", "\\mytableofcontents"]);
+  assert.equal(searchCommands("contents").find(hit => hit.label === "\\mytableofcontents")?.category, "Structure");
   assert.ok(searchCommands("bibliography").some(hit => hit.label === "\\mybibliography"));
   assert.ok(searchCommands("image").some(hit => hit.label === "\\myfigure"));
   assert.ok(searchCommands("decay", files).some(hit => hit.label === "\\myplot{decay.tex}"));

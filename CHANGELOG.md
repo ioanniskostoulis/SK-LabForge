@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.2
+
+- Links in the PDF preview work: a web address opens in your browser and a mail address in your mail app, and a reference, citation or footnote mark moves the preview to its place. Cmd-click (Ctrl-click on Windows) still finds the source of that spot.
+- The two example cards of the splash are in English and fill their space.
+- `\mytableofcontents` prints a table of contents: sections, subsections, appendices and the bibliography, with their pages and a link to each. `depth=1` or `depth=2` shortens it. It is in the toolbar under Structure, and its heading follows your section titles.
+- The bibliography and appendix headings start at the left margin, where the section numbers stand, instead of leaving room for a number. Where sections are centred, they stay centred.
+- The sample code behind the welcome page has the editor's own text size and line height, and follows them when you change them in Settings.
+
 ## 2.3.1
 
 - In the desktop app **Settings** opens in a window of its own, which you can move and resize and which keeps its size and place. A double-click on its title bar returns it to its default size. A wider window shows more of a long Terminal command.

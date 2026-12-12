@@ -53,6 +53,7 @@ The result is an ordinary `.tex` file that you may edit. When the spreadsheet ch
 
 - **Build PDF** (in the inspector or the Document menu) builds `main.pdf`. The same key cancels a running build.
 - **Preview PDF** shows it beside the text. **View › PDF follows cursor** keeps your line in view, and **Document › Show in PDF** jumps to it.
+- Click a link in the preview to follow it: web and mail addresses open outside LabForge, references and citations move the preview to their place.
 - **Document › Build on save** builds whenever you save.
 - Problems appear in **Messages**; click one to go to its line.
 - **Open PDF** and **Show PDF in Finder** (File Explorer on Windows) hand the PDF to you.

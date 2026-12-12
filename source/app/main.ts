@@ -1654,6 +1654,13 @@ function welcomeSketch(): HTMLElement {
   backdrop.append(sketch);
   return backdrop;
 }
+/** Gives the backdrop the editor's stored text size and line height, as every editor sets them on itself. */
+function sizeWelcome(): void {
+  const { fontSize, lineHeight } = editorPreferences.get();
+  const sketch = document.querySelector<HTMLElement>(".empty-sketch");
+  sketch?.style.setProperty("--editor-size", `${fontSize}px`);
+  sketch?.style.setProperty("--editor-leading", String(lineHeight));
+}
 /** Tells the backdrop where the welcome title, buttons and hint are (`--welcome-box-*`, in px from its top left), so its fade is measured from them and not from the page. */
 function trackWelcomeBox(welcome: HTMLElement, backdrop: HTMLElement): void {
   const measure = (): void => {
@@ -1760,8 +1767,10 @@ async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
   if (welcome) { const backdrop = welcomeSketch(); welcome.prepend(backdrop); trackWelcomeBox(welcome, backdrop); }
   setupInsertTools();
   moveEditorSize();
+  sizeWelcome();
   refreshMenu();
   editorPreferences.subscribe(configureEditors);
+  editorPreferences.subscribe(sizeWelcome);
   frame.store.onSettingsChange(() => editor.refreshDiagnosticColors());
   // Plot colours chosen before the frame kept them move once into the frame's settings.
   if (oldPlotColours) frame.store.updateSettings({ dataPalette: oldPlotColours });

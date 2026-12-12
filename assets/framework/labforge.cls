@@ -27,6 +27,7 @@
 %            rows split by \\ are aligned math with \ce{...}, one number
 %   \mysection [label=]{title}               also \mysubsection, \mysubsubsection
 %   \myappendix[label=]{title}               Appendix A, Appendix B, ... after the sections
+%   \mytableofcontents[depth=]               every heading with its page; depth 1 to 3 (3)
 %
 %   label    reference name; graphics, plots and tables default to the file name
 %   caption  caption text; a figure, plot or table without one has no number
@@ -576,6 +577,7 @@
     submitted  = Date~of~submission:,
     supervisor = Supervisor:,
     references = References,
+    contents   = Table~of~Contents,
   }
 \prop_const_from_keyval:Nn \c_lf_text_greek_prop
   {
@@ -598,6 +600,7 @@
     submitted  = Ημερομηνία~παράδοσης~της~αναφοράς:,
     supervisor = Επιβλέπων:,
     references = Βιβλιογραφία,
+    contents   = Πίνακας~Περιεχομένων,
   }
 \prop_new:N \g_lf_text_prop
 \prop_gset_eq:Nc \g_lf_text_prop { c_lf_text_ \lf@language _prop }
@@ -2854,7 +2857,16 @@
         \str_if_eq_p:ee { \text_uppercase:n {#1} } { \text_expand:n {#1} }
         && ! \str_if_eq_p:ee { \text_lowercase:n {#1} } { \text_expand:n {#1} }
       }
+    % The contents come before the first section, so they learn its capitals from the previous run.
+    \bool_if:NF \g_lf_caps_written_bool
+      {
+        \bool_gset_true:N \g_lf_caps_written_bool
+        \bool_if:NT \g_lf_heading_caps_bool
+          { \iow_now:Ne \@auxout { \token_to_str:N \lf@headingcaps } }
+      }
   }
+\bool_new:N \g_lf_caps_written_bool
+\cs_new_protected:Npn \lf@headingcaps { \bool_gset_true:N \g_lf_heading_caps_bool }
 
 \cs_new_protected:Npn \lf_heading:nnn #1#2#3   % level 1 to 3, counter, title
   {
@@ -2900,17 +2912,20 @@
         { \bool_lazy_and_p:nn { \l_lf_section_center_bool } { \int_compare_p:nNn {#1} = { 1 } } }
         { \centering }
       \addfontfeatures { LetterSpace = -2.0 }
+      % The bookmark's anchor stays on the heading's page.
+      \nobreak
       \noindent
-      % References and appendices are set like a section, with the space of the number left empty. With
-      % section-numbers off no heading has a number, so all of them start at the margin.
+      \lf_toc_entry:nn {#1} {#3}
+      % A heading without a number of its own (References, an appendix, any heading with section-numbers
+      % off) starts at the margin, where the numbers of the others stand.
       \bool_if:NTF \l_lf_section_hang_bool
         {
           \bool_if:NT \l_lf_heading_number_bool
             {
               \makebox [ 0pt ] [ l ]
                 { \addfontfeatures { LetterSpace = 0.0 } \textbf { \l_lf_heading_number_tl } }
+              \hspace* { \l_lf_indent_dim }
             }
-          \bool_if:NT \l_lf_section_numbers_bool { \hspace* { \l_lf_indent_dim } }
           \textbf { \l_lf_heading_prefix_tl #3 }
         }
         {
@@ -2961,6 +2976,107 @@
   {
     \lf_keys:nnn { mysubsubsection } { label } {#1}
     \lf_heading:nnn { 3 } { subsubsection } {#2}
+  }
+
+
+% ========================================
+% CONTENTS
+% ========================================
+% Every heading writes its level, number, title, page and link target to the
+% .toc file, from inside its own line, so the page is the one it is printed on.
+% \mytableofcontents prints them from the previous run; its own heading is not
+% one of them.
+\bool_new:N \l_lf_toc_skip_bool
+\cs_new_protected:Npn \lf_toc_entry:nn #1#2   % level, title
+  {
+    \bool_if:NF \l_lf_toc_skip_bool
+      {
+        \addtocontents { toc }
+          {
+            \protect \lf@tocline {#1}
+              { \bool_if:NT \l_lf_heading_number_bool { \l_lf_heading_number_tl } }
+              { \l_lf_heading_prefix_tl #2 }
+              { \thepage }
+              { lfheading. \int_use:N \g_lf_heading_int . \int_eval:n { #1 - 1 } }
+          }
+      }
+  }
+
+% The widest number of each level, so the titles of a level start together.
+\dim_new:N \g_lf_toc_i_dim
+\dim_new:N \g_lf_toc_ii_dim
+\dim_new:N \g_lf_toc_iii_dim
+\dim_new:N \l_lf_toc_number_dim
+\dim_new:N \g_lf_toc_indent_dim
+\cs_new_protected:Npn \lf_toc_measure:nnnnn #1#2#3#4#5
+  {
+    \tl_if_blank:nF {#2}
+      {
+        \hbox_set:Nn \l_tmpa_box {#2}
+        \dim_gset:cn { g_lf_toc_ \int_to_roman:n {#1} _dim }
+          { \dim_max:vn { g_lf_toc_ \int_to_roman:n {#1} _dim } { \box_wd:N \l_tmpa_box + 0.6em } }
+      }
+  }
+\cs_generate_variant:Nn \dim_max:nn { v }
+
+\cs_new_protected:Npn \lf@tocline #1#2#3#4#5   % level, number, title, page, target
+  {
+    \int_compare:nNnF {#1} > { \c@tocdepth }
+      { \lf_toc_line:nnnnn {#1} {#2} {#3} {#4} {#5} }
+  }
+\cs_new_protected:Npn \lf_toc_line:nnnnn #1#2#3#4#5
+  {
+    \par
+    \group_begin:
+      \dim_set:Nn \g_lf_toc_indent_dim
+        {
+          \bool_if:NTF \l_lf_section_numbers_bool
+            {
+              \int_compare:nNnT {#1} > { 1 } { \g_lf_toc_i_dim }
+              \int_compare:nNnT {#1} > { 2 } { + \g_lf_toc_ii_dim }
+              \int_compare:nNnT {#1} = { 1 } { 0pt }
+            }
+            { 1.5em * \int_eval:n { #1 - 1 } }
+        }
+      \dim_set:Nn \l_lf_toc_number_dim
+        { \tl_if_blank:nTF {#2} { 0pt } { \use:c { g_lf_toc_ \int_to_roman:n {#1} _dim } } }
+      \cs_set_protected:Npn \\ { \c_space_tl }
+      \skip_set:Nn \leftskip { \g_lf_toc_indent_dim + \l_lf_toc_number_dim }
+      % A long title wraps before the page numbers; its last line runs out to them.
+      \skip_set:Nn \rightskip { 2.55em plus 1fil }
+      \skip_set:Nn \parfillskip { -2.55em }
+      \noindent
+      \tl_if_blank:nF {#2}
+        { \skip_horizontal:n { - \l_lf_toc_number_dim } \makebox [ \l_lf_toc_number_dim ] [ l ] {#2} }
+      \hyperlink {#5} {#3}
+      \nobreak \tex_leaders:D \hbox:n { $ \m@th \mkern 1mu . \mkern 1mu $ } \hfill
+      \nobreak \makebox [ 1.55em ] [ r ] { \hyperlink {#5} {#4} }
+      \par
+    \group_end:
+  }
+
+\keys_define:nn { labforge / contents }
+  {
+    depth .choices:nn = { 1, 2, 3 } { \int_gset:Nn \c@tocdepth { \l_keys_choice_tl } },
+    unknown .code:n = { \msg_warning:nnnV { labforge } { unused-key } { mytableofcontents } \l_keys_key_str },
+  }
+\cs_generate_variant:Nn \msg_warning:nnnn { nnnV }
+
+\NewDocumentCommand \mytableofcontents { O{} }
+  {
+    \keys_set:nn { labforge / contents } {#1}
+    \bool_set_true:N \l_lf_toc_skip_bool
+    \lf_heading_kind:nn { plain } { \lf_heading_text:n { contents } }
+    \bool_set_false:N \l_lf_toc_skip_bool
+    % The lines are not body paragraphs, whose count the floating blocks go by.
+    \bool_gset_true:N \g_lf_in_block_bool
+    \group_begin:
+      \cs_set_eq:NN \lf_toc_line:nnnnn \lf_toc_measure:nnnnn
+      \vbox_set:Nn \l_tmpb_box { \makeatletter \file_if_exist_input:n { \c_sys_jobname_str .toc } }
+    \group_end:
+    \@starttoc { toc }
+    \par
+    \bool_gset_false:N \g_lf_in_block_bool
   }
 
 

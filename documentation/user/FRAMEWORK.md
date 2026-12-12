@@ -28,7 +28,7 @@ A report's styles live in `.settings.tex`, next to `main.tex`. The class supplie
 
 The `bibliography` option makes the class load biblatex and read `references.bib`, so `\cite{key}` works and latexmk runs biber. Without the option no bibliography tool runs and `\mybibliography` prints nothing. The list is printed where `\mybibliography` (or `\printbibliography`, the same thing) is written: before `\end{document}` for a list across the page, or inside `multicols` for a list in the columns. With the option on and no list written, the build warns. Entries stay in English under a Greek main language.
 
-The list's heading looks like a `\mysection` without its number, and is in capitals when your section titles are. `bib-style` on the class line chooses how references look, for example `\documentclass[bibliography, bib-style=harvard]{.labforge}`.
+The list's heading looks like a `\mysection` without its number: it starts at the left margin, or is centred when `section-center` centres the sections. It is in capitals when your section titles are. `bib-style` on the class line chooses how references look, for example `\documentclass[bibliography, bib-style=harvard]{.labforge}`.
 
 | `bib-style` | In the text | The list |
 |---|---|---|
@@ -59,12 +59,15 @@ Every command has the form `\my<thing>[keys]{content}` and uses the same key nam
 | `\myreaction` | mhchem formula, numbered R1, R2…; with `\\` the rows are aligned math with the chemistry in `\ce{…}`, `&` aligning them (a ΔH row under the reaction, say) and one number on the last row | `label`, `place` |
 | `\mysection`, `\mysubsection`, `\mysubsubsection` | title | `label` |
 | `\myappendix` | title; printed as Appendix A, Appendix B (Παράρτημα Α, Β in Greek) | `label` |
+| `\mytableofcontents` | none | `depth` |
 | `\myreport` | none | `header`, `title`, `author`, `conducted`, `submitted`, `institution` |
 | `\mythesis` | none | `title`, `subtitle`, `author`, `email`, `orcid`, `degree`, `supervisor`, `institution`, `place`, `date` |
 | `\mylineskip`, `\mytoday` | none | none |
 | `\mybibliography` | none | none |
 
-Appendices go after the last section. Their heading looks like a `\mysection` without its number, with the word Appendix in capitals when your section titles are. A `\mysubsection` in one is numbered A.I, and where equations, figures and tables are numbered by section they become A.1, A.2. `\myref` writes Appendix A.
+`\mytableofcontents` prints a table of contents where it is written: every `\mysection`, `\mysubsection`, `\mysubsubsection` and `\myappendix`, and the bibliography, each with its page and linked to its heading. `depth=1` lists sections only, `depth=2` adds subsections; the default is `3`. Its heading, Table of Contents (Πίνακας Περιεχομένων in Greek), is placed like the bibliography's and is in capitals when your first section title is. With `section-numbers = false` the list has no numbers either. The entries come from the previous run, as references do; latexmk reruns by itself. For a list across the page, write it before `\begin{multicols}`.
+
+Appendices go after the last section. Their heading is placed like the bibliography's, at the left margin or centred, with the word Appendix in capitals when your section titles are. A `\mysubsection` in one is numbered A.I, and where equations, figures and tables are numbered by section they become A.1, A.2. `\myref` writes Appendix A.
 
 Keys:
 

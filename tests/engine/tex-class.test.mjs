@@ -118,7 +118,7 @@ See \myref{raw}; \myref{raw, more}; \myref{eq}.
   }
 });
 
-test("the bibliography and appendix headings are set like a section, capitals included, without its number", { timeout: 300_000 }, t => {
+test("the bibliography and appendix headings start where the section numbers do, capitals included", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   for (const [language, section, references, appendix] of [["english", "Results", "References", "Appendix"], ["english", "RESULTS", "REFERENCES", "APPENDIX"], ["greek", "ΜΕΘΟΔΟΣ", "ΒΙΒΛΙΟΓΡΑΦΙΑ", "ΠΑΡΑΡΤΗΜΑ"]]) {
@@ -137,7 +137,34 @@ test("the bibliography and appendix headings are set like a section, capitals in
     assert.equal(run.status, 0, run.stdout.slice(-1500));
     const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
     const left = word => Number(new RegExp(`xMin="([\\d.]+)"[^>]*>${word}<`).exec(html)?.[1]);
-    for (const word of [references, appendix]) assert.ok(Math.abs(left(word) - left(section)) < 1, `${word} at ${left(word)}, ${section} at ${left(section)}`);
+    for (const word of [references, appendix]) assert.ok(Math.abs(left(word) - left("I\\.")) < 1.5, `${word} at ${left(word)}, the number at ${left("I\\.")}`);
+    assert.ok(left(section) > left("I\\.") + 10, "a numbered section still hangs its number");
+  }
+});
+
+test("the bibliography and appendix headings are centred when the sections are", { timeout: 120_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const folder = mkdtempSync(join(tmpdir(), "labforge-centred-heading-"));
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
+  writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=english]{.labforge}
+\labforgesetup{section-hang=false, section-center=true}
+\begin{document}
+\mysection{Results}
+\cite{z}
+\mybibliography
+\myappendix{Rawdata}
+\end{document}
+`);
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
+  assert.equal(run.status, 0, run.stdout.slice(-1500));
+  const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+  const edges = word => { const box = new RegExp(`xMin="([\\d.]+)"[^>]*xMax="([\\d.]+)"[^>]*>${word}<`).exec(html); return [Number(box?.[1]), Number(box?.[2])]; };
+  const width = Number(/<page width="([\d.]+)"/.exec(html)?.[1]);
+  for (const [first, last] of [["I\\.", "Results"], ["References", "References"], ["Appendix", "Rawdata"]]) {
+    const middle = (edges(first)[0] + edges(last)[1]) / 2;
+    assert.ok(Math.abs(middle - width / 2) < 2, `${first} … ${last} is centred at ${middle} of ${width}`);
   }
 });
 
@@ -566,5 +593,52 @@ test("table columns take widths in brackets, wrap on the line grid, and natural 
   if (!spawnSync("pdftotext", ["-v"]).error) {
     const text = spawnSync("pdftotext", ["-raw", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout.replace(/\s+/g, " ");
     assert.ok(text.split("Sample Mass Note").length > 2, "the long weighted table repeats its header on the next page");
+  }
+});
+
+test("the table of contents lists every heading with the page it is on, in the report's language and capitals", { timeout: 600_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const sentence = "The absorbance of the solution follows the law over the range, and the slope gives the absorptivity of the salt. ";
+  // Texts of different lengths put some headings at the very end and the very start of a page.
+  const sections = Array.from({ length: 24 }, (_, index) => `\\mysection{Part${index}x}\n${sentence.repeat(5 + index % 7)}\n\\mysubsection{Inner${index}x}\n${sentence.repeat(4 + index % 5)}`).join("\n");
+  for (const { language, setup = "", options = "", columns, first = "Opening", heading, has = [], lacks = [] } of [
+    { language: "english", heading: "Table of Contents", has: [/I\. Opening/, /References/, /Appendix A\. Rawdata/, /A\.I\. Deep/] },
+    { language: "english", columns: true, options: "[depth=1]", heading: "Table of Contents", has: [/References/], lacks: [/Inner0x/] },
+    { language: "greek", setup: "section-numbers=false", first: "OPENING", heading: "ΠΙΝΑΚΑΣ ΠΕΡΙΕΧΟΜΕΝΩΝ", has: [/Βιβλιογραφία/], lacks: [/I\. OPENING/] },
+  ]) {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-contents-"));
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
+    writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=${language}, paper-size=150mm x 120mm]{.labforge}
+\labforgesetup{margin=12mm, line-spread=1.1${setup ? `, ${setup}` : ""}}
+\begin{document}
+\mytableofcontents${options}
+\newpage
+${columns ? "\\begin{multicols}{2}" : ""}
+\mysection{${first}}
+\cite{z}
+${sections}
+\mybibliography
+\myappendix{Rawdata}
+\mysubsection{Deep}
+Text.
+${columns ? "\\end{multicols}" : ""}
+\end{document}
+`);
+    const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 180_000 });
+    assert.equal(run.status, 0, run.stdout.slice(-1500));
+    assert.deepEqual(problems(readFileSync(join(folder, "main.log"), "utf8")), []);
+    const pages = spawnSync("pdftotext", ["-layout", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout.split("\f");
+    const start = pages.findIndex(page => page.includes(first) && !page.includes(" . . "));
+    const list = pages.slice(0, start).join("\n").replace(/[ \t]+/g, " ");
+    assert.ok(list.includes(heading), `${heading} in ${list.slice(0, 200)}`);
+    assert.doesNotMatch(list, new RegExp(`${heading} \\.`), "the list leaves itself out");
+    for (const pattern of has) assert.match(list, pattern);
+    for (const pattern of lacks) assert.doesNotMatch(list, pattern);
+    for (const name of [first, ...Array.from({ length: 24 }, (_, index) => [`Part${index}x`, ...(options ? [] : [`Inner${index}x`])]).flat(), "Rawdata"]) {
+      const listed = Number(new RegExp(`${name}[ .]+(\\d+)`).exec(list)?.[1]);
+      assert.equal(listed, pages.findIndex((page, index) => index >= start && page.includes(name)) + 1, `${name} in the ${language} list`);
+    }
   }
 });

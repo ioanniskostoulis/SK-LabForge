@@ -29,6 +29,7 @@ import type { GeneratorSettings } from "../engine/generators";
 import { previewGenerated } from "../engine/generated-preview";
 import { sheetNames } from "../engine/spreadsheets";
 import { presetNames } from "../app/document-class";
+import { isOutsideLink } from "../app/pdf-links";
 import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
 import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
@@ -241,10 +242,10 @@ function createWindow(): void {
       pendingFile = null;
     }
   });
-  // Settings opens in a window of its own. Links in the Help dialogs (About, Licenses) open with target="_blank": web
-  // links go to the default browser, and any other address is refused.
+  // Settings opens in a window of its own. Links in the Help dialogs (About, Licenses) and in the PDF preview open with
+  // target="_blank": web links go to the default browser, mail links to the mail app, and any other address is refused.
   installSettingsWindow(window, { platform: process.platform, ipc: ipcMain, screen, boundsFile: path.join(app.getPath("userData"), "settings-window.json"),
-    openExternal: url => { if (/^https?:\/\//i.test(url)) void shell.openExternal(url); } });
+    openExternal: url => { if (isOutsideLink(url)) void shell.openExternal(url); } });
   // CI launch check: FORGE_CAPTURE names a PNG to write once the page has loaded and settled.
   const capture = process.env.FORGE_CAPTURE;
   if (capture) {

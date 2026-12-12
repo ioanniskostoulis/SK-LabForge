@@ -1,14 +1,17 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { createBarButton } from "forge-shell/app/controls";
-import { setTip } from "forge-shell/app/tips";
+import { MAX_TIP_LENGTH, setTip } from "forge-shell/app/tips";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { createViewHeader } from "forge-shell/app/view-header";
-import { GlobalWorkerOptions, TextLayer, getDocument } from "pdfjs-dist";
+import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
+import { destinationPoint, pdfLinks } from "./pdf-links";
 import { PreviewStage, type PdfPreview, type PdfViewState } from "forge-shell/app/preview-stage";
 
 GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url).href;
 /** CSS px to a PDF point. */
 const point = 96 / 72;
+/** The line outlined where a link inside the PDF leads, in points. */
+const LINK_LINE = 18;
 
 /** The report's PDF in the right tile, on the shell's PreviewStage; the view is kept per report by the caller. */
 export class PdfViewer {
@@ -106,12 +109,48 @@ export class PdfViewer {
         drawText: async (number, container) => {
           const page = await document.getPage(number);
           await new TextLayer({ textContentSource: page.streamTextContent(), container, viewport: page.getViewport({ scale: point }) }).render();
+          await this.addLinks(document, page, container);
         },
         onPointClick: at => this.onSource?.(at.page, at.x, at.y),
         onPageChange: () => this.updateControls(),
         onViewChange: () => { this.updateControls(); const view = this.stage.pdfView(); if (view) this.onChange?.(view); },
         close: () => { void task.destroy(); } };
     } catch (error) { void task.destroy(); throw error; }
+  }
+
+  /** Lay the page's links over its text, where the stage takes a press as the text's and does not pan. */
+  private async addLinks(document: PDFDocumentProxy, page: PDFPageProxy, container: HTMLElement): Promise<void> {
+    const viewport = page.getViewport({ scale: point });
+    for (const { rect, url, dest } of pdfLinks(await page.getAnnotations())) {
+      const [x1, y1] = viewport.convertToViewportPoint(rect[0], rect[1]), [x2, y2] = viewport.convertToViewportPoint(rect[2], rect[3]);
+      const link = window.document.createElement("a");
+      link.className = "pdf-link"; link.draggable = false;
+      // Focus would scroll the stage, which moves its pages itself.
+      link.tabIndex = -1;
+      Object.assign(link.style, { left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` });
+      // The desktop's window handler opens the address in the default browser or mail app.
+      if (url) { link.href = url; link.target = "_blank"; link.rel = "noreferrer"; setTip(link, url.length > MAX_TIP_LENGTH ? `${url.slice(0, MAX_TIP_LENGTH - 1)}…` : url); }
+      link.addEventListener("click", event => {
+        // ⌘-click still finds the source of that spot.
+        if (event.metaKey || event.ctrlKey) event.preventDefault();
+        else if (dest) void this.followLink(document, dest);
+      });
+      container.append(link);
+    }
+  }
+
+  /** Move to the place in the document a link leads to, and outline the line there. */
+  private async followLink(document: PDFDocumentProxy, dest: string | unknown[]): Promise<void> {
+    try {
+      const place = typeof dest === "string" ? await document.getDestination(dest) : dest;
+      if (!place) return;
+      const number = typeof place[0] === "number" ? place[0] + 1 : await document.getPageIndex(place[0] as Parameters<PDFDocumentProxy["getPageIndex"]>[0]) + 1;
+      const { x, y } = destinationPoint(place);
+      if (y === null) { this.stage.goToPage(number); return; }
+      const viewport = (await document.getPage(number)).getViewport({ scale: 1 });
+      const [left, top] = viewport.convertToViewportPoint(x ?? 0, y);
+      this.reveal(number, left, top, Math.max(LINK_LINE, viewport.width - 2 * left), LINK_LINE);
+    } catch { /* A destination the PDF lacks, or a PDF closed meanwhile, leads nowhere. */ }
   }
 
   private updateControls(): void {

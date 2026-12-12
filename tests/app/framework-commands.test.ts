@@ -81,3 +81,10 @@ test("a nominative article before \\myref chooses [nom]", () => {
   assert.ok(complete("ο \\myre")!.options.some(option => option.label === "\\myref[nom]{}"));
   assert.ok(complete("στον \\myre")!.options.some(option => option.label === "\\myref{}"));
 });
+
+test("\\mytable is offered before \\mytableofcontents, which takes a depth", () => {
+  const names = complete("\\mytab")!.options.map(item => item.label.replace(/^\\|[{[].*$/g, ""));
+  assert.ok(names.indexOf("mytable") >= 0 && names.indexOf("mytable") < names.indexOf("mytableofcontents"), names.join(" "));
+  assert.deepEqual(frameworkKeys.depth.values, ["1", "2", "3"]);
+  assert.deepEqual(findFrameworkCommand("mytableofcontents")?.keys, ["depth"]);
+});
