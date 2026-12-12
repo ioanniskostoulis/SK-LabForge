@@ -642,3 +642,35 @@ ${columns ? "\\end{multicols}" : ""}
     }
   }
 });
+
+test("caption-width sets how wide one caption is, and is ignored beside text", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const folder = mkdtempSync(join(tmpdir(), "labforge-caption-width-"));
+  cpSync("tests/tex", folder, { recursive: true });
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  const words = Array.from({ length: 40 }, () => "measure").join(" ");
+  writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
+\begin{document}
+\myfigure[place=wrap, width=0.3, caption-width=0.8, caption=Beside.]{example-image-c.png}
+Text beside the figure.
+
+\myfigure[width=0.3, caption={alpha ${words}}]{example-image-a.png}
+\myfigure[width=0.3, caption-width=0.8, caption={bravo ${words}}]{example-image-b.png}
+\mytable[caption-width=5cm, caption={charlie ${words}}]{constants.tex}
+\the\textwidth
+\end{document}
+`);
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 240_000 });
+  assert.equal(run.status, 0, run.stdout.slice(-1500));
+  assert.match(readFileSync(join(folder, "main.log"), "utf8"), /caption-width is ignored/);
+  const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+  const boxes = [...html.matchAll(/xMin="([\d.]+)"[^>]*xMax="([\d.]+)"[^>]*>([^<]+)</g)].map(([, left, right, word]) => ({ left: Number(left), right: Number(right), word }));
+  const line = Number(boxes.find(box => /^[\d.]+pt$/.test(box.word)).word.slice(0, -2)) * 72 / 72.27;
+  const width = first => {
+    const start = boxes.findIndex(box => box.word === first);
+    const caption = boxes.slice(start - 2, start + 41);
+    return Math.max(...caption.map(box => box.right)) - Math.min(...caption.map(box => box.left));
+  };
+  for (const [first, expected] of [["alpha", 0.5 * line], ["bravo", 0.8 * line], ["charlie", 5 / 2.54 * 72]]) assert.ok(Math.abs(width(first) - expected) < 3, `${first} is ${width(first)} wide, not ${expected}`);
+});

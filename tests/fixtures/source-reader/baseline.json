@@ -3100,7 +3100,7 @@
   ],
   "prose": [],
   "lint": [
-   "10-14 zzzz is not a key of \\myfigure. Keys: label, caption, subcaption, caption-align, hyphenate, width, height, place."
+   "10-14 zzzz is not a key of \\myfigure. Keys: label, caption, subcaption, caption-align, caption-width, hyphenate, width, height, place."
   ],
   "math": [],
   "folds": []

@@ -36,6 +36,7 @@
 %   height   a length
 %   place    here (default) or span, across all columns
 %   caption-align  justify, center, left or right, for this caption only
+%   caption-width  width of this caption only: a length, or a fraction of the column
 %   hyphenate      true or false, hyphenation inside this caption
 %
 % \myref{name} prints "Figure 3", "Equation 2.1" or "Section II" in the
@@ -882,6 +883,7 @@
 \tl_new:N \g_lf_subcaption_tl
 \tl_new:N \g_lf_place_tl
 \tl_new:N \g_lf_calign_tl
+\tl_new:N \g_lf_cwidth_tl
 \tl_new:N \g_lf_hyphenate_tl
 
 \keys_define:nn { labforge / block }
@@ -893,6 +895,7 @@
     spread  .tl_gset:N  = \g_lf_spread_tl,
     subcaption .tl_gset:N = \g_lf_subcaption_tl,
     caption-align .choices:nn = { justify, center, left, right } { \tl_gset_eq:NN \g_lf_calign_tl \l_keys_choice_tl },
+    caption-width .tl_gset:N  = \g_lf_cwidth_tl,
     hyphenate     .choices:nn = { true, false } { \tl_gset_eq:NN \g_lf_hyphenate_tl \l_keys_choice_tl },
     place   .choices:nn = { here, span, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
   }
@@ -910,6 +913,7 @@
     \tl_gclear:N \g_lf_spread_tl
     \tl_gclear:N \g_lf_subcaption_tl
     \tl_gclear:N \g_lf_calign_tl
+    \tl_gclear:N \g_lf_cwidth_tl
     \tl_gclear:N \g_lf_hyphenate_tl
     \tl_gset:Nn  \g_lf_place_tl { here }
     \keys_set:nn { labforge / block } {#3}
@@ -923,6 +927,8 @@
       }
     \tl_if_empty:NF \g_lf_calign_tl
       { \clist_if_in:nnF {#2} { caption-align } { \msg_warning:nnnn { labforge } { unused-key } {#1} { caption-align } } }
+    \tl_if_empty:NF \g_lf_cwidth_tl
+      { \clist_if_in:nnF {#2} { caption-width } { \msg_warning:nnnn { labforge } { unused-key } {#1} { caption-width } } }
     \tl_if_empty:NF \g_lf_hyphenate_tl
       { \clist_if_in:nnF {#2} { hyphenate } { \msg_warning:nnnn { labforge } { unused-key } {#1} { hyphenate } } }
   }
@@ -956,6 +962,17 @@
       }
   }
 \cs_generate_variant:Nn \regex_match:nnTF { nV }
+
+% caption-width: sets #1 to the width asked for, at most the line; without the
+% key #1 keeps its value.
+\cs_new_protected:Npn \lf_caption_width:N #1
+  {
+    \tl_if_blank:VF \g_lf_cwidth_tl
+      {
+        \lf_width:NN #1 \g_lf_cwidth_tl
+        \dim_set:Nn #1 { \dim_min:nn {#1} { \linewidth } }
+      }
+  }
 
 
 % ========================================
@@ -1129,6 +1146,7 @@
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_label_tl   { \exp_not:V \g_lf_label_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_caption_tl { \exp_not:V \g_lf_caption_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_calign_tl { \exp_not:V \g_lf_calign_tl }
+        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_cwidth_tl { \exp_not:V \g_lf_cwidth_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_hyphenate_tl { \exp_not:V \g_lf_hyphenate_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_width_tl   { \exp_not:V \g_lf_width_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_height_tl  { \exp_not:V \g_lf_height_tl }
@@ -1702,6 +1720,7 @@
     % set as ordinary lines under the image, so it sits on the grid.
     \dim_set:Nn \l_lf_caption_dim
       { \dim_min:nn { \linewidth } { \dim_max:nn { \box_wd:N \l_lf_image_box } { 0.5 \linewidth } } }
+    \lf_caption_width:N \l_lf_caption_dim
     \tl_if_blank:VF \g_lf_caption_tl { \refstepcounter { figure } }
     \vbox_gset:Nn \g_lf_block_box
       {
@@ -1851,8 +1870,14 @@
         \msg_warning:nnV { labforge } { no-wrap } \g_lf_place_tl
         \lf_figure:nn {#2} {#3}
       }
-      { \lf_wrap_place:nnn {#1} {#2} {#3} }
+      {
+        \tl_if_blank:VF \g_lf_cwidth_tl
+          { \msg_warning:nn { labforge } { wrap-caption-width } }
+        \lf_wrap_place:nnn {#1} {#2} {#3}
+      }
   }
+\msg_new:nnn { labforge } { wrap-caption-width }
+  { A~wrapped~figure's~caption~is~as~wide~as~the~figure,~so~caption-width~is~ignored. }
 
 % A wrapped figure that would run past the bottom of the page waits for the
 % next page, like a floating block.
@@ -1867,6 +1892,7 @@
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_label_tl   { \exp_not:V \g_lf_label_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_caption_tl { \exp_not:V \g_lf_caption_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_calign_tl { \exp_not:V \g_lf_calign_tl }
+        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_cwidth_tl { \exp_not:V \g_lf_cwidth_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_hyphenate_tl { \exp_not:V \g_lf_hyphenate_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_width_tl   { \exp_not:V \g_lf_width_tl }
         \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_height_tl  { \exp_not:V \g_lf_height_tl }
@@ -2014,6 +2040,7 @@
     \bool_gset_false:N \g_lf_in_block_bool
     \dim_set:Nn \l_lf_caption_dim
       { \dim_min:nn { \linewidth } { \dim_max:nn { \box_wd:N \l_lf_side_box } { 0.5 \linewidth } } }
+    \lf_caption_width:N \l_lf_caption_dim
   }
 
 \cs_new_protected:Npn \lf_side:nn #1#2   % graphics or plot, files
@@ -2088,7 +2115,7 @@
 
 \NewDocumentCommand \myfigure { O{} m }
   {
-    \lf_keys:nnn { myfigure } { label, caption, subcaption, width, height, caption-align, hyphenate } {#1}
+    \lf_keys:nnn { myfigure } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#1}
     \lf_check_subcaption:nn { myfigure } {#2}
     \lf_default_label:ne { fig } { \clist_item:nn {#2} { 1 } }
     \lf_place_figure:nn { graphics } {#2}
@@ -2168,7 +2195,7 @@
 
 \NewDocumentCommand \myplot { O{} m }
   {
-    \lf_keys:nnn { myplot } { label, caption, subcaption, width, height, caption-align, hyphenate } {#1}
+    \lf_keys:nnn { myplot } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#1}
     \lf_check_subcaption:nn { myplot } {#2}
     \lf_default_label:ne { plot } { \clist_item:nn {#2} { 1 } }
     \lf_place_figure:nn { plot } {#2}
@@ -2718,6 +2745,10 @@
           {
             \hsize = \linewidth
             \lf_caption_leading:
+            % The caption is as wide as the table, or caption-width.
+            \dim_set_eq:NN \l_lf_caption_dim \l_lf_table_width_dim
+            \lf_caption_width:N \l_lf_caption_dim
+            \dim_set:Nn \l_lf_lead_dim { ( \linewidth - \l_lf_caption_dim ) / 2 }
             \tl_set:Nn \l_lf_caption_kind_tl { table }
             \lf_caption:nnn { table } { \thetable }
               { \lf_label:Vn \g_lf_label_tl { table } \g_lf_caption_tl }
@@ -2822,7 +2853,7 @@
 
 \NewDocumentCommand \mytable { O{} m }
   {
-    \lf_keys:nnn { mytable } { label, caption, width, spread, caption-align, hyphenate } {#1}
+    \lf_keys:nnn { mytable } { label, caption, width, spread, caption-align, caption-width, hyphenate } {#1}
     \lf_default_label:nn { tab } {#2}
     \lf_place:n { \lf_table:n {#2} }
   }

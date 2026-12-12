@@ -49,7 +49,7 @@ test("the latex verb lists commands and shows one entry", () => {
 test("completion offers framework commands first and key names inside brackets", () => {
   assert.deepEqual(complete("\\mys")!.options.map(option => option.label), ["\\mysection{}", "\\mysubsection{}", "\\mysubsubsection{}"]);
   const keys = complete("\\myfigure[ca")!;
-  assert.deepEqual(keys.options.map(option => option.label), ["caption", "caption-align"]);
+  assert.deepEqual(keys.options.map(option => option.label), ["caption", "caption-align", "caption-width"]);
   assert.equal(keys.from, "\\myfigure[".length);
   assert.ok(!complete("\\myfigure[caption=x, ")!.options.some(option => option.label === "caption"));
   assert.deepEqual(complete("\\myplot[place=w")!.options.map(option => option.label), ["wrap", "wrap-left"]);

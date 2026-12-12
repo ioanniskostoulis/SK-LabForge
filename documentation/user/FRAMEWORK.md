@@ -51,9 +51,9 @@ Every command has the form `\my<thing>[keys]{content}` and uses the same key nam
 
 | Command | Content | Keys |
 |---|---|---|
-| `\myfigure` | image file in `graphics/` (subfolders in the name: `setup/photo.png`); several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `hyphenate`, `width`, `height`, `place` |
-| `\myplot` | pgfplots file in `plots/`; several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `hyphenate`, `width`, `height`, `place` |
-| `\mytable` | table file in `tables/` | `label`, `caption`, `caption-align`, `hyphenate`, `width`, `place` |
+| `\myfigure` | image file in `graphics/` (subfolders in the name: `setup/photo.png`); several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `height`, `place` |
+| `\myplot` | pgfplots file in `plots/`; several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `height`, `place` |
+| `\mytable` | table file in `tables/` | `label`, `caption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `place` |
 | `\myformula` | math; `&` aligns top-level rows and each `\\` row gets a number | `label`, `place` |
 | `\myequation` | math, unnumbered | `place` |
 | `\myreaction` | mhchem formula, numbered R1, R2…; with `\\` the rows are aligned math with the chemistry in `\ce{…}`, `&` aligning them (a ΔH row under the reaction, say) and one number on the last row | `label`, `place` |
@@ -77,6 +77,7 @@ Keys:
 - `width`: a length (`8cm`) or a fraction of the column (`0.5`); with several files, the width of each.
 - `height`: a length.
 - `caption-align`: `justify`, `center`, `left` or `right`; aligns this caption only. The setup keys `figure-caption-align`, `plot-caption-align` and `table-caption-align` set one kind, and `caption-align` every caption without its own.
+- `caption-width`: a length (`8cm`) or a fraction of the column (`0.8`); sets how wide this caption is, at most the column. Without it, the caption of a figure or plot is as wide as the image and at least half the column, and the caption of a table as wide as the table. With `place=wrap` it is ignored with a warning.
 - `hyphenate`: `true` or `false`; allows or stops hyphenation inside this caption, where `caption-hyphenate` sets every caption.
 - `place`:
   - `here` (default): exactly where it is written. Written in the middle of a paragraph, a figure, plot, table, formula or reaction is set under the line it is written on, and the paragraph continues below it.

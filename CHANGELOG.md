@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3
+
+- `caption-width` in `\myfigure`, `\myplot` and `\mytable` sets how wide one caption is: a length, or a fraction of the column. A small image can have a wide caption: `width=0.3, caption-width=0.8`.
+
 ## 2.3.2
 
 - Links in the PDF preview work: a web address opens in your browser and a mail address in your mail app, and a reference, citation or footnote mark moves the preview to its place. Cmd-click (Ctrl-click on Windows) still finds the source of that spot.

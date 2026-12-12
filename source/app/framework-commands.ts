@@ -29,6 +29,7 @@ export const frameworkKeys: Record<string, FrameworkKey> = {
   width: { name: "width", description: "A length such as 8cm, or a fraction of the column such as 0.5; with several files, the width of each" },
   height: { name: "height", description: "A length such as 6cm" },
   "caption-align": { name: "caption-align", description: "Alignment of this caption only: justify, center, left or right", values: ["justify", "center", "left", "right"] },
+  "caption-width": { name: "caption-width", description: "Width of this caption only: a length such as 8cm, or a fraction of the column such as 0.8" },
   hyphenate: { name: "hyphenate", description: "Hyphenation in this caption only: true or false", values: ["true", "false"] },
   place: { name: "place", description: "Where the block goes: here, float, span, wrap or wrap-left", values: placeValues },
   spread: { name: "spread", description: "Row height as a line spread of its own, such as 1.2; the text after the table returns to the grid" },
@@ -52,9 +53,9 @@ const entry = (name: string, syntax: string, description: string, example: strin
 
 /** The owner's keep list from `documentation/user/FRAMEWORK.md`. It follows the framework when the framework changes. */
 export const frameworkCommands: readonly FrameworkCommand[] = [
-  entry("myfigure", "\\myfigure[<keys>]{<file>, …}", "Insert an image from graphics/, or several side by side", "\\myfigure[caption={Setup.}, subcaption={Before, After}]{before.png, after.png}", ["label", "caption", "subcaption", "caption-align", "hyphenate", "width", "height", "place"]),
-  entry("myplot", "\\myplot[<keys>]{<file>, …}", "Insert a pgfplots file from plots/, or several side by side", "\\myplot[caption={Absorbance.}, place=span]{absorbance}", ["label", "caption", "subcaption", "caption-align", "hyphenate", "width", "height", "place"]),
-  entry("mytable", "\\mytable[<keys>]{<file>}", "Insert a table file from tables/", "\\mytable[caption={Mass, time and yield.}]{yields}", ["label", "caption", "caption-align", "hyphenate", "width", "spread", "place"]),
+  entry("myfigure", "\\myfigure[<keys>]{<file>, …}", "Insert an image from graphics/, or several side by side", "\\myfigure[caption={Setup.}, subcaption={Before, After}]{before.png, after.png}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
+  entry("myplot", "\\myplot[<keys>]{<file>, …}", "Insert a pgfplots file from plots/, or several side by side", "\\myplot[caption={Absorbance.}, place=span]{absorbance}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
+  entry("mytable", "\\mytable[<keys>]{<file>}", "Insert a table file from tables/", "\\mytable[caption={Mass, time and yield.}]{yields}", ["label", "caption", "caption-align", "caption-width", "hyphenate", "width", "spread", "place"]),
   entry("myformula", "\\myformula[<keys>]{<math>}", "Write a numbered formula; & aligns rows and each \\\\ row gets a number", "\\myformula[label=equilibrium]{K = \\frac{[C]}{[A][B]}}", ["label", "place"]),
   entry("myequation", "\\myequation[<keys>]{<math>}", "Write an unnumbered equation", "\\myequation{E = mc^2}", ["place"]),
   entry("myreaction", "\\myreaction[<keys>]{<formula>}", "Write a numbered mhchem reaction (R1, R2…); with \\\\ the rows are aligned and \\ce{…} holds the chemistry", "\\myreaction[label=formation]{2H2 + O2 -> 2H2O}", ["label", "place"]),
