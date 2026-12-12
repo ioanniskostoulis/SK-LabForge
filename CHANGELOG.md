@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.4
+
+- On forge-shell 2.7.30. In the desktop app Settings opens in a window of its own, which you can move and resize and which keeps its size and place. **Restore all** puts every setting on every page back to its default, after asking.
+- On macOS, **View › Toggle full screen** is listed with its own key, Fn + F.
+
 ## 2.3.3
 
 - With `section-numbers = false`, headings start at the margin instead of leaving room for a number: sections, appendices and the bibliography's heading alike.

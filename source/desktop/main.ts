@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createNativeMenuTemplate } from "forge-shell/desktop/native-menu";
 import { forwardFullScreen } from "forge-shell/desktop/full-screen";
+import { appWindows, installSettingsWindow, ownerWindow, sendMenuCommand } from "forge-shell/desktop/settings-window";
 import { DARK_WINDOW_BACKGROUND, registerTitleBarIpc, usesNativeMenu, windowChrome } from "forge-shell/desktop/title-bar";
 import { registerUpdater } from "forge-shell/desktop/updater";
 import { registerExportIpc } from "forge-shell/desktop/export-main";
@@ -185,14 +186,13 @@ function markReport(session: Session): void {
   try { markPackageFolder(session.project.archive, { extension, icon: process.execPath, infoTip: forgeApp.desktop.document.description, io: nodePackageFolderIo(fs, childProcess) }); }
   catch { /* A folder that cannot take the marks still opens through File › Open. */ }
 }
-/** A native menu click, sent to the page as the shell's bridge hears it (`onCommand`). */
-function command(id: string): void { window?.webContents.send("command", id); }
 /** The native menu bar, from the menus the page draws (the shell's `setMenu`). */
 function installMenu(nodes: MenuNode[]): void {
   // Windows draws the menus in the page, beside the native window controls; no native menu bar is installed.
   if (!usesNativeMenu(process.platform)) { Menu.setApplicationMenu(null); return; }
   const template = createNativeMenuTemplate(nodes, { productName: forgeApp.identity.productName, isMac: process.platform === "darwin", isPackaged: app.isPackaged,
-    onCommand: (id) => command(id) });
+    // With Settings in front, Close, Undo and Redo act on it; a click with no window in front goes to LabForge's own.
+    onCommand: (id, win) => sendMenuCommand((win as BrowserWindow | undefined) ?? window, id) });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]));
 }
 /** The splash, until the first window takes over from it. */
@@ -223,7 +223,7 @@ function createWindow(): void {
     exportIpc.forget(contentsId); window = null; closeRequested = false;
     // The window owns the open reports: they close with it, as they did when the page closed each one.
     for (const session of [...sessions.values()]) dispose(session);
-    if (windowState.closed(contentsId, BrowserWindow.getAllWindows().length)) app.quit();
+    if (windowState.closed(contentsId, appWindows(BrowserWindow.getAllWindows()).length)) app.quit();
   });
   window.on("blur", () => { commandEditorActive = false; commandInputSource("restore"); });
   // Shown once the page has painted in its saved appearance, so no window colour flashes first.
@@ -241,11 +241,10 @@ function createWindow(): void {
       pendingFile = null;
     }
   });
-  // Links in the Help dialogs (About, Licenses) open with target="_blank": web links go to the default browser.
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
+  // Settings opens in a window of its own. Links in the Help dialogs (About, Licenses) open with target="_blank": web
+  // links go to the default browser, and any other address is refused.
+  installSettingsWindow(window, { platform: process.platform, ipc: ipcMain, screen, boundsFile: path.join(app.getPath("userData"), "settings-window.json"),
+    openExternal: url => { if (/^https?:\/\//i.test(url)) void shell.openExternal(url); } });
   // CI launch check: FORGE_CAPTURE names a PNG to write once the page has loaded and settled.
   const capture = process.env.FORGE_CAPTURE;
   if (capture) {
@@ -467,7 +466,7 @@ ipcMain.on("closeCancelled", () => { closeRequested = false; });
 registerShellMainIpc(ipcMain, {
   windows: windowState,
   windowFor: event => (window && event.sender.id === window.webContents.id ? window : null),
-  focusedWindow: () => BrowserWindow.getFocusedWindow(),
+  focusedWindow: () => ownerWindow(BrowserWindow.getFocusedWindow()),
   installMenu,
   newWindow: () => { window?.show(); window?.focus(); },
   canWriteFile: () => false,
@@ -500,5 +499,5 @@ else {
   app.on("before-quit", () => windowState.beginQuit());
   app.on("will-quit", () => { commandInputSource("restore"); for (const session of sessions.values()) dispose(session); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-  app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+  app.on("activate", () => { if (!appWindows(BrowserWindow.getAllWindows()).length) createWindow(); });
 }
