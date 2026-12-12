@@ -15,6 +15,7 @@ const known = {
   isKnownCommand: (name: string) => !!findFrameworkCommand(name),
   commandKeys: (name: string) => frameworkCommands.find(command => command.name === name)?.keys,
   keyValues: (key: string) => frameworkKeys[key]?.values,
+  acceptedValues: (key: string) => frameworkKeys[key]?.accepted,
   commandArgument: (name: string) => /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
 };
 const messages = (text: string) => checkTex(text, known).map(problem => `${text.slice(problem.from, problem.to)} | ${problem.message}`);
@@ -92,7 +93,8 @@ test("a misspelled or unknown key is marked exactly, with a suggestion", () => {
 });
 
 test("a value outside a key's list, a key with no value and an open bracket are marked where they are", () => {
-  assert.deepEqual(messages("\\myplot[place=middle]{a}"), ["middle | middle is not a value of place. Use here, float, span, wrap, wrap-left."]);
+  assert.deepEqual(messages("\\myplot[place=middle]{a}"), ["middle | middle is not a value of place. Use top, bottom, span, wrap, wrap-left."]);
+  assert.deepEqual(messages("\\myplot[place=here]{a}"), [], "the old name of the default is not a mistake");
   assert.deepEqual(messages("\\myplot[caption]{a}"), ["caption | caption needs a value. Write caption=<value>."]);
   assert.deepEqual(messages("\\myplot[width=3cm {a}"), ["[ | This [ after \\myplot is never closed. Add the closing ]."]);
 });

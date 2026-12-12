@@ -1,0 +1,24 @@
+% Specimen: blocks at the top and foot of columns, as on a journal page. The words are numbered, so a test can follow the text.
+\documentclass[language=english]{.labforge}
+\newcount\wordcount
+\newcount\wordsleft
+\newcommand{\words}[1]{\wordsleft=#1 \loop \global\advance\wordcount by 1 \advance\wordsleft by -1 w\the\wordcount\ the fraction was measured, \ifnum\wordsleft>0 \repeat}
+
+\begin{document}
+
+\myreport[title=Blocks in columns]
+\begin{multicols}{2}
+\mysection{Method}
+\words{30}\mytable[label=first, caption=Constants., place=bottom]{constants.tex} \words{30}
+
+\words{20} see \myref{first} and \myref{second}. \words{35} \mytable[label=second, caption=More constants., place=bottom]{constants.tex}\words{45}
+
+\mysubsection{Setup}
+\words{60}\myfigure[caption=A figure at the top., width=0.5, place=top]{example-image-a.png} \words{60}
+
+\mytable[caption=At the end., place=bottom]{constants.tex}
+\words{12}
+\end{multicols}
+The text after the columns.
+
+\end{document}

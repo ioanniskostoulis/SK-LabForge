@@ -4,7 +4,13 @@ import { commandCategories, standardCommands, type TexCommand } from "./tex-comm
 import { reportPackages, type ReportPackages } from "./report-packages";
 
 /** One key of a framework command, as in the Keys list of `documentation/user/FRAMEWORK.md`. */
-export interface FrameworkKey { name: string; description: string; values?: readonly string[] }
+export interface FrameworkKey {
+  name: string;
+  description: string;
+  values?: readonly string[];
+  /** Older values the class still takes: not offered, and not marked as mistakes. */
+  accepted?: readonly string[];
+}
 
 /** One framework command: what the editor hover, completion and the Terminal `latex` verb show. */
 export interface FrameworkCommand {
@@ -19,7 +25,7 @@ export interface FrameworkCommand {
   snippet: string;
 }
 
-const placeValues = ["here", "float", "span", "wrap", "wrap-left"] as const;
+const placeValues = ["top", "bottom", "span", "wrap", "wrap-left"] as const;
 
 /** The keys shared by the `\my…` commands; every command uses the same names. */
 export const frameworkKeys: Record<string, FrameworkKey> = {
@@ -31,7 +37,7 @@ export const frameworkKeys: Record<string, FrameworkKey> = {
   "caption-align": { name: "caption-align", description: "Alignment of this caption only: justify, center, left or right", values: ["justify", "center", "left", "right"] },
   "caption-width": { name: "caption-width", description: "Width of this caption only: a length such as 8cm, or a fraction of the column such as 0.8" },
   hyphenate: { name: "hyphenate", description: "Hyphenation in this caption only: true or false", values: ["true", "false"] },
-  place: { name: "place", description: "Where the block goes: here, float, span, wrap or wrap-left", values: placeValues },
+  place: { name: "place", description: "Top or foot of a column, across all columns (span), or beside the text (wrap, wrap-left); without it, where it is written. Formulas and reactions take span", values: placeValues, accepted: ["here"] },
   spread: { name: "spread", description: "Row height as a line spread of its own, such as 1.2; the text after the table returns to the grid" },
   depth: { name: "depth", description: "Heading levels in the table of contents: 1 for sections only, up to 3 (the default)", values: ["1", "2", "3"] },
   header: { name: "header", description: "Running header text" },

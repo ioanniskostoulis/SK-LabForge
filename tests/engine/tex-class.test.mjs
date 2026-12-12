@@ -28,7 +28,7 @@ function problems(log) {
     .filter(line => !/Font shape|fontspec/.test(line));
 }
 
-for (const name of ["report-two-column", "thesis-one-column", "caption-keys"]) {
+for (const name of ["report-two-column", "thesis-one-column", "caption-keys", "column-blocks"]) {
   test(`${name} builds without errors, warnings or overfull lines`, { timeout: 300_000 }, t => {
     if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
     const result = build(name);
@@ -673,4 +673,162 @@ Text beside the figure.
     return Math.max(...caption.map(box => box.right)) - Math.min(...caption.map(box => box.left));
   };
   for (const [first, expected] of [["alpha", 0.5 * line], ["bravo", 0.8 * line], ["charlie", 5 / 2.54 * 72]]) assert.ok(Math.abs(width(first) - expected) < 3, `${first} is ${width(first)} wide, not ${expected}`);
+});
+
+// Words with their page and box, from pdftotext.
+function words(pdf) {
+  const html = spawnSync("pdftotext", ["-bbox", pdf, "-"], { encoding: "utf8" }).stdout;
+  return html.split("<page ").slice(1).flatMap((page, index) =>
+    [...page.matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]+)</g)]
+      .map(([, left, top, right, bottom, word]) => ({ page: index + 1, left: Number(left), top: Number(top), right: Number(right), bottom: Number(bottom), word })));
+}
+// A document of its own beside the specimens' files, built to the end.
+function buildText(text) {
+  const folder = mkdtempSync(join(tmpdir(), "labforge-text-"));
+  cpSync("tests/tex", folder, { recursive: true });
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  writeFileSync(join(folder, "main.tex"), text);
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 240_000 });
+  assert.equal(run.status, 0, run.stdout.slice(-1500));
+  return { log: readFileSync(join(folder, "main.log"), "utf8"), words: words(join(folder, "main.pdf")) };
+}
+const counted = String.raw`\documentclass[language=english]{.labforge}
+\newcount\wordcount \newcount\wordsleft
+\newcommand{\words}[1]{\wordsleft=#1 \loop \global\advance\wordcount by 1 \advance\wordsleft by -1 w\the\wordcount\ the fraction was measured, \ifnum\wordsleft>0 \repeat}
+`;
+const textNumbers = found => found.filter(box => /^w\d+$/.test(box.word)).map(box => Number(box.word.slice(1)));
+
+test("place=top and place=bottom put blocks at the ends of columns and the text runs on around them", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const all = words(build("column-blocks").pdf);
+  const middle = 595 / 2;
+  const column = (page, side) => all.filter(box => box.page === page && box.top < 780 && (box.left > middle) === (side === "right"));
+  const numbers = textNumbers;
+  const isText = box => /^(?:w\d+|fraction|measured,)$/.test(box.word);
+  // Tables 1 and 2 stand at the foot of the first column of their page, their last row level with the text beside them.
+  for (const [page, number] of [[1, "1.1:"], [2, "1.2:"]]) {
+    const left = column(page, "left"), right = column(page, "right");
+    const caption = left.find(box => box.word === number);
+    assert.ok(caption, `Table ${number} is in the first column of page ${page}`);
+    const above = left.filter(isText);
+    assert.ok(Math.max(...above.map(box => box.bottom)) < caption.top, "no text under the table");
+    assert.ok(caption.top - Math.max(...above.map(box => box.bottom)) < 25, "no gap above the table");
+    const row = left.find(box => box.word === "96485"), last = Math.max(...right.filter(isText).map(box => box.bottom));
+    assert.ok(Math.abs(row.bottom - last) < 8, `the last row ends at ${row.bottom}, the text at ${last}`);
+    // The paragraph goes on at the top of the next column, with no word between.
+    assert.equal(numbers(right)[0], numbers(left).at(-1) + 1);
+  }
+  // The lines of both columns are level.
+  const lines = side => new Set(column(1, side).filter(box => /^w\d+$/.test(box.word)).map(box => box.top.toFixed(1)));
+  const right = lines("right");
+  assert.ok([...lines("left")].filter(top => right.has(top)).length > 20, "the columns share their lines");
+  // The figure's caption comes before all text of its column, and every word is there once and in order.
+  const caption = all.find((box, index) => box.word === "Figure" && all[index + 1].word === "1.1:");
+  const side = column(caption.page, caption.left > middle ? "right" : "left");
+  assert.ok(caption.top < Math.min(...side.filter(isText).map(box => box.top)), "the figure is at the top");
+  assert.deepEqual([...numbers(all)].sort((a, b) => a - b), Array.from({ length: numbers(all).length }, (_, index) => index + 1));
+});
+
+test("blocks that wait for a column are all placed, once and in order", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const table = (name, place) => String.raw`\mytable[caption=Block${name}., label=${name}, place=${place}]{constants.tex}`;
+  for (const columns of [2, 3]) {
+    const { log, words: all } = buildText(`${counted}\\begin{document}
+\\begin{multicols}{${columns}}
+\\words{30}
+
+\\mysection{Heading}
+${["A", "B", "C", "D"].map((name, index) => table(name, index === 2 ? "top" : "bottom")).join("\n")}
+\\words{90}
+
+${table("E", "bottom")}
+\\end{multicols}
+\\words{3}
+\\begin{multicols}{${columns}}
+\\words{20}${table("F", "top")}
+\\end{multicols}
+\\end{document}
+`);
+    assert.deepEqual(problems(log), []);
+    const blocks = all.filter(box => /^Block[A-F]\.$/.test(box.word));
+    const order = blocks.map(box => ({ name: box.word[5], at: box.page * 1e6 + Math.floor(box.left / (595 / columns)) * 1e4 + box.top })).sort((a, b) => a.at - b.at);
+    assert.equal(order.map(block => block.name).join(""), "ABCDEF", `${columns} columns`);
+    assert.equal(textNumbers(all).length, 143);
+    const heading = all.find(box => box.word === "Heading");
+    assert.ok(all.some(box => /^w\d+$/.test(box.word) && box.page === heading.page && box.top > heading.bottom && box.top < heading.bottom + 30), "the heading keeps its text");
+  }
+});
+
+test("in one column, top and bottom are the page's, and old or wrong places say so", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const { log, words: all } = buildText(String.raw`${counted}\begin{document}
+\myreport[title=Titleword]
+\mytable[caption=Upper., place=top]{constants.tex}
+\words{40} \mytable[caption=Lower., place=float]{constants.tex} \words{160}
+
+\myformula[place=top]{a = b}
+\mytable[caption=Toolong., place=bottom]{yields.tex}
+\words{3}
+\end{document}
+`);
+  const found = word => all.find(box => box.word === word);
+  const textOf = page => all.filter(box => box.page === page && box.word === "fraction");
+  // The first table cannot go above the title, and the second keeps its place after it.
+  assert.equal(found("Lower.").page, 2);
+  assert.ok(found("Lower.").top > Math.max(...textOf(2).map(box => box.bottom)), "at the foot of the page");
+  assert.equal(found("Titleword").page, 1);
+  assert.equal(found("Upper.").page, 2, "no block above the title");
+  assert.ok(found("Upper.").bottom < Math.min(...textOf(2).map(box => box.top)), "at the top of the page");
+  assert.deepEqual(textNumbers(all), Array.from({ length: 203 }, (_, index) => index + 1));
+  const flat = log.replace(/\n\(labforge\)\s*/g, " ");
+  assert.match(flat, /place=float is now place=bottom/);
+  assert.match(flat, /place=top works for figures, plots and tables/);
+  assert.match(flat, /too tall for place=bottom/);
+  assert.equal(all.filter(box => box.word === "Toolong.").length, 1);
+  assert.equal(all[all.findIndex(box => box.word === "Toolong.") - 1].word, "3:", "its number is not used twice");
+});
+
+test("a wrapped figure at the end of a page builds with no paragraph after it", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  const { log, words: all } = buildText(String.raw`${counted}\begin{document}
+\words{4}
+
+\vspace*{\dimexpr\textheight-6\baselineskip\relax}
+\words{2}
+
+\myfigure[place=wrap, width=0.3, caption=Beside.]{example-image-a.png}
+\words{2}
+\end{document}
+`);
+  assert.doesNotMatch(log, /^!/m);
+  assert.equal(all.filter(box => box.word === "Beside.").length, 1);
+});
+
+test("blocks with the same place stack in one column, and tall ones leave no gap on the page before", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const table = (name, place) => String.raw`\mytable[caption=Block${name}., label=${name}, place=${place}]{constants.tex}`;
+  const pair = place => `${table("A", place)}${table("B", place)}`;
+  for (const place of ["top", "bottom"]) {
+    for (const [open, close] of [[String.raw`\begin{multicols}{2}`, String.raw`\end{multicols}`], ["", ""]]) {
+      const { log, words: all } = buildText(`${counted}\\begin{document}\n${open}\n\\words{20}${pair(place)} \\words{260}\n${close}\n\\end{document}\n`);
+      assert.deepEqual(problems(log), []);
+      const [a, b] = ["BlockA.", "BlockB."].map(word => all.find(box => box.word === word));
+      assert.equal(a.page, b.page);
+      assert.ok(Math.abs(a.left - b.left) < 1, "in the same column");
+      assert.ok(b.top > a.top + 50, "the second under the first");
+      const between = all.filter(box => box.page === a.page && box.word === "fraction" && box.top > a.top && box.top < b.top && (!open || (box.left > 297) === (a.left > 297)));
+      assert.equal(between.length, 0, "no text between them");
+    }
+  }
+  // Two figures that cannot share a column: the page they are asked for on stays full.
+  const tall = name => String.raw`\myfigure[caption=Block${name}., label=${name}, place=bottom, width=0.9, height=13cm]{example-image-a.png}`;
+  const { log, words: all } = buildText(`${counted}\\begin{document}\n\\begin{multicols}{2}\n\\words{85}${tall("A")}${tall("B")} \\words{200}\n\\end{multicols}\n\\end{document}\n`);
+  assert.deepEqual(problems(log), []);
+  const foot = (page, right) => Math.max(...all.filter(box => box.page === page && box.top < 755 && (box.left > 297) === right).map(box => box.bottom));
+  for (const page of [1, 2]) assert.ok(Math.abs(foot(page, true) - foot(page, false)) < 8, `both columns of page ${page} are full`);
+  assert.equal(all.filter(box => /^Block[AB]\.$/.test(box.word)).length, 2);
 });

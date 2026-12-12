@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.4
+
+- `place=top` and `place=bottom` put a figure, plot or table whole at the top or foot of a column, as in a journal: the text fills the rest of the column, and a paragraph goes on in the next one, in the middle of a sentence if need be. Several blocks with the same place stack there while they fit. In a one-column report they use the top and foot of the page.
+- `place` is shorter: `top`, `bottom`, `span`, `wrap` and `wrap-left`. Without it a block stands where you write it, so `place=here` is no longer needed; it still works. `place=float` now means `bottom`, and the build log says so.
+- A wrapped figure at the end of a page with no paragraph after it no longer stops the build, and one that waits for the next page follows the first paragraph there instead of the second.
+
 ## 2.3.3
 
 - `caption-width` in `\myfigure`, `\myplot` and `\mytable` sets how wide one caption is: a length, or a fraction of the column. A small image can have a wide caption: `width=0.3, caption-width=0.8`.

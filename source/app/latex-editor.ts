@@ -301,6 +301,7 @@ function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[]
     suggestFrom: () => texCommandNames,
     commandKeys: name => frameworkCommands.find(command => command.name === name)?.keys,
     keyValues: key => frameworkKeys[key]?.values,
+    acceptedValues: key => frameworkKeys[key]?.accepted,
     commandArgument: name => name === "input" ? "file" : /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
     projectFiles,
   });

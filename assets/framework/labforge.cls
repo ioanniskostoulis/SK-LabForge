@@ -34,7 +34,9 @@
 %   subcaption  for several files, one text each: (a) text, (b) text
 %   width    a length (8cm) or a fraction of the column (0.5)
 %   height   a length
-%   place    here (default) or span, across all columns
+%   place    top or bottom of a column, whole, with the text going on around it;
+%            span, across all columns; wrap or wrap-left, beside the text.
+%            Without it, the block stands where it is written
 %   caption-align  justify, center, left or right, for this caption only
 %   caption-width  width of this caption only: a length, or a fraction of the column
 %   hyphenate      true or false, hyphenation inside this caption
@@ -897,7 +899,7 @@
     caption-align .choices:nn = { justify, center, left, right } { \tl_gset_eq:NN \g_lf_calign_tl \l_keys_choice_tl },
     caption-width .tl_gset:N  = \g_lf_cwidth_tl,
     hyphenate     .choices:nn = { true, false } { \tl_gset_eq:NN \g_lf_hyphenate_tl \l_keys_choice_tl },
-    place   .choices:nn = { here, span, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
+    place   .choices:nn = { here, top, bottom, span, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
   }
 
 \msg_new:nnn { labforge } { unused-key }
@@ -1013,28 +1015,43 @@
       {
         { here }      { \lf_inline:n {#1} }
         { span }      { \lf_span:n {#1} }
-        { float }     { \lf_float:n {#1} }
+        { top }       { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
+        { bottom }    { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
+        { float }     { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
         { wrap }      { \msg_warning:nnV { labforge } { no-wrap } \g_lf_place_tl #1 }
         { wrap-left } { \msg_warning:nnV { labforge } { no-wrap } \g_lf_place_tl #1 }
       }
   }
 \cs_generate_variant:Nn \msg_warning:nnn { nnV }
+\msg_new:nnn { labforge } { no-aside }
+  { place=#1~works~for~figures,~plots~and~tables;~this~block~is~placed~where~it~is~written. }
+\msg_new:nnn { labforge } { old-float }
+  { place=float~is~now~place=bottom. }
+
+% A figure, plot or table, which can also go to the top or foot of a column.
+\cs_new_protected:Npn \lf_place_block:n #1
+  {
+    \str_case:VnF \g_lf_place_tl
+      {
+        { top }    { \lf_aside:nn { top } {#1} }
+        { bottom } { \lf_aside:nn { bottom } {#1} }
+        { float }  { \msg_warning:nn { labforge } { old-float } \lf_aside:nn { bottom } {#1} }
+      }
+      { \lf_place:n {#1} }
+  }
 
 
 % ========================================
-% FLOATING BLOCKS
+% BLOCKS THAT WAIT FOR THE NEXT PAGE
 % ========================================
-% place=float lets the text that follows a block fill the rest of the column
-% when the block does not fit there; the block then follows the first
-% paragraph that reaches the next column or page. Like references, this
-% uses the previous run: the .aux file records where each body paragraph
-% ends, where each floating block was asked for, and where it started and
-% ended. latexmk reruns until the positions settle.
+% A wrapped figure that does not fit on the rest of the page follows the first
+% paragraph that ends on the next one. Like references, this uses the
+% previous run: the .aux file records where each body paragraph ends and
+% where each such figure was asked for. latexmk reruns until it settles.
 \int_new:N  \g_lf_para_int
 \int_new:N  \g_lf_float_int
 \int_new:N  \g_lf_text_bottom_int
 \bool_new:N \g_lf_in_block_bool
-\tl_new:N   \g_lf_block_end_tl
 \tl_new:N   \l_lf_float_code_tl
 \int_new:N  \l_lf_release_int
 \bool_new:N \l_lf_defer_bool
@@ -1060,8 +1077,9 @@
   }
 \cs_new_protected:Npn \lf@para #1#2#3       { \lf_store_pos:nnnn { para } {#1} {#2} {#3} }
 \cs_new_protected:Npn \lf@floatsrc #1#2#3   { \lf_store_pos:nnnn { floatsrc } {#1} {#2} {#3} }
-\cs_new_protected:Npn \lf@floatstart #1#2#3 { \lf_store_pos:nnnn { floatstart } {#1} {#2} {#3} }
-\cs_new_protected:Npn \lf@floatend #1#2#3   { \lf_store_pos:nnnn { floatend } {#1} {#2} {#3} }
+% Written by the class before 2.3.4; an .aux file can still hold them.
+\cs_new_protected:Npn \lf@floatstart #1#2#3 { }
+\cs_new_protected:Npn \lf@floatend #1#2#3   { }
 
 % Body paragraphs are counted; captions and title lines are not, so the
 % count does not change when a block moves.
@@ -1135,64 +1153,6 @@
 
 \cs_new:Npn \lf_pos:nnn #1#2#3 { \use:c { lf@#1@#2@#3 } }   % kind, page or y, number
 
-\cs_new_protected:Npn \lf_float:n #1
-  {
-    \int_gincr:N \g_lf_float_int
-    \par
-    \lf_write_pos:nn { floatsrc } { \g_lf_float_int }
-    % The block, with the key values it was given, to run here or later.
-    \tl_set:Ne \l_lf_float_code_tl
-      {
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_label_tl   { \exp_not:V \g_lf_label_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_caption_tl { \exp_not:V \g_lf_caption_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_calign_tl { \exp_not:V \g_lf_calign_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_cwidth_tl { \exp_not:V \g_lf_cwidth_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_hyphenate_tl { \exp_not:V \g_lf_hyphenate_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_width_tl   { \exp_not:V \g_lf_width_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_height_tl  { \exp_not:V \g_lf_height_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_spread_tl  { \exp_not:V \g_lf_spread_tl }
-        \exp_not:N \tl_gset:Nn \exp_not:N \g_lf_subcaption_tl { \exp_not:V \g_lf_subcaption_tl }
-        \exp_not:N \lf_float_emit:nn { \int_use:N \g_lf_float_int } { \exp_not:n {#1} }
-      }
-    \bool_set_false:N \l_lf_defer_bool
-    \tl_set:Ne \l_tmpa_tl { \int_use:N \g_lf_float_int }
-    \bool_lazy_and:nnT
-      { \cs_if_exist_p:c { lf@floatsrc@y@ \l_tmpa_tl } }
-      { \cs_if_exist_p:c { lf@floatend@y@ \l_tmpa_tl } }
-      {
-        % Defer when the block last ran past the end of its column, or when
-        % the room left below the source is less than the block's height.
-        \bool_lazy_or:nnTF
-          {
-            \bool_lazy_or_p:nn
-              {
-                \int_compare_p:nNn
-                  { \lf_pos:nnn { floatend } { page } { \l_tmpa_tl } }
-                  > { \lf_pos:nnn { floatstart } { page } { \l_tmpa_tl } }
-              }
-              {
-                \int_compare_p:nNn
-                  { \lf_pos:nnn { floatend } { y } { \l_tmpa_tl } }
-                  > { \lf_pos:nnn { floatstart } { y } { \l_tmpa_tl } }
-              }
-          }
-          {
-            \int_compare_p:nNn
-              { \lf_pos:nnn { floatsrc } { y } { \l_tmpa_tl } - \g_lf_text_bottom_int }
-              <
-              {
-                \lf_pos:nnn { floatstart } { y } { \l_tmpa_tl }
-                - \lf_pos:nnn { floatend } { y } { \l_tmpa_tl }
-              }
-          }
-          { \bool_set_true:N \l_lf_defer_bool }
-          { }
-      }
-    \bool_if:NTF \l_lf_defer_bool
-      { \lf_defer:VV \l_tmpa_tl \l_lf_float_code_tl }
-      { \l_lf_float_code_tl }
-  }
-
 % Queue code #2 of floating block #1 after the first later paragraph that
 % ended in another column or on a later page; without one, at the end of
 % the document.
@@ -1200,15 +1160,23 @@
   {
         \tl_set:Nn \l_tmpa_tl {#1}
         \int_set:Nn \l_lf_release_int { \g_lf_para_int + 1 }
-        \bool_do_until:nn
+        \bool_until_do:nn
           {
-            ! \cs_if_exist_p:c { lf@para@y@ \int_use:N \l_lf_release_int }
-            || \int_compare_p:nNn
-                 { \lf_pos:nnn { para } { page } { \int_use:N \l_lf_release_int } }
-                 > { \lf_pos:nnn { floatsrc } { page } { \l_tmpa_tl } }
-            || \int_compare_p:nNn
-                 { \lf_pos:nnn { para } { y } { \int_use:N \l_lf_release_int } }
-                 > { \lf_pos:nnn { floatsrc } { y } { \l_tmpa_tl } }
+            \bool_lazy_or_p:nn
+              { ! \cs_if_exist_p:c { lf@para@y@ \int_use:N \l_lf_release_int } }
+              {
+                \bool_lazy_or_p:nn
+                  {
+                    \int_compare_p:nNn
+                      { \lf_pos:nnn { para } { page } { \int_use:N \l_lf_release_int } }
+                      > { \lf_pos:nnn { floatsrc } { page } { \l_tmpa_tl } }
+                  }
+                  {
+                    \int_compare_p:nNn
+                      { \lf_pos:nnn { para } { y } { \int_use:N \l_lf_release_int } }
+                      > { \lf_pos:nnn { floatsrc } { y } { \l_tmpa_tl } }
+                  }
+              }
           }
           { \int_incr:N \l_lf_release_int }
         \tl_if_exist:cF { g_lf_release_ \int_use:N \l_lf_release_int _tl }
@@ -1220,15 +1188,477 @@
   }
 \cs_generate_variant:Nn \lf_defer:nn { VV }
 
-% Runs a floating block and records where it started and where it ended,
-% before the space after it.
-\cs_new_protected:Npn \lf_float_emit:nn #1#2
+% ========================================
+% BLOCKS AT THE TOP OR FOOT OF A COLUMN
+% ========================================
+% place=top and place=bottom set the block aside in a box and leave a mark in
+% the text. When multicol cuts a page into columns, the column that holds the
+% mark, or the first later one with room, is cut shorter by the block's
+% height, and the block goes above or below its text. So the text breaks
+% where the room ends and goes on in the next column, and the whole is
+% settled in one run. Blocks with the same place stack in the order they are
+% written in, while the column keeps three lines of text; the others wait for
+% the next column.
+% In one column LaTeX's own floats do the same with the page.
+\bool_new:N \g_lf_aside_bool           % a block is being set aside
+\bool_new:N \l_lf_aside_fits_bool
+\bool_new:N \l_lf_aside_balance_bool
+\bool_new:N \l_lf_aside_foot_bool
+\bool_new:N \g_lf_aside_end_bool        % balanced columns end with a block
+\int_new:N  \g_lf_aside_int            % blocks set aside
+\int_new:N  \g_lf_aside_done_int       % blocks placed
+\int_new:N  \g_lf_aside_seen_int       % the last block whose mark is in a column cut so far
+\int_new:N  \l_lf_aside_start_int
+\int_new:N  \l_lf_aside_next_int
+\dim_new:N  \l_lf_aside_dim
+\dim_new:N  \l_lf_aside_text_dim
+\dim_new:N  \l_lf_aside_depth_dim
+\box_new:N  \l_lf_aside_try_box
+\box_new:N  \l_lf_aside_text_box
+\box_new:N  \l_lf_aside_top_box
+\box_new:N  \l_lf_aside_foot_box
+\newmarks \lf@aside@marks
+% Takes a waiting block's room off what multicol collects for the page, so
+% that no text or footnote of the next page is collected with it.
+\newinsert \lf@aside@room
+\count \lf@aside@room = 1000
+\dimen \lf@aside@room = \maxdimen
+\skip \lf@aside@room = 0pt
+
+\msg_new:nnn { labforge } { aside-tall }
+  { This~block~is~too~tall~for~place=#1,~so~it~is~placed~where~it~is~written. }
+\msg_new:nnn { labforge } { aside-multicol }
+  { place=top~and~place=bottom~do~not~work~with~this~version~of~multicol;~blocks~in~columns~are~placed~where~they~are~written. }
+
+% A block's height in the column: whole lines that leave the white of every
+% block between it and the text.
+\cs_new:Npn \lf_aside_ht:n #1 { \use:c { g_lf_aside_ht_ \int_eval:n {#1} _tl } }
+\cs_new:Npn \lf_aside_lines:n #1
+  { \fp_eval:n { ceil ( \dim_to_fp:n { #1 + \lf_unit_min: } / \dim_to_fp:n { \g_lf_line_dim } - 0.0001 ) } }
+
+% Sets code #1 in box number \g_lf_aside_int. What the block changes for the
+% text around it (the space after it, the heading before it) is put back.
+\cs_new_protected:Npn \lf_aside_set:n #1
   {
-    \par
-    \lf_write_pos:nn { floatstart } {#1}
-    \tl_gset:Nn \g_lf_block_end_tl { \lf_write_pos:nn { floatend } {#1} }
-    #2
+    \group_begin:
+      \clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
+        { \bool_set_eq:cc { l_lf_aside_##1_bool } { g_lf_##1_bool } }
+      \clist_map_inline:nn { trailing, last_unit, wrap_lines, heading_lines }
+        { \int_set_eq:cc { l_lf_aside_##1_int } { g_lf_##1_int } }
+      \int_gzero:N \g_lf_wrap_lines_int
+      \bool_gset_true:N \g_lf_aside_bool
+      \box_gclear_new:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+      \vbox_gset:cn { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+        {
+          \tex_boxmaxdepth:D = \@maxdepth
+          \hsize = \columnwidth
+          \linewidth = \hsize
+          \leftskip = \c_zero_skip
+          \rightskip = \c_zero_skip
+          \tex_parshape:D = 0 ~
+          \everypar { }
+          #1
+        }
+      \bool_gset_false:N \g_lf_aside_bool
+      \clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
+        { \bool_gset_eq:cc { g_lf_##1_bool } { l_lf_aside_##1_bool } }
+      \clist_map_inline:nn { trailing, last_unit, wrap_lines, heading_lines }
+        { \int_gset_eq:cc { g_lf_##1_int } { l_lf_aside_##1_int } }
+    \group_end:
   }
+\clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
+  { \bool_new:c { l_lf_aside_#1_bool } }
+\clist_map_inline:nn { trailing, last_unit, wrap_lines, heading_lines }
+  { \int_new:c { l_lf_aside_#1_int } }
+
+\cs_new_protected:Npn \lf_aside:nn #1#2   % top or bottom, the block
+  {
+    \bool_lazy_and:nnTF
+      { \g_lf_in_columns_bool }
+      { ! \bool_if_p:N \g_lf_aside_patched_bool }
+      { \lf_inline:n {#2} }
+      { \lf_aside_try:nn {#1} {#2} }
+  }
+\cs_new_protected:Npn \lf_aside_try:nn #1#2
+  {
+    % A block that turns out too tall is set again where it is written, so
+    % its numbers are given back.
+    \clist_map_inline:nn { c@figure, c@table, g_lf_table_int, g_lf_unit_int }
+      { \tl_set:ce { l_lf_aside_##1_tl } { \int_use:c {##1} } }
+    \int_gincr:N \g_lf_aside_int
+    \lf_aside_set:n {#2}
+    \dim_set:Nn \l_lf_aside_dim { \box_ht:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box } }
+    \dim_set:Nn \l_lf_aside_dim { \lf_aside_lines:n { \l_lf_aside_dim } \g_lf_line_dim }
+    \dim_compare:nNnTF { \l_lf_aside_dim } > { \@colht - 3 \g_lf_line_dim }
+      {
+        \msg_warning:nnn { labforge } { aside-tall } {#1}
+        \box_gclear:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+        \int_gdecr:N \g_lf_aside_int
+        \clist_map_inline:nn { c@figure, c@table, g_lf_table_int, g_lf_unit_int }
+          { \int_gset:cn {##1} { \use:c { l_lf_aside_##1_tl } } }
+        \lf_inline:n {#2}
+      }
+      {
+        \bool_if:NTF \g_lf_in_columns_bool
+          { \lf_aside_wait:n {#1} }
+          { \lf_aside_page:n {#1} }
+      }
+  }
+
+% In columns: the mark, and the room the block takes.
+\cs_new_protected:Npn \lf_aside_wait:n #1
+  {
+    \tl_gclear_new:c { g_lf_aside_ht_ \int_use:N \g_lf_aside_int _tl }
+    \tl_gset:ce { g_lf_aside_ht_ \int_use:N \g_lf_aside_int _tl } { \dim_use:N \l_lf_aside_dim }
+    \tl_gclear_new:c { g_lf_aside_kind_ \int_use:N \g_lf_aside_int _tl }
+    \tl_gset:cn { g_lf_aside_kind_ \int_use:N \g_lf_aside_int _tl } {#1}
+    \@bsphack
+    \tex_marks:D \lf@aside@marks { \int_use:N \g_lf_aside_int }
+    % Columns that start low on the page can be too short for it: it waits for
+    % the next page, and this one keeps its text.
+    \dim_compare:nNnF { \l_lf_aside_dim } > { \@colroom - 3 \g_lf_line_dim }
+      { \tex_insert:D \lf@aside@room { \vbox_to_ht:nn { \l_lf_aside_dim } { \vss } } }
+    \mode_if_vertical:T { \bool_if:NT \g_lf_after_heading_bool { \nobreak } }
+    \@esphack
+  }
+
+% Block \l_lf_aside_next_int in its whole lines. At the top its first ink is
+% level with the capitals of the next column's first line; at the foot it ends on
+% the last baseline.
+\cs_new_protected:Npn \lf_aside_put:n #1
+  {
+    \vbox_to_ht:nn { \lf_aside_ht:n { \l_lf_aside_next_int } }
+      {
+        \str_if_eq:nnTF {#1} { top }
+          { \skip_vertical:n { \topskip - \fontcharht \font `X } }
+          { \vfil }
+        \box_set_eq:Nc \l_lf_aside_try_box { g_lf_aside_ \int_use:N \l_lf_aside_next_int _box }
+        \box_set_dp:Nn \l_lf_aside_try_box { \c_zero_dim }
+        \box_use_drop:N \l_lf_aside_try_box
+        \str_if_eq:nnT {#1} { top } { \vss }
+      }
+  }
+
+% Takes blocks of place #1 (top or bottom) into this column, one under the
+% other, while the next one's mark has been seen and the column keeps enough text.
+\cs_new_protected:Npn \lf_aside_take:nN #1#2
+  {
+    \int_set:Nn \l_lf_aside_next_int { \g_lf_aside_done_int + 1 }
+    \int_compare:nNnF { \l_lf_aside_next_int } > { \g_lf_aside_seen_int }
+      {
+        \str_if_eq:eeT { \use:c { g_lf_aside_kind_ \int_use:N \l_lf_aside_next_int _tl } } {#1}
+          {
+            \dim_set:Nn \l_lf_aside_dim
+              { \l_lf_aside_text_dim - \lf_aside_ht:n { \l_lf_aside_next_int } }
+            \dim_compare:nNnF { \l_lf_aside_dim } < { \bool_if:NTF \l_lf_aside_balance_bool { 1 } { 3 } \g_lf_line_dim }
+              {
+                \dim_set_eq:NN \l_lf_aside_text_dim \l_lf_aside_dim
+                \vbox_set:Nn #2 { \unvbox #2 \nointerlineskip \lf_aside_put:n {#1} }
+                \int_gincr:N \g_lf_aside_done_int
+                \bool_lazy_and:nnT { \l_lf_aside_balance_bool } { \str_if_eq_p:nn {#1} { bottom } }
+                  { \bool_gset_true:N \g_lf_aside_end_bool }
+                \lf_aside_take:nN {#1} #2
+              }
+          }
+      }
+  }
+
+% Cuts one column of height \dimen@ from box #2 into box #1, with the blocks
+% that go into it. #3 is \global or nothing, as multicol has it there.
+\cs_new_protected:Npn \lf@aside@split #1#2#3
+  {
+    \int_compare:nNnTF { \g_lf_aside_done_int } = { \g_lf_aside_int }
+      { #3 \setbox #1 \vsplit #2 to \dimen@ }
+      {
+        \box_clear:N \l_lf_aside_top_box
+        \box_clear:N \l_lf_aside_foot_box
+        \dim_set_eq:NN \l_lf_aside_text_dim \dimen@
+        \setbox \l_lf_aside_try_box \copy #2 \scan_stop:
+        \setbox \l_lf_aside_text_box \vsplit \l_lf_aside_try_box to \dimen@
+        \tl_set:Ne \l_tmpa_tl { \tex_splitbotmarks:D \lf@aside@marks }
+        \tl_if_empty:NF \l_tmpa_tl
+          { \int_gset:Nn \g_lf_aside_seen_int { \int_max:nn { \g_lf_aside_seen_int } { \l_tmpa_tl } } }
+        \lf_aside_take:nN { top } \l_lf_aside_top_box
+        \lf_aside_take:nN { bottom } \l_lf_aside_foot_box
+        \dim_compare:nNnTF { \l_lf_aside_text_dim } = { \dimen@ }
+          { #3 \setbox #1 \vsplit #2 to \dimen@ }
+          {
+            \setbox \l_lf_aside_text_box \vsplit #2 to \l_lf_aside_text_dim
+            \dim_set:Nn \l_lf_aside_depth_dim { \box_dp:N \l_lf_aside_text_box }
+            #3 \setbox #1 \vbox
+              {
+                \unvbox \l_lf_aside_top_box
+                \unvbox \l_lf_aside_text_box
+                \box_if_empty:NF \l_lf_aside_foot_box
+                  {
+                    \vfil
+                    \skip_vertical:n { - \l_lf_aside_depth_dim }
+                    \nointerlineskip
+                    \box_use_drop:N \l_lf_aside_foot_box
+                  }
+              }
+          }
+      }
+  }
+
+% The last column of a page that is not balanced. When the text runs out there
+% (its room was kept for more blocks than the columns could take), the
+% blocks still waiting fill it.
+\cs_new_protected:Npn \lf@aside@last #1#2
+  {
+    \lf@aside@split {#1} {#2} { }
+    \ifvoid #2
+      \bool_set:Nn \l_lf_aside_foot_bool { ! \box_if_empty_p:N \l_lf_aside_foot_box }
+      \bool_set_true:N \l_lf_aside_fits_bool
+      \bool_while_do:nn
+        { \l_lf_aside_fits_bool && \int_compare_p:nNn { \g_lf_aside_done_int } < { \g_lf_aside_seen_int } }
+        {
+          \int_set:Nn \l_lf_aside_next_int { \g_lf_aside_done_int + 1 }
+          \setbox \l_lf_aside_try_box \vbox { \unvcopy #1 }
+          \dim_compare:nNnTF
+            { \ht \l_lf_aside_try_box + \lf_aside_ht:n { \l_lf_aside_next_int } } > { \dimen@ }
+            { \bool_set_false:N \l_lf_aside_fits_bool }
+            { \lf_aside_append:n {#1} }
+        }
+    \fi
+  }
+\cs_new_protected:Npn \lf_aside_append:n #1
+  {
+    \dim_set:Nn \l_lf_aside_depth_dim { \dp #1 }
+    \bool_if:NT \l_lf_aside_foot_bool { \dim_zero:N \l_lf_aside_depth_dim }
+    \setbox \l_lf_aside_text_box \vbox
+      {
+        \unvbox #1
+        \bool_if:NF \l_lf_aside_foot_bool { \vfil }
+        \skip_vertical:n { - \l_lf_aside_depth_dim }
+        \nointerlineskip
+        \lf_aside_put:n { bottom }
+      }
+    \setbox #1 \box \l_lf_aside_text_box
+    \bool_set_true:N \l_lf_aside_foot_bool
+    \int_gincr:N \g_lf_aside_done_int
+  }
+
+% Balancing tries one column height after another; each try starts with the
+% same waiting blocks, and the last column takes those still left.
+\cs_new_protected:Npn \lf@aside@balance
+  {
+    \int_set_eq:NN \l_lf_aside_start_int \g_lf_aside_done_int
+    \bool_set_true:N \l_lf_aside_balance_bool
+  }
+\cs_new_protected:Npn \lf@aside@again
+  {
+    \int_gset_eq:NN \g_lf_aside_done_int \l_lf_aside_start_int
+    \bool_gset_false:N \g_lf_aside_end_bool
+  }
+\cs_new_protected:Npn \lf@aside@rest #1
+  {
+    \int_compare:nNnTF { \g_lf_aside_done_int } = { \g_lf_aside_int }
+      { \global \setbox #1 \vbox { \unvbox #1 } }
+      {
+        \bool_set_false:N \l_lf_aside_foot_bool
+        \setbox \l_lf_aside_try_box \box #1
+        \int_set:Nn \l_lf_aside_next_int { \g_lf_aside_done_int + 1 }
+        \str_if_eq:eeT { \use:c { g_lf_aside_kind_ \int_use:N \l_lf_aside_next_int _tl } } { top }
+          {
+            \setbox \l_lf_aside_text_box \vbox
+              { \lf_aside_put:n { top } \unvbox \l_lf_aside_try_box }
+            \setbox \l_lf_aside_try_box \box \l_lf_aside_text_box
+            \int_gincr:N \g_lf_aside_done_int
+          }
+        \int_while_do:nNnn { \g_lf_aside_done_int } < { \g_lf_aside_int }
+          {
+            \int_set:Nn \l_lf_aside_next_int { \g_lf_aside_done_int + 1 }
+            \lf_aside_append:n { \l_lf_aside_try_box }
+            \bool_gset_true:N \g_lf_aside_end_bool
+          }
+        \global \setbox #1 \box \l_lf_aside_try_box
+      }
+  }
+% Balanced columns that their blocks make taller than the page are not
+% tried: multicol cuts a normal page at once.
+\cs_new_protected:Npn \lf@aside@check
+  {
+    \legacy_if:nF { @boxedmulticols }
+      {
+        \int_compare:nNnT { \l_lf_aside_start_int } < { \g_lf_aside_int }
+          {
+            \dim_compare:nNnT { \dimen@ } > { \@colroom + \maxbalancingoverflow }
+              { \forcedbreak@leftovertrue }
+          }
+      }
+  }
+% Not balanced after all: multicol cuts a normal page.
+\cs_new_protected:Npn \lf@aside@reject
+  {
+    \lf@aside@again
+    \bool_set_false:N \l_lf_aside_balance_bool
+    \bool_set_true:N \l_lf_aside_rejected_bool
+  }
+% A block can have its room kept on a page whose columns then cannot take it
+% (a tall block asked for low in the last column). The page would end short
+% of text, so before multicol cuts a page it is tried: when the text runs out
+% and leaves a gap, the page goes back once and collects more, with no room
+% kept.
+\bool_new:N \g_lf_aside_again_bool
+\bool_new:N \l_lf_aside_short_bool
+\bool_new:N \l_lf_aside_rejected_bool
+\int_new:N  \l_lf_aside_seen_int
+\box_new:N  \l_lf_aside_page_box
+\box_new:N  \l_lf_aside_column_box
+\cs_new_protected:Npn \lf_aside_fresh:
+  {
+    \bool_gset_false:N \g_lf_aside_again_bool
+    \global \count \lf@aside@room = 1000 ~
+  }
+\cs_new_protected:Npn \lf_aside_try_page:
+  {
+    \int_set_eq:NN \l_lf_aside_start_int \g_lf_aside_done_int
+    \int_set_eq:NN \l_lf_aside_seen_int \g_lf_aside_seen_int
+    \group_begin:
+      \splittopskip \topskip
+      \splitmaxdepth \@maxdepth
+      \dimen@ \@colroom
+      \divide \skip \footins \col@number
+      \ifvoid \footins \else \leave@mult@footins \fi
+      \setbox \l_lf_aside_page_box \copy \@cclv
+      \int_step_inline:nn { \col@number - 1 }
+        { \lf@aside@split { \l_lf_aside_column_box } { \l_lf_aside_page_box } { } }
+      \lf@aside@last { \l_lf_aside_column_box } { \l_lf_aside_page_box }
+      \setbox \l_lf_aside_column_box \vbox { \unvbox \l_lf_aside_column_box }
+      \bool_gset:Nn \g_lf_aside_again_bool
+        {
+          \box_if_empty_p:N \l_lf_aside_page_box
+          && \dim_compare_p:nNn { \box_ht:N \l_lf_aside_column_box } < { \dimen@ - \g_lf_line_dim }
+        }
+    \group_end:
+    \bool_if:NT \g_lf_aside_again_bool
+      {
+        \bool_set_true:N \l_lf_aside_short_bool
+        \global \count \lf@aside@room = 0 ~
+        \set@mult@vsize \global
+        \int_step_inline:nnn { \l_lf_aside_start_int + 1 } { \g_lf_aside_done_int }
+          { \global \advance \vsize - \lf_aside_ht:n {##1} \scan_stop: }
+      }
+    \int_gset_eq:NN \g_lf_aside_done_int \l_lf_aside_start_int
+    \int_gset_eq:NN \g_lf_aside_seen_int \l_lf_aside_seen_int
+  }
+\cs_new_protected:Npn \lf@aside@output
+  {
+    \bool_set_false:N \l_lf_aside_short_bool
+    \bool_lazy_any:nF
+      {
+        { \int_compare_p:nNn { \outputpenalty } < { -9999 } }
+        { \int_compare_p:nNn { \g_lf_aside_done_int } = { \g_lf_aside_int } }
+        { \g_lf_aside_again_bool }
+        { \l_lf_aside_rejected_bool }
+        { ! \box_if_empty_p:N \colbreak@box }
+      }
+      { \lf_aside_try_page: }
+    \bool_if:NTF \l_lf_aside_short_bool
+      {
+        \global \setbox \lf@aside@room \box \voidb@x
+        \unvbox \@cclv
+        \int_compare:nNnF { \outputpenalty } = { 10000 } { \penalty \outputpenalty }
+        \ifvoid \footins \else \insert \footins { \unvbox \footins } \fi
+      }
+      { \lf@aside@output@multicol }
+  }
+
+% After a page: the room was used, and blocks that wait take theirs off the next.
+\cs_new_protected:Npn \lf@aside@page
+  {
+    \global \setbox \lf@aside@room \box \voidb@x
+    \lf_aside_fresh:
+    \int_step_inline:nnn { \g_lf_aside_done_int + 1 } { \g_lf_aside_seen_int }
+      { \global \advance \vsize - \lf_aside_ht:n {##1} \scan_stop: }
+  }
+
+% Blocks that no column took before the columns ended.
+\hook_gput_code:nnn { env / multicols / after } { labforge }
+  {
+    \lf_aside_fresh:
+    \int_while_do:nNnn { \g_lf_aside_done_int } < { \g_lf_aside_int }
+      {
+        \int_gincr:N \g_lf_aside_done_int
+        \int_set_eq:NN \l_lf_aside_next_int \g_lf_aside_done_int
+        \par
+        \nointerlineskip
+        \lf_aside_put:n { bottom }
+        \tex_prevdepth:D = \c_zero_dim
+        \bool_gset_true:N \g_lf_aside_end_bool
+      }
+    % The text after the columns is a line away from a block at their foot.
+    \bool_if:NT \g_lf_aside_end_bool
+      {
+        \bool_gset_false:N \g_lf_aside_end_bool
+        \lf_skip_lines:n { 1 }
+        \int_gset:Nn \g_lf_trailing_int { 1 }
+        \int_gzero:N \g_lf_last_unit_int
+        \bool_gset_true:N \g_lf_after_block_bool
+      }
+  }
+
+% In one column: a float of LaTeX's own, at the top or foot of a page. The space LaTeX puts between it and the text is half a line; the
+% rest of a block's white is in the box, above its first ink, where a line
+% of text has it too. With the grid on, all of it is whole lines.
+\cs_new_protected:Npn \lf_aside_page:n #1
+  {
+    \int_gset_eq:NN \g_lf_aside_done_int \g_lf_aside_int
+    \int_gset_eq:NN \g_lf_aside_seen_int \g_lf_aside_int
+    \skip_gset:Nn \textfloatsep { 0.5 \g_lf_line_dim }
+    \skip_gset:Nn \floatsep { 0.5 \g_lf_line_dim }
+    \lf_snap_set:
+    \str_if_eq:VnTF \l_lf_snap_use_tl { off }
+      {
+        \dim_set:Nn \l_lf_aside_dim
+          { \box_ht:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box } + \lf_unit_min: - 0.5 \g_lf_line_dim }
+      }
+      { \dim_sub:Nn \l_lf_aside_dim { 0.5 \g_lf_line_dim } }
+    \str_if_eq:nnTF {#1} { top } { \@float { figure } [ t ] } { \@float { figure } [ b ] }
+      \nointerlineskip
+      \vbox_to_ht:nn { \l_lf_aside_dim }
+        {
+          \str_if_eq:nnTF {#1} { top }
+            { \skip_vertical:n { \topskip - \fontcharht \font `X } }
+            { \vss }
+          \box_use_drop:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+          \str_if_eq:nnT {#1} { top } { \vss }
+        }
+    \end@float
+    % A block written after one at the foot does not go above it.
+    \str_if_eq:nnT {#1} { bottom } { \suppressfloats [ t ] }
+  }
+\ExplSyntaxOff
+\setcounter{topnumber}{20}
+\setcounter{bottomnumber}{20}
+\setcounter{totalnumber}{40}
+\renewcommand{\topfraction}{1}
+\renewcommand{\bottomfraction}{1}
+\renewcommand{\textfraction}{0.05}
+% A block at the foot stands there on a short page too.
+\patchcmd{\@cflb}{\vskip\textfloatsep}{\vskip\textfloatsep\vfill}{}{}
+\newif\iflf@aside@patched \lf@aside@patchedtrue
+\newcommand{\lf@aside@patch}[3]{\patchcmd{#1}{#2}{#3}{}{\lf@aside@patchedfalse}}
+\lf@aside@patch{\multi@column@out}{\setbox\count@\vsplit\@cclv to\dimen@}{\lf@aside@split\count@\@cclv{}}
+\lf@aside@patch{\multi@column@out}{\setbox\mult@rightbox\vsplit\@cclv to\dimen@}{\lf@aside@last\mult@rightbox\@cclv}
+\lf@aside@patch{\multi@column@out}{\set@mult@vsize\global}{\set@mult@vsize\global\lf@aside@page}
+\iflf@aside@patched
+    \let\lf@aside@output@multicol\multi@column@out
+    \def\multi@column@out{\lf@aside@output}
+\fi
+\lf@aside@patch{\balance@columns}{\loop}{\lf@aside@balance\loop\lf@aside@again}
+\lf@aside@patch{\balance@columns}{\global\setbox\count@\vsplit\mult@grightbox to\dimen@}{\lf@aside@split\count@\mult@grightbox\global}
+\lf@aside@patch{\balance@columns}{\global\setbox\mult@grightbox\vbox{\unvbox\mult@grightbox}}{\lf@aside@rest\mult@grightbox}
+\lf@aside@patch{\balance@columns}{\ifforcedbreak@leftover}{\lf@aside@check\ifforcedbreak@leftover}
+\lf@aside@patch{\balance@columns@out}{\iftoo@bad}{\iftoo@bad\lf@aside@reject}
+\ExplSyntaxOn
+\bool_new:N \g_lf_aside_patched_bool
+\iflf@aside@patched
+  \bool_gset_true:N \g_lf_aside_patched_bool
+\else
+  \msg_warning:nn { labforge } { aside-multicol }
+\fi
 
 
 % ========================================
@@ -1273,6 +1703,8 @@
 
 \int_new:N  \g_lf_math_int
 \cs_new_protected:Npn \lf_block_before:nn #1#2
+  { \bool_if:NF \g_lf_aside_bool { \lf_block_space:nn {#1} {#2} } }
+\cs_new_protected:Npn \lf_block_space:nn #1#2
   {
     \lf_wrap_clear:
     \par
@@ -1312,12 +1744,8 @@
 
 \cs_new_protected:Npn \lf_block_after:n #1
   {
-    \tl_if_empty:NF \g_lf_block_end_tl
-      {
-        \g_lf_block_end_tl
-        \tl_gclear:N \g_lf_block_end_tl
-      }
-    \int_compare:nNnT {#1} > { 0 } { \lf_skip_lines:n {#1} }
+    \bool_if:NF \g_lf_aside_bool
+      { \int_compare:nNnT {#1} > { 0 } { \lf_skip_lines:n {#1} } }
     \int_gset:Nn \g_lf_trailing_int {#1}
     \bool_gset_true:N \g_lf_after_block_bool
   }
@@ -1461,6 +1889,12 @@
 \cs_new:Npn \lf_snap_step: { \str_if_eq:VnTF \l_lf_snap_use_tl { half } { 0.5 } { 1 } \g_lf_line_dim }
 
 \cs_new_protected:Npn \lf_unit_put:nn #1#2   % lines after, white above and below
+  {
+    \bool_if:NTF \g_lf_aside_bool
+      { \box_use_drop:N \g_lf_block_box }
+      { \lf_unit_stand:nn {#1} {#2} }
+  }
+\cs_new_protected:Npn \lf_unit_stand:nn #1#2
   {
     \int_gincr:N \g_lf_unit_int
     \lf_snap_set:
@@ -1861,7 +2295,7 @@
         { wrap }      { \lf_wrap_or_here:nnn { r } {#1} {#2} }
         { wrap-left } { \lf_wrap_or_here:nnn { l } {#1} {#2} }
       }
-      { \lf_place:n { \lf_figure:nn {#1} {#2} } }
+      { \lf_place_block:n { \lf_figure:nn {#1} {#2} } }
   }
 \cs_new_protected:Npn \lf_wrap_or_here:nnn #1#2#3
   {
@@ -1970,7 +2404,7 @@
         { wrap }      { \msg_warning:nnV { labforge } { no-wrap-row } \g_lf_place_tl \lf_inline:n { \lf_side:nn {#1} {#2} } }
         { wrap-left } { \msg_warning:nnV { labforge } { no-wrap-row } \g_lf_place_tl \lf_inline:n { \lf_side:nn {#1} {#2} } }
       }
-      { \lf_place:n { \lf_side:nn {#1} {#2} } }
+      { \lf_place_block:n { \lf_side:nn {#1} {#2} } }
   }
 
 % The image box of part #1 of the row.
@@ -2801,6 +3235,12 @@
               }
           }
       }
+    % Set aside for the top or foot of a column: no space around it.
+    \bool_if:NT \g_lf_aside_bool
+      {
+        \dim_set:Nn \l_lf_table_top_dim { \l_lf_table_c_dim + 0.8pt }
+        \dim_zero:N \l_lf_table_after_dim
+      }
     \group_begin:
       \small
       % A row is one line of the report's spread; spread= sets the rows' own, in the same units as line-spread.
@@ -2822,7 +3262,7 @@
     \group_end:
     \tex_prevdepth:D = 0.3 \g_lf_line_dim
     \lf_write_tpos:nn { tend } { \g_lf_table_int }
-    \tl_if_blank:VF \g_lf_spread_tl
+    \bool_lazy_or:nnF { \tl_if_blank_p:V \g_lf_spread_tl } { \g_lf_aside_bool }
       { \lf_table_pad:n { \int_use:N \g_lf_table_int } }
     \skip_vertical:N \l_lf_table_after_dim
     \lf_block_after:n { \l_lf_block_space_int }
@@ -2855,7 +3295,7 @@
   {
     \lf_keys:nnn { mytable } { label, caption, width, spread, caption-align, caption-width, hyphenate } {#1}
     \lf_default_label:nn { tab } {#2}
-    \lf_place:n { \lf_table:n {#2} }
+    \lf_place_block:n { \lf_table:n {#2} }
   }
 
 
@@ -3215,6 +3655,7 @@
     \lf_title_clear:
     \keys_set:nn { labforge / report } {#1}
     \lf_span:n { \lf_report_title: }
+    \suppressfloats [ t ]   % no block above the title
   }
 
 \NewDocumentCommand \mythesis { O{} }
@@ -3222,6 +3663,7 @@
     \lf_title_clear:
     \keys_set:nn { labforge / thesis } {#1}
     \lf_span:n { \lf_thesis_title: }
+    \suppressfloats [ t ]
   }
 
 

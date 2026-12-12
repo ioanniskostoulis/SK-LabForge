@@ -79,11 +79,12 @@ Keys:
 - `caption-align`: `justify`, `center`, `left` or `right`; aligns this caption only. The setup keys `figure-caption-align`, `plot-caption-align` and `table-caption-align` set one kind, and `caption-align` every caption without its own.
 - `caption-width`: a length (`8cm`) or a fraction of the column (`0.8`); sets how wide this caption is, at most the column. Without it, the caption of a figure or plot is as wide as the image and at least half the column, and the caption of a table as wide as the table. With `place=wrap` it is ignored with a warning.
 - `hyphenate`: `true` or `false`; allows or stops hyphenation inside this caption, where `caption-hyphenate` sets every caption.
-- `place`:
-  - `here` (default): exactly where it is written. Written in the middle of a paragraph, a figure, plot, table, formula or reaction is set under the line it is written on, and the paragraph continues below it.
-  - `float`: here if it fits in the rest of the column; otherwise the text after it fills the column and the block follows the first paragraph in the next column or page.
+- `place`: without it, the block stands exactly where it is written. Written in the middle of a paragraph, a figure, plot, table, formula or reaction is set under the line it is written on, and the paragraph continues below it. A block that does not fit in the rest of the column moves to the next one and leaves a gap.
+  - `top`, `bottom`: figures, plots and tables; the whole block at the top or foot of a column, and the text fills the rest. A paragraph stops where the room ends and goes on in the next column, in the middle of a sentence if need be. The block goes to the column it is written in, or the first later one with room. Several blocks with the same place stack in that column, in the order they are written, while three lines of text still fit; the next one goes to the next column. In columns, a `top` block written after a `bottom` one also waits for the next column, so the blocks keep their order. The line you wrote it on can move to the next column when the block takes its room. Outside columns, the page is the column. A block taller than the column less three lines stays where it is written, with a warning.
   - `span`: across all columns. The columns before it are balanced and reopened after it.
   - `wrap`, `wrap-left`: figures and plots in one column; the next paragraphs run beside the figure, on the right or the left. A heading, block or table that comes first ends the wrap with blank lines. A figure that would run past the page bottom waits for the next page.
+
+  Older reports: `place=here` is the same as no `place`, and `place=float` now means `bottom`, with a warning.
 
 In `\myformula`, top-level rows receive separate equation numbers, as in `align`. `\nonumber` leaves a row unnumbered. With `label=steps`, the numbered rows get `steps[1]`, `steps[2]`, and so on; an unnumbered row does not take an index. `\ref{steps[2]}` gives its bare number and `\myref{steps[2]}` gives its singular name and number. The base `\ref{steps}` lists all bare numbers, joined with “and” or “και”; `\myref{steps}` gives the plural equation name and links each number to its row. `\ref{steps[1], steps[2]}` also gives a linked bare-number list. A one-row formula keeps the singular form. A nested `aligned` or `alignedat` block counts as one top-level row.
 
@@ -208,7 +209,7 @@ All vertical space is whole lines, and the text block holds a whole number of li
 
 ## Positions from the previous run
 
-The repeated table header, `place=float` and the page check of `place=wrap` use where things landed in the previous run, like references do. Rows, body paragraphs and floating blocks write their page and height on the page to the `.aux` file; latexmk reruns until those settle, usually in two or three runs.
+The repeated table header and the page check of `place=wrap` use where things landed in the previous run, like references do. Rows, body paragraphs and wrapped figures write their page and height on the page to the `.aux` file; latexmk reruns until those settle, usually in two or three runs.
 
 ## Limitations
 

@@ -23,6 +23,8 @@ export type TexLintOptions = {
   commandKeys?: (name: string) => readonly string[] | undefined;
   /** The values a key is limited to, such as the places of a block; undefined when any value is allowed. */
   keyValues?: (key: string) => readonly string[] | undefined;
+  /** Older values of such a key that still work. */
+  acceptedValues?: (key: string) => readonly string[] | undefined;
   /** What the braces after a command hold ("file", "title"), or undefined when the command takes no braces. */
   commandArgument?: (name: string) => string | undefined;
   /** Paths currently held by the report, for file-taking commands. Omit for a source-only check. */
@@ -99,7 +101,7 @@ function checkKeys(text: string, start: number, command: string, keys: readonly 
         } else {
           const allowed = options.keyValues?.(key);
           const value = trimmed.slice(equals + 1).trim();
-          if (allowed && value && !allowed.includes(value)) {
+          if (allowed && value && !allowed.includes(value) && !options.acceptedValues?.(key)?.includes(value)) {
             const valueFrom = from + trimmed.indexOf(value, equals + 1);
             problems.push({ from: valueFrom, to: valueFrom + value.length, message: `${value} is not a value of ${key}. Use ${allowed.join(", ")}.` });
           }
