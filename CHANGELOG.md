@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.6
+
+- The sample report behind the welcome page is in English and no longer starts with a section heading.
+
 ## 2.2.5
 
 - References can follow Harvard or another style: add `bib-style=harvard` (or `apa`, `ieee`, `chem-acs`) beside `bibliography` on the class line. Numbered stays the default. Harvard cites as (Atkins et al., 2014).
