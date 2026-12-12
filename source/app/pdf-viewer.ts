@@ -4,6 +4,7 @@ import { MAX_TIP_LENGTH, setTip } from "forge-shell/app/tips";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { createViewHeader } from "forge-shell/app/view-header";
 import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
+import { pageText } from "./pdf-text";
 import { destinationPoint, pdfLinks } from "./pdf-links";
 import { PreviewStage, type PdfPreview, type PdfViewState } from "forge-shell/app/preview-stage";
 
@@ -25,6 +26,9 @@ export class PdfViewer {
   private readonly previous: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
   private readonly fit: HTMLButtonElement;
+  private document: PDFDocumentProxy | null = null;
+  /** The text of every page, once Select all has asked for it; the stage only lays text over the pages near the view. */
+  private text: string | null = null;
 
   constructor(onClose: () => void) {
     // The shell's view header, as on the files beside main.tex; it is also the handle that drags the view.
@@ -54,6 +58,11 @@ export class PdfViewer {
       changed: () => this.updateControls(),
       failed: error => { this.empty.textContent = `Could not display PDF: ${String(error)}`; this.empty.hidden = false; },
     });
+    document.addEventListener("copy", event => {
+      if (this.text === null || !event.clipboardData || !this.allSelected()) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", this.text);
+    });
   }
 
   /** Scroll to a box of a page, in points, and outline it for a moment. */
@@ -61,8 +70,31 @@ export class PdfViewer {
   /** Keep a box in view, moving only when it is out of sight. */
   follow(page: number, left: number, top: number, width: number, height: number): void { this.stage.reveal(page, { x: left, y: top, w: width, h: height }, { mode: "if-hidden" }); }
 
+  /** Select the PDF's text and nothing else; pages drawn later join the selection, and Copy takes every page. */
+  selectAll(): void {
+    const pages = this.element.querySelector(".preview-pdf"), document = this.document;
+    if (!pages || !document) return;
+    window.getSelection()?.selectAllChildren(pages);
+    if (this.text === null) void this.readText(document).then(text => { if (this.document === document) this.text = text; }, () => {});
+  }
+
+  private async readText(document: PDFDocumentProxy): Promise<string> {
+    const pages: string[] = [];
+    for (let number = 1; number <= document.numPages; number++) pages.push(pageText((await (await document.getPage(number)).getTextContent()).items));
+    return pages.join("\n");
+  }
+
+  /** Whether the selection is still the one Select all made. */
+  private allSelected(): boolean {
+    const pages = this.element.querySelector(".preview-pdf"), selection = window.getSelection();
+    if (!pages || !selection?.rangeCount) return false;
+    const range = selection.getRangeAt(0);
+    return range.startContainer === pages && range.endContainer === pages && range.startOffset === 0 && range.endOffset === pages.childNodes.length;
+  }
+
   close(): void {
     this.onChange = null;
+    this.document = null; this.text = null;
     this.stage.clear();
     this.element.hidden = true;
     this.empty.textContent = "No PDF in this report yet. Build to preview it.";
@@ -94,6 +126,7 @@ export class PdfViewer {
     const task = getDocument({ data: bytes.slice() });
     try {
       const document = await task.promise;
+      this.document = document;
       const pages: { width: number; height: number }[] = [];
       for (let number = 1; number <= document.numPages; number++) {
         const { width, height } = (await document.getPage(number)).getViewport({ scale: point });
@@ -108,6 +141,8 @@ export class PdfViewer {
         },
         drawText: async (number, container) => {
           const page = await document.getPage(number);
+          // pdf.js gives each piece of text its size in points; app.css turns it into px with this.
+          container.style.setProperty("--total-scale-factor", String(point));
           await new TextLayer({ textContentSource: page.streamTextContent(), container, viewport: page.getViewport({ scale: point }) }).render();
           await this.addLinks(document, page, container);
         },

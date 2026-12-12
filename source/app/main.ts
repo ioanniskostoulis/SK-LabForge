@@ -1331,11 +1331,12 @@ function runAction(id: string): boolean {
     default: return false;
   }
 }
-/** Select all follows the focus: the Terminal's transcript or prompt, the editor's whole document, or the focused field. */
+/** Select all follows the focus: the Terminal's transcript or prompt, the PDF, the editor's whole document, or the focused field. */
 function selectAll(): void {
   // Choosing it from a drawn menu leaves the page with no focused element, so the last one that had focus is the target.
   const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : lastFocus;
   if (target && $("terminal-pane").contains(target)) app?.terminal.selectAll();
+  else if (target && $("pdf-tile").contains(target)) pdfViewer.selectAll();
   else if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) target.select();
   else if (editor.hasFocus || (target && $("editor-surface").contains(target))) editor.selectAll(); else {
     const side = supportingViews.focused() ?? (target ? supportingViews.files(active?.id ?? "").find(file => file.root.contains(target)) : undefined);

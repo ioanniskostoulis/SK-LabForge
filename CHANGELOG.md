@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.5
+
+- Selecting text in the PDF preview marks the text as it is printed: the highlight is as wide and high as each line, with no gaps and no strip at the left edge (DEF-129).
+- Select all in the PDF preview selects only the PDF, not the Terminal and the rest of the window, and Copy then takes every page, also those not scrolled to yet.
+
 ## 2.3.4
 
 - `place=top` and `place=bottom` put a figure, plot or table whole at the top or foot of a column, as in a journal: the text fills the rest of the column, and a paragraph goes on in the next one, in the middle of a sentence if need be. Several blocks with the same place stack there while they fit. In a one-column report they use the top and foot of the page.

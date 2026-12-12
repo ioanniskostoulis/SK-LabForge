@@ -86,6 +86,10 @@
 #pdf-build-state[hidden] { display: none; }
 #pdf-stage { height: 100%; }
 #pdf-stage[hidden] { display: none; }
+/* pdf.js gives each piece of text its size, stretch and turn as variables; with them the selection is as wide as the print. */
+#pdf-stage .preview-text span:not(.markedContent) { font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px)); letter-spacing: normal; word-spacing: normal; transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size))); }
+#pdf-stage .preview-text .markedContent { display: contents; }
+#pdf-stage .preview-text br::selection { background: transparent; }
 .pdf-link { position: absolute; cursor: pointer; pointer-events: auto; }
 .pdf-link:hover { outline: var(--line-thin) solid var(--accent); }
 #pdf-empty { padding: 20px; color: var(--text2); font: 12px/1.5 var(--ui); }
