@@ -8,8 +8,8 @@
 %   \documentclass[preset=report, language=greek, bibliography]{.labforge}
 %
 % bib-style=<name> chooses how references look: numeric (the default, in
-% citation order), harvard, or any installed biblatex style such as apa, ieee
-% or chem-acs.
+% citation order), harvard, or any installed biblatex style such as apa, ieee,
+% chem-acs or chem-rsc. \cite is written the same way in all of them.
 %
 % paper-size=<name> sets the page: a3, a4 (the default), a5, a6, b4, b5, letter
 % or legal, or a width and a height such as 170mm x 240mm (mm, cm, in or pt).
@@ -138,9 +138,12 @@
   % harvard is author-year: the first author et al. in the text, every author in the list, which is sorted by name. Numbered styles list in citation order; others sort as they define.
   \ExplSyntaxOn
   \str_if_eq:onTF \lf@bibstyle { harvard }
-    { \tl_gset:Nn \lf@bibopts { style=authoryear, sorting=nyt, useprefix=true, maxcitenames=1, uniquelist=false, maxbibnames=99 } }
+    { \tl_gset:Nn \lf@bibopts { style=authoryear, date=year, sorting=nyt, useprefix=true, maxcitenames=1, uniquelist=false, maxbibnames=99 } }
     {
-      \tl_gset:Ne \lf@bibopts { style= \lf@bibstyle }
+      % ieee-comp joins three or more numbers in a row: [1]–[3].
+      \str_if_eq:onTF \lf@bibstyle { ieee }
+        { \tl_gset:Nn \lf@bibopts { bibstyle=ieee, citestyle=ieee-comp } }
+        { \tl_gset:Ne \lf@bibopts { style= \lf@bibstyle } }
       \clist_if_in:noT
         { numeric, numeric-comp, numeric-verb, ieee, chem-acs, chem-angew, chem-biochem, chem-rsc, nature, science, phys }
         \lf@bibstyle
@@ -149,10 +152,41 @@
   \ExplSyntaxOff
   \def\lf@loadbiblatex#1{\RequirePackage[backend=biber, #1]{biblatex}}
   \expandafter\lf@loadbiblatex\expandafter{\lf@bibopts}
-  % Harvard cites in brackets, so its \cite is \parencite.
+  % \cite follows the style: (Patel, 2024) in harvard and apa, a superscript after the punctuation in chem-acs and
+  % chem-rsc, [1] in the other numbered styles.
   \ifdefstring{\lf@bibstyle}{harvard}{%
     \DeclareDelimFormat[cite,parencite]{nameyeardelim}{\addcomma\space}%
-    \let\cite\parencite}{}
+    \let\cite\parencite \let\cites\parencites}{}
+  \ifdefstring{\lf@bibstyle}{apa}{\let\cite\parencite \let\cites\parencites}{}
+  \ifboolexpr{ test {\ifdefstring{\lf@bibstyle}{chem-acs}} or test {\ifdefstring{\lf@bibstyle}{chem-rsc}} }{%
+    % biblatex leaves page numbers out of superscripts; these keep them.
+    \DeclareCiteCommand{\supercite}[\mkbibsuperscript]
+      {\usebibmacro{cite:init}%
+       \let\multicitedelim=\supercitedelim
+       \let\multiciterangedelim=\superciterangedelim
+       \usebibmacro{prenote}}
+      {\usebibmacro{citeindex}\usebibmacro{cite:comp}}
+      {}
+      {\usebibmacro{cite:dump}\usebibmacro{postnote}}%
+    % Each author named in the sentence carries the number: Patel and Lee with a superscript 2.
+    \DeclareCiteCommand{\textcite}
+      {}
+      {\usebibmacro{citeindex}%
+       \ifnameundef{labelname}{\printfield[citetitle]{labeltitle}}{\printnames{labelname}}%
+       \mkbibsuperscript{%
+         \ifnumequal{\value{citecount}}{1}{\usebibmacro{prenote}}{}%
+         \usebibmacro{cite:print:labelnumber}%
+         \ifnumequal{\value{citecount}}{\value{citetotal}}{\usebibmacro{postnote}}{}}}
+      {\ifnumequal{\value{citecount}}{\value{citetotal}}{\addspace\bibstring{and}\space}{\addcomma\space}}
+      {}%
+    \DeclareMultiCiteCommand{\textcites}{\textcite}
+      {\ifnumequal{\value{multicitecount}}{\value{multicitetotal}-1}{\addspace\bibstring{and}\space}{\addcomma\space}}%
+    \let\cite\autocite \let\cites\autocites
+    \let\parencite\autocite \let\parencites\autocites}{}
+  % These styles abbreviate journal names: an entry's shortjournal is printed instead of its journal.
+  \ifboolexpr{ test {\ifdefstring{\lf@bibstyle}{ieee}} or test {\ifdefstring{\lf@bibstyle}{chem-acs}} or test {\ifdefstring{\lf@bibstyle}{chem-rsc}} }{%
+    \AtEveryBibitem{\iffieldundef{shortjournal}{}{%
+      \savefield{shortjournal}{\lf@shortjournal}\restorefield{journaltitle}{\lf@shortjournal}\clearfield{journalsubtitle}}}}{}
   \IfFileExists{references.bib}{\addbibresource{references.bib}}{\addbibresource{data/references.bib}}
   % A key that is not in the .bib file prints ?? in bold, like an undefined \ref, instead of the key itself.
   \protected\def\abx@missing#1{\mbox{\reset@font\bfseries ??}}

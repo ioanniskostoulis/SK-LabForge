@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1
+
+- ACS and RSC references are cited with superscript numbers after the full stop or comma, not with [1]. `\textcite{key}` writes the author with the number, and page numbers are kept.
+- Under APA, `\cite{key}` puts the citation in brackets with &, as in (Patel & Lee, 2024). `\textcite{key}` still writes Patel and Lee (2024).
+- IEEE joins three or more numbers in a row, as in [1]–[3].
+- Harvard lists show only the year when an entry also has a month.
+- IEEE, ACS and RSC lists print an entry's `shortjournal`, such as J. Chem. Educ., when references.bib has one.
+
 ## 2.3.0
 
 - **Document › Insights…** counts the words and characters of a report: the text a reader sees, the source, and the selection when there is one. Files added with `\input` count too. Type `insights` in the Terminal for the same counts.

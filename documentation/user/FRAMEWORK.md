@@ -34,10 +34,16 @@ The list's heading looks like a `\mysection` without its number, and is in capit
 |---|---|---|
 | `numeric` (default) | [1] | numbered, in citation order |
 | `harvard` | (Atkins et al., 2014) | by author name, with every author |
-| `apa` | with `\parencite`: (Atkins and de Paula, 2014) | by author name |
-| `ieee`, `chem-acs`, `chem-rsc` | numbers | numbered, in citation order |
+| `apa` | (Atkins & de Paula, 2014), and et al. from three authors | by author name, with up to 20 authors |
+| `ieee` | [1], or [1]–[3] for three or more in a row | numbered, in citation order; et al. after six authors |
+| `chem-acs` | superscript ¹ after the punctuation | numbered, in citation order; et al. after 15 authors |
+| `chem-rsc` | superscript ¹ after the punctuation | numbered, in citation order, with every author |
 
-Any other installed biblatex style works by its name. In author-year styles `\textcite{key}` writes the author in the sentence, as in Atkins et al. (2014), and `\parencite{key}` puts the whole citation in brackets; `\cite{key}` adds the brackets only under `harvard`. `harvard` names the first author and writes et al. for the rest, also when there are two. Harvard has no single official version, so compare the result with your department's guide.
+Any other installed biblatex style works by its name. In author-year styles `\textcite{key}` writes the author in the sentence, as in Atkins et al. (2014), and `\parencite{key}` puts the whole citation in brackets; under `harvard` and `apa`, `\cite{key}` does too. Under `apa`, `\textcite` joins two authors with and, `\cite` with &. `harvard` names the first author and writes et al. for the rest, also when there are two. Harvard has no single official version, so compare the result with your department's guide.
+
+Write `\cite{key}` before the full stop or comma in every style; `chem-acs` and `chem-rsc` move the number after it. There `\textcite{key}` writes Atkins and de Paula¹, and a page number, as in `\cite[12]{key}`, joins the superscript. A source keeps its number each time you cite it, and the numbers follow when you add an earlier citation.
+
+`ieee`, `chem-acs` and `chem-rsc` print an entry's `shortjournal` instead of its `journal`, for example `shortjournal = {J. Chem. Educ.}`. LabForge does not shorten journal names itself.
 
 ## Commands
 
