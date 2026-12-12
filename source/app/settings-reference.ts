@@ -10,6 +10,7 @@ export const classOptionRows: readonly SettingRow[] = [
   { key: "language", takes: "greek, english", initial: "greek", what: "Main language, and the language of Figure, Table and the title labels." },
   { key: "fontsize", takes: "8pt, 9pt, 10pt, 11pt, 12pt, 14pt, 17pt, 20pt", initial: "10pt", what: "Base text size." },
   { key: "bibliography", takes: "on or off (write the word to turn it on)", initial: "off", what: "Makes biblatex and biber read references.bib." },
+  { key: "bib-style", takes: "numeric, harvard, or an installed biblatex style such as apa, ieee, chem-acs", initial: "numeric", what: "How references are cited and listed; needs bibliography." },
 ];
 
 /** Keys of `\labforgesetup{…}`, which override the preset. */

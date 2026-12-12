@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.5
+
+- References can follow Harvard or another style: add `bib-style=harvard` (or `apa`, `ieee`, `chem-acs`) beside `bibliography` on the class line. Numbered stays the default. Harvard cites as (Atkins et al., 2014).
+- The bibliography's heading looks like a section without a number, and follows the capitals of your section titles.
+- `\myappendix{Title}` starts Appendix A, Appendix B and so on, set like a section without a number; `\myref` names them.
+- The Outline lists standard headings such as `\section` and `\subsection` too.
+- Type `helper` in the Terminal to open the Writing helper.
+
 ## 2.2.4
 
 - On forge-shell 2.7.28. The Terminal has no Clear button; type `clear` to empty it.

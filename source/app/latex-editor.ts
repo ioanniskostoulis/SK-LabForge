@@ -338,8 +338,8 @@ function diagnosticMinimap(): Extension {
 
 /* Folding: sectioning commands and environments. */
 
-const headingLevels: Record<string, number> = { part: 0, chapter: 1, section: 2, mysection: 2, subsection: 3, mysubsection: 3, subsubsection: 4, mysubsubsection: 4, paragraph: 5 };
-const headingPattern = /^\s*\\(part|chapter|section|subsection|subsubsection|mysection|mysubsection|mysubsubsection|paragraph)\*?(?![a-zA-Z@])/;
+const headingLevels: Record<string, number> = { part: 0, chapter: 1, section: 2, mysection: 2, myappendix: 2, subsection: 3, mysubsection: 3, subsubsection: 4, mysubsubsection: 4, paragraph: 5 };
+const headingPattern = /^\s*\\(part|chapter|section|subsection|subsubsection|mysection|myappendix|mysubsection|mysubsubsection|paragraph)\*?(?![a-zA-Z@])/;
 const rulePattern = /^\s*%\s*={8,}\s*$/;
 
 /** A foldable region that starts on the line beginning at `lineStart`, or `null`. */

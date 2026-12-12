@@ -24,14 +24,14 @@ Write the report in `main.tex`. The [writing guide](WRITING-GUIDE.md) teaches th
 - Type `\` or `my` to complete a command; labels, citations, file names and keys complete inside braces and brackets.
 - The toolbar inserts titles, headings, formulas, figures and references at the cursor.
 - **Search commands** at the right of the toolbar finds a command by what it does.
-- Hover a command to read its entry. **Help › Writing helper…** lists the class options, settings and commands.
+- Hover a command to read its entry. **Help › Writing helper…** lists the class options, settings and commands; `helper` in the Terminal opens it too.
 - Mistakes are underlined while you type. Hover one to read it.
 - **Edit › Rename label…** renames a label and every reference to it.
 - **Settings › Editing** turns on spell checking (English and Greek) and the formula preview.
 
 ## Set up the document
 
-The **Document** section of the inspector sets the name, style preset, language, font size, plot colours and bibliography. Each choice edits the code of `main.tex`, so Undo reverts it. The **Outline** section lists the headings; click one to go to it.
+The **Document** section of the inspector sets the name, style preset, language, font size, plot colours and bibliography. Each choice edits the code of `main.tex`, so Undo reverts it. The **Outline** section lists the headings, standard ones such as `\section` included; click one to go to it.
 
 ## Add files
 

@@ -38,6 +38,78 @@ for (const name of ["report-two-column", "thesis-one-column", "caption-keys"]) {
   });
 }
 
+test("bib-style selects numbered, Harvard and APA references", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  const styles = [["", /\[1\], \[2\]/], [", bib-style=harvard", /\(Zed et al\., 2020\), \(Adams, 2014\)[\s\S]*Yu/], [", bib-style=apa", /Adams, A\. \(2014\)/]];
+  for (const [option, expected] of styles) {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-bibliography-"));
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe and Yu, Yan}, title={Last}, year={2020}}\n@book{a, author={Adams, Ann}, title={First}, year={2014}}\n");
+    writeFileSync(join(folder, "main.tex"), `\\documentclass[bibliography${option}]{.labforge}\n\\begin{document}\n\\cite{z}, \\cite{a}.\n\\mybibliography\n\\end{document}\n`);
+    const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, run.stdout.slice(-1500));
+    if (spawnSync("pdftotext", ["-v"]).error) continue;
+    const pdfText = spawnSync("pdftotext", ["-layout", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+    // APA leaves \cite bare, so only its list is checked.
+    assert.match(pdfText, expected, option);
+    assert.match(pdfText, /^\s*Βιβλιογραφία$/m, "the heading has no number");
+    if (option) continue;
+    // The class's own list, not biblatex's: the entry starts at the report's indent (0.5in) after its number.
+    const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+    const entry = /xMin="([\d.]+)"[^>]*>\[1\]<\/word>\s*<word xMin="([\d.]+)"[^>]*>Zoe</.exec(html);
+    assert.ok(entry && Math.abs(entry[2] - entry[1] - 36) < 1.5, "numbered entries use the report's indent");
+  }
+});
+
+test("appendices are lettered in the report's language, with their subsections, equations and references", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  for (const [language, word, first, second] of [["english", "Appendix", "A", "B"], ["greek", "Παράρτημα", "Α", "Β"]]) {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-appendix-"));
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=${language}]{.labforge}
+\labforgesetup{number-depth=2}
+\begin{document}
+\mysection[label=sec]{Opening}
+See \myref{raw}; \myref{raw, more}; \myref{eq}.
+\myformula{a = b}
+\myappendix[label=raw]{Rawdata}
+\mysubsection{Inner}
+\myformula[label=eq]{c = d}
+\myappendix[label=more]{Moredata}
+\end{document}
+`);
+    const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, run.stdout.slice(-1500));
+    assert.deepEqual(problems(readFileSync(join(folder, "main.log"), "utf8")), []);
+    if (spawnSync("pdftotext", ["-v"]).error) continue;
+    const text = spawnSync("pdftotext", ["-raw", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout.replace(/\s+/g, " ");
+    for (const expected of [`${word} ${first}. Rawdata`, `${first}.I. Inner`, `(${first}.1)`, `${word} ${second}. Moredata`, `See ${word} ${first};`, `I. Opening`]) assert.ok(text.includes(expected), `${expected} in ${text}`);
+  }
+});
+
+test("the bibliography and appendix headings are set like a section, capitals included, without its number", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  for (const [language, section, references, appendix] of [["english", "Results", "References", "Appendix"], ["english", "RESULTS", "REFERENCES", "APPENDIX"], ["greek", "ΜΕΘΟΔΟΣ", "ΒΙΒΛΙΟΓΡΑΦΙΑ", "ΠΑΡΑΡΤΗΜΑ"]]) {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-plain-heading-"));
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
+    writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=${language}]{.labforge}
+\begin{document}
+\mysection{${section}}
+\cite{z}
+\mybibliography
+\myappendix{Rawdata}
+\end{document}
+`);
+    const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
+    assert.equal(run.status, 0, run.stdout.slice(-1500));
+    const html = spawnSync("pdftotext", ["-bbox", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout;
+    const left = word => Number(new RegExp(`xMin="([\\d.]+)"[^>]*>${word}<`).exec(html)?.[1]);
+    for (const word of [references, appendix]) assert.ok(Math.abs(left(word) - left(section)) < 1, `${word} at ${left(word)}, ${section} at ${left(section)}`);
+  }
+});
+
 test("individual margins and scientific number defaults work in a report", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   const folder = mkdtempSync(join(tmpdir(), "labforge-units-margins-"));

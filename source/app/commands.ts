@@ -125,6 +125,7 @@ export const APP_COMMANDS: DefinedCommand[] = [
     details: ["Plots are the .tex files in plots/. Out of date means a data file changed since the plot was written."], document: true }),
   command({ name: "tables", group: "Plots and tables", summary: "List the report's tables and whether their data changed", alone: { value: "", summary: "List the report's tables" },
     details: ["Tables are the .tex files in tables/. Out of date means its data file changed since the table was written."], document: true }),
+  command({ name: "helper", group: "Help", summary: "Show the writing helper", alone: { value: "", summary: "Show the class options, settings and commands of a report" }, example: "helper", document: false }),
   // The item commands' help is the shell's; they are listed with the report's plots and tables, not as Items.
   ...[plotCommand, tableCommand].map(({ defined }) => ({ ...defined, definition: { ...defined.definition, group: "Plots and tables" } })),
 ];

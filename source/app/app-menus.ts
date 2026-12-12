@@ -32,7 +32,7 @@ export const MENU_BAR = defineMenuBar({
       { type: "action", id: "view.fold-all", name: "Fold all", command: null, shortcut: null, requires: "document" },
       { type: "action", id: "view.unfold-all", name: "Unfold all", command: null, shortcut: null, requires: "document" },
     ],
-    help: [{ type: "action", id: "writing.helper", name: "Writing helper…", command: null, shortcut: null, requires: "none" }],
+    help: [{ type: "action", id: "writing.helper", name: "Writing helper…", command: "helper", shortcut: null, requires: "none" }],
   },
   menus: [{
     id: "document", name: "Document", items: [

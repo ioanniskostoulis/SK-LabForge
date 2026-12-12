@@ -25,6 +25,20 @@ test("the outline lists the headings with their levels, and leaves out blocks an
   assert.deepEqual(latexHeadings("\\documentclass{.labforge}\n\\begin{document}\nText.\n\\end{document}\n"), []);
 });
 
+test("standard headings and appendices are listed with the report's own", () => {
+  const text = String.raw`\documentclass[language=english]{.labforge}
+\begin{document}
+\section[Short]{Long title}
+\subsection*{Plain}
+\mysection{Results}
+\myappendix{Raw data}
+\mysubsection{Runs}
+\titleformat{\section}{\bfseries}{}{0pt}{}
+\end{document}`;
+  assert.deepEqual(latexHeadings(text).map(({ title, level }) => [title, level]), [["Long title", 1], ["Plain", 2], ["Results", 1], ["Appendix A. Raw data", 1], ["Runs", 2]]);
+  assert.deepEqual(latexHeadings("\\chapter{One}\n\\section{Two}\n\\partial{x}").map(({ title, level }) => [title, level]), [["One", 0], ["Two", 1]]);
+});
+
 test("the caret is under the last heading that starts before it, and the state's reading is kept until the text changes", () => {
   const state = EditorState.create({ doc: report });
   const headings = stateHeadings(state);

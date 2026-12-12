@@ -14,6 +14,7 @@ const icons = {
   section: DOCUMENT_ICONS.heading1,
   subsection: DOCUMENT_ICONS.heading2,
   subsubsection: DOCUMENT_ICONS.heading3,
+  appendix: DOCUMENT_ICONS.heading1,
   title: DOCUMENT_ICONS.heading,
   lineskip: DOCUMENT_ICONS.moveVertical,
   today: DOCUMENT_ICONS.calendar,
@@ -39,7 +40,7 @@ export const insertFamilies: readonly InsertFamily[] = [
   { id: "insert-title", label: "Title", icon: icons.title, tools: [
     tool("myreport", "Report title", icons.title), tool("mythesis", "Thesis title", icons.title)] },
   { id: "insert-structure", label: "Structure", icon: icons.section, tools: [
-    tool("mysection", "Section", icons.section), tool("mysubsection", "Subsection", icons.subsection), tool("mysubsubsection", "Subsubsection", icons.subsubsection),
+    tool("mysection", "Section", icons.section), tool("mysubsection", "Subsection", icons.subsection), tool("mysubsubsection", "Subsubsection", icons.subsubsection), tool("myappendix", "Appendix", icons.appendix),
     tool("mylineskip", "Line skip", icons.lineskip), tool("mytoday", "Today's date", icons.today), tool("labforgesetup", "Setup options", icons.setup)] },
   { id: "insert-maths", label: "Maths", icon: icons.formula, tools: [
     tool("myformula", "Formula", icons.formula), tool("myequation", "Equation", icons.equation), tool("myreaction", "Reaction", icons.reaction)] },

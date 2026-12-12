@@ -39,6 +39,10 @@ test("the shell's editor command takes the shared options, and LabForge's own ar
   assert.ok(catalog.availableOnWelcome.has("mathpreview") && catalog.availableOnWelcome.has("hidden"));
 });
 
+test("helper opens the Writing helper with or without a report", () => {
+  assert.ok(catalog.availableOnWelcome.has("helper") && findCommand("helper")!.args.test("") && !findCommand("helper")!.args.test("x"));
+});
+
 test("tabs works without a report, tab and the document commands need one", () => {
   assert.ok(catalog.availableOnWelcome.has("tabs") && !catalog.availableOnWelcome.has("tab") && !catalog.availableOnWelcome.has("undo"));
   assert.ok(findCommand("tab")!.args.test("2") && !findCommand("tab")!.args.test(""));

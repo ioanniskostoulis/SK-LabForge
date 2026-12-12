@@ -22,6 +22,7 @@ The first line chooses the style and language. The part before `\begin{document}
 | `language` | `greek`, `english` |
 | `fontsize` | `10pt` unless you say otherwise, from `8pt` to `20pt` |
 | `bibliography` | Write the word to use references |
+| `bib-style` | `numeric` unless you say otherwise, `harvard`, `apa`, `ieee`, `chem-acs` |
 
 ## LaTeX in five rules
 
@@ -152,6 +153,18 @@ Add `bibliography` to the class line, or turn it on in the inspector. Put the en
 ```
 
 Cite with `\cite{atkins}` and write `\mybibliography` where the list belongs, normally before `\end{document}`.
+
+References are numbered. For Harvard, add `bib-style=harvard` beside `bibliography` on the class line; `apa`, `ieee` and `chem-acs` work the same way. Harvard cites as (Atkins et al., 2014). Under `apa`, cite with `\parencite{atkins}` to get the brackets.
+
+## Appendices
+
+Write them after the last section:
+
+```latex
+\myappendix[label=raw]{Raw data}
+```
+
+They are lettered A, B and so on, and `\myref{raw}` writes Appendix A.
 
 ## Style
 

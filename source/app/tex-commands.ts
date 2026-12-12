@@ -215,7 +215,7 @@ export interface PackageEntry { name: string; description: string; gives: string
 
 export const preloadedPackages: readonly PackageEntry[] = [
   { name: "amsmath", description: "Mathematics environments and symbols", gives: "align, \\text, \\binom, \\eqref" },
-  { name: "biblatex", description: "Bibliography with biber, numbered; loaded with the bibliography option", gives: "\\cite, \\mybibliography" },
+  { name: "biblatex", description: "Bibliography with biber, numbered unless bib-style says otherwise; loaded with the bibliography option", gives: "\\cite, \\mybibliography" },
   { name: "chemfig", description: "Structural formulas", gives: "\\chemfig" },
   { name: "enumitem", description: "Control of list spacing and labels", gives: "\\setlist, [itemsep=0pt]" },
   { name: "fancyhdr", description: "Running headers, set by the header key", gives: "the page header" },

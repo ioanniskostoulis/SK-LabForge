@@ -1354,6 +1354,7 @@ async function appCommand(verb: string, arg: string, signal?: AbortSignal): Prom
     const open = projects();
     return { lines: open.length ? open.map((project, index) => ({ type: "numbered" as const, number: index + 1, label: project.name, comment: [project === active ? "active" : "", project.dirty ? "unsaved" : ""].filter(Boolean).join(", ") })) : [`No ${forgeApp.document.tabs.noun} tabs open.`] };
   }
+  if (verb === "helper") { if (app) showWritingHelper(app.info); return { lines: ["Showing the writing helper."] }; }
   if (!active) return { lines: [catalog.noDocumentMessage] };
   if (verb === "latex" && args[0] === "new") {
     const added = await addCustomCommand(args[1], args[2], args.slice(3).join(" "), "");

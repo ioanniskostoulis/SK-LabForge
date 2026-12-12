@@ -7,6 +7,10 @@
 %
 %   \documentclass[preset=report, language=greek, bibliography]{.labforge}
 %
+% bib-style=<name> chooses how references look: numeric (the default, in
+% citation order), harvard, or any installed biblatex style such as apa, ieee
+% or chem-acs.
+%
 % Every block command has the same form, \my<thing>[keys]{content}, and the
 % same key names:
 %
@@ -19,6 +23,7 @@
 %   \myreaction[label=, place=]{chemistry}   numbered R1, R2, ...
 %            rows split by \\ are aligned math with \ce{...}, one number
 %   \mysection [label=]{title}               also \mysubsection, \mysubsubsection
+%   \myappendix[label=]{title}               Appendix A, Appendix B, ... after the sections
 %
 %   label    reference name; graphics, plots and tables default to the file name
 %   caption  caption text; a figure, plot or table without one has no number
@@ -53,12 +58,14 @@
 \def\lf@language{greek}
 \def\lf@fontsize{10pt}
 \def\lf@greek{greek}
+\def\lf@bibstyle{numeric}
 \DeclareKeys[labforge]
   {
     preset.store         = \lf@preset,
     language.store       = \lf@language,
     fontsize.store       = \lf@fontsize,
     bibliography.if      = lf@bibliography,
+    bib-style.store      = \lf@bibstyle,
   }
 \ProcessKeyOptions[labforge]
 
@@ -99,7 +106,24 @@
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{calc}
 \iflf@bibliography
-  \RequirePackage[backend=biber, style=numeric, sorting=none]{biblatex}
+  % harvard is author-year: the first author et al. in the text, every author in the list, which is sorted by name. Numbered styles list in citation order; others sort as they define.
+  \ExplSyntaxOn
+  \str_if_eq:onTF \lf@bibstyle { harvard }
+    { \tl_gset:Nn \lf@bibopts { style=authoryear, sorting=nyt, useprefix=true, maxcitenames=1, uniquelist=false, maxbibnames=99 } }
+    {
+      \tl_gset:Ne \lf@bibopts { style= \lf@bibstyle }
+      \clist_if_in:noT
+        { numeric, numeric-comp, numeric-verb, ieee, chem-acs, chem-angew, chem-biochem, chem-rsc, nature, science, phys }
+        \lf@bibstyle
+        { \tl_gput_right:Nn \lf@bibopts { , sorting=none } }
+    }
+  \ExplSyntaxOff
+  \def\lf@loadbiblatex#1{\RequirePackage[backend=biber, #1]{biblatex}}
+  \expandafter\lf@loadbiblatex\expandafter{\lf@bibopts}
+  % Harvard cites in brackets, so its \cite is \parencite.
+  \ifdefstring{\lf@bibstyle}{harvard}{%
+    \DeclareDelimFormat[cite,parencite]{nameyeardelim}{\addcomma\space}%
+    \let\cite\parencite}{}
   \IfFileExists{references.bib}{\addbibresource{references.bib}}{\addbibresource{data/references.bib}}
   % A key that is not in the .bib file prints ?? in bold, like an undefined \ref, instead of the key itself.
   \protected\def\abx@missing#1{\mbox{\reset@font\bfseries ??}}
@@ -439,12 +463,14 @@
     reactions  = Reactions,
     section    = Section,
     sections   = Sections,
+    appendix   = Appendix,
+    appendixs  = Appendices,
     and        = and,
     to         = to,
     conducted  = Date~of~experiment:,
     submitted  = Date~of~submission:,
     supervisor = Supervisor:,
-    references = REFERENCES,
+    references = References,
   }
 \prop_const_from_keyval:Nn \c_lf_text_greek_prop
   {
@@ -459,12 +485,14 @@
     reactions  = Αντιδράσεις,
     section    = Ενότητα,
     sections   = Ενότητες,
+    appendix   = Παράρτημα,
+    appendixs  = Παραρτήματα,
     and        = και,
     to         = έως,
     conducted  = Ημερομηνία~διεξαγωγής~της~άσκησης:,
     submitted  = Ημερομηνία~παράδοσης~της~αναφοράς:,
     supervisor = Επιβλέπων:,
-    references = ΒΙΒΛΙΟΓΡΑΦΙΑ,
+    references = Βιβλιογραφία,
   }
 \prop_new:N \g_lf_text_prop
 \prop_gset_eq:Nc \g_lf_text_prop { c_lf_text_ \lf@language _prop }
@@ -479,7 +507,9 @@
 % NUMBERING
 % ========================================
 % number-depth: 1 gives n, 2 gives S.n, 3 gives S.SS.n, 4 gives S.SS.SSS.n,
-% with the trailing parts left out before their level has started.
+% with the trailing parts left out before their level has started. In an
+% appendix S is its letter, so its first figure at depth 2 is A.1.
+\cs_new:Npn \lf_section_number: { \arabic { section } }
 \cs_new:Npn \lf_number:n #1
   {
     \int_compare:nNnTF { \l_lf_number_depth_int } = { 1 }
@@ -488,7 +518,7 @@
         \int_compare:nNnTF { \value { section } } = { 0 }
           { \arabic {#1} }
           {
-            \arabic { section }
+            \lf_section_number:
             \int_compare:nNnT { \l_lf_number_depth_int } > { 2 }
               {
                 \int_compare:nNnT { \value { subsection } } > { 0 }
@@ -522,12 +552,33 @@
     \setcounter { lfreaction } { 0 }
   }
 
+% Appendices reuse the section counter, started again and written as a letter,
+% Greek in a Greek report. Subsections and equations follow it by themselves.
+\bool_new:N \g_lf_appendix_bool
+\tl_const:Nn \c_lf_greek_letters_tl { ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ }
+\cs_new:Npn \lf_appendix_letter:
+  {
+    \str_if_eq:eeTF { \lf@language } { greek }
+      { \tl_item:Nn \c_lf_greek_letters_tl { \value { section } } }
+      { \Alph { section } }
+  }
+\cs_new_protected:Npn \lf_appendix_start:
+  {
+    \bool_if:NF \g_lf_appendix_bool
+      {
+        \bool_gset_true:N \g_lf_appendix_bool
+        \setcounter { section } { 0 }
+        \cs_gset:Npn \thesection { \lf_appendix_letter: }
+        \cs_gset_eq:NN \lf_section_number: \lf_appendix_letter:
+      }
+  }
+
 
 % ========================================
 % REFERENCES
 % ========================================
 % Each label also records its kind in the .aux file, so \myref knows whether
-% to print "Figure", "Table", "Equation", "Reaction" or "Section".
+% to print "Figure", "Table", "Equation", "Reaction", "Section" or "Appendix".
 \cs_new_protected:Npn \lf@reftype #1#2 { \cs_gset:cpn { lf@type@#1 } {#2} }
 % A section label also records its title, so a lone \myref names the section.
 \cs_new_protected:Npn \lf@reftitle #1#2 { \cs_gset:cpn { lf@title@#1 } {#2} }
@@ -538,7 +589,7 @@
     \label {#1}
     \protected@write \@auxout { } { \string \lf@reftype { #1 } { #2 } }
   }
-\cs_generate_variant:Nn \lf_label:nn { V }
+\cs_generate_variant:Nn \lf_label:nn { V, VV }
 
 % The name of a kind in a grammatical case: "table.acc" when the language
 % has that form, otherwise "table". Greek uses the accusative by default
@@ -2674,8 +2725,31 @@
 % ========================================
 % \mysection I., \mysubsection I.I., \mysubsubsection I.I.I. One blank line
 % before a heading (none between headings), none after.
+% \myappendix takes the place of a section after the last one: Appendix A., and
+% its subsections A.I. The bibliography's heading has no number.
 \int_new:N \g_lf_heading_int
 \tl_new:N  \l_lf_heading_number_tl
+\tl_new:N  \l_lf_heading_kind_tl      % section, appendix or plain (no number)
+\tl_set:Nn \l_lf_heading_kind_tl { section }
+\tl_new:N  \l_lf_heading_prefix_tl    % "Appendix A. ", set as part of the title
+\bool_new:N \l_lf_heading_number_bool
+% The words the class writes itself (References, Appendix) follow the report's
+% section titles: in capitals when the last \mysection was typed in capitals.
+\bool_new:N \g_lf_heading_caps_bool
+\cs_new:Npn \lf_heading_text:n #1
+  {
+    \bool_if:NTF \g_lf_heading_caps_bool
+      { \text_uppercase:nn { el } { \lf_text:n {#1} } }
+      { \lf_text:n {#1} }
+  }
+\cs_new_protected:Npn \lf_heading_caps:n #1
+  {
+    \bool_gset:Nn \g_lf_heading_caps_bool
+      {
+        \str_if_eq_p:ee { \text_uppercase:n {#1} } { \text_expand:n {#1} }
+        && ! \str_if_eq_p:ee { \text_lowercase:n {#1} } { \text_expand:n {#1} }
+      }
+  }
 
 \cs_new_protected:Npn \lf_heading:nnn #1#2#3   % level 1 to 3, counter, title
   {
@@ -2691,17 +2765,30 @@
           }
           { \lf_skip_lines:n { 1 } }
       }
-    \refstepcounter {#2}
-    \int_compare:nNnT { \l_lf_number_depth_int } > {#1} { \lf_reset_numbers: }
-    \tl_if_blank:VF \g_lf_label_tl
+    \str_if_eq:VnTF \l_lf_heading_kind_tl { plain }
+      { \tl_clear:N \l_lf_heading_number_tl }
       {
-        \lf_label:Vn \g_lf_label_tl { section }
-        \protected@write \@auxout { } { \string \lf@reftitle { \g_lf_label_tl } {#3} }
+        \refstepcounter {#2}
+        \int_compare:nNnT { \l_lf_number_depth_int } > {#1} { \lf_reset_numbers: }
+        \tl_if_blank:VF \g_lf_label_tl
+          {
+            \lf_label:VV \g_lf_label_tl \l_lf_heading_kind_tl
+            \protected@write \@auxout { } { \string \lf@reftitle { \g_lf_label_tl } {#3} }
+          }
+        \tl_set:Ne \l_lf_heading_number_tl
+          {
+            \str_if_eq:VnT \l_lf_heading_kind_tl { appendix } { \lf_heading_text:n { appendix } ~ }
+            \use:c { the #2 } .
+          }
       }
-    \tl_set:Ne \l_lf_heading_number_tl { \use:c { the #2 } . }
     \int_gincr:N \g_lf_heading_int
     \pdfbookmark [ \int_eval:n { #1 - 1 } ]
-      { \l_lf_heading_number_tl \c_space_tl #3 } { lfheading. \int_use:N \g_lf_heading_int }
+      { \tl_if_empty:NF \l_lf_heading_number_tl { \l_lf_heading_number_tl \c_space_tl } #3 } { lfheading. \int_use:N \g_lf_heading_int }
+    \bool_set:Nn \l_lf_heading_number_bool
+      { \l_lf_section_numbers_bool && \str_if_eq_p:Vn \l_lf_heading_kind_tl { section } }
+    \tl_clear:N \l_lf_heading_prefix_tl
+    \str_if_eq:VnT \l_lf_heading_kind_tl { appendix }
+      { \tl_set:Ne \l_lf_heading_prefix_tl { \l_lf_heading_number_tl \c_space_tl } }
     \group_begin:
       \bool_lazy_and:nnT
         { ! \l_lf_section_hang_bool }
@@ -2709,19 +2796,20 @@
         { \centering }
       \addfontfeatures { LetterSpace = -2.0 }
       \noindent
+      % References and appendices are set like a section, with the space of the number left empty.
       \bool_if:NTF \l_lf_section_hang_bool
         {
-          \bool_if:NT \l_lf_section_numbers_bool
+          \bool_if:NT \l_lf_heading_number_bool
             {
               \makebox [ 0pt ] [ l ]
                 { \addfontfeatures { LetterSpace = 0.0 } \textbf { \l_lf_heading_number_tl } }
             }
-          \hspace* { \l_lf_indent_dim } \textbf {#3}
+          \hspace* { \l_lf_indent_dim } \textbf { \l_lf_heading_prefix_tl #3 }
         }
         {
-          \bool_if:NT \l_lf_section_numbers_bool
+          \bool_if:NT \l_lf_heading_number_bool
             { { \addfontfeatures { LetterSpace = 0.0 } \textbf { \l_lf_heading_number_tl } } ~ }
-          \textbf {#3}
+          \textbf { \l_lf_heading_prefix_tl #3 }
         }
       \par
     \group_end:
@@ -2737,7 +2825,23 @@
 \NewDocumentCommand \mysection { O{} m }
   {
     \lf_keys:nnn { mysection } { label } {#1}
+    \lf_heading_caps:n {#2}
     \lf_heading:nnn { 1 } { section } {#2}
+  }
+
+\NewDocumentCommand \myappendix { O{} m }
+  {
+    \lf_keys:nnn { myappendix } { label } {#1}
+    \lf_appendix_start:
+    \lf_heading_kind:nn { appendix } {#2}
+  }
+
+% A level 1 heading of another kind; the kind is section again for the next one.
+\cs_new_protected:Npn \lf_heading_kind:nn #1#2
+  {
+    \tl_set:Nn \l_lf_heading_kind_tl {#1}
+    \lf_heading:nnn { 1 } { section } {#2}
+    \tl_set:Nn \l_lf_heading_kind_tl { section }
   }
 
 \NewDocumentCommand \mysubsection { O{} m }
@@ -2889,30 +2993,58 @@
 \fi
 \iflf@bibliography
   \ExplSyntaxOn
-  \defbibheading { bibliography } [ \lf_text:n { references } ] { \mysection {#1} }
-  \defbibenvironment { bibliography }
+  \defbibheading { bibliography } [ \lf_heading_text:n { references } ] { \lf_heading_kind:nn { plain } {#1} }
+  % Numbered styles hang their numbers at the margin; author-year styles such as harvard and apa hang each entry.
+  % Alphabetic styles keep their own list.
+  \iftoggle {blx@labelnumber}
+  {
+    \defbibenvironment { bibliography }
+      {
+        \list
+          { \textbf { \printtext [ labelnumberwidth ] { \printfield { labelprefix } \printfield { labelnumber } } } }
+          {
+            \setlength \topsep { 0pt }
+            \setlength \partopsep { 0pt }
+            \setlength \labelwidth { \l_lf_indent_dim }
+            \setlength \labelsep { 0pt }
+            \setlength \leftmargin { 0pt }
+            \setlength \itemindent { \l_lf_indent_dim }
+            \setlength \itemsep { 0pt }
+            \setlength \parsep { 0pt }
+            \setlength \parskip { 0pt }
+          }
+        \cs_set:Npn \makelabel ##1 { ##1 \hss }
+      }
+      { \endlist }
+      { \item }
+  }
+  {
+    \iftoggle {blx@labelalpha} { }
     {
-      \list
-        { \textbf { \printtext [ labelnumberwidth ] { \printfield { labelprefix } \printfield { labelnumber } } } }
+      \defbibenvironment { bibliography }
         {
-          \setlength \topsep { 0pt }
-          \setlength \partopsep { 0pt }
-          \setlength \labelwidth { \l_lf_indent_dim }
-          \setlength \labelsep { 0pt }
-          \setlength \leftmargin { 0pt }
-          \setlength \itemindent { \l_lf_indent_dim }
-          \setlength \itemsep { 0pt }
-          \setlength \parsep { 0pt }
-          \setlength \parskip { 0pt }
+          \list { }
+            {
+              \setlength \topsep { 0pt }
+              \setlength \partopsep { 0pt }
+              \setlength \labelwidth { 0pt }
+              \setlength \labelsep { 0pt }
+              \setlength \leftmargin { \l_lf_indent_dim }
+              \setlength \itemindent { - \l_lf_indent_dim }
+              \setlength \itemsep { 0pt }
+              \setlength \parsep { 0pt }
+              \setlength \parskip { 0pt }
+            }
         }
-      \cs_set:Npn \makelabel ##1 { ##1 \hss }
+        { \endlist }
+        { \item }
     }
-    { \endlist }
-    { \item }
+  }
   \ExplSyntaxOff
   \let\lf@printbibliography\printbibliography
   \ifx\lf@language\lf@greek
-    \DeclareLanguageMapping{greek}{english}
+    % apa has its own English strings.
+    \ifdefstring{\lf@bibstyle}{apa}{\DeclareLanguageMapping{greek}{english-apa}}{\DeclareLanguageMapping{greek}{english}}
     \let\lf@footfullcite\footfullcite
     \RenewDocumentCommand{\printbibliography}{O{}}{%
       \global\lf@printedtrue

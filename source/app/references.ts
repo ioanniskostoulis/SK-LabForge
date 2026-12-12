@@ -21,14 +21,14 @@ export function bibliographyEntries(text: string): CitationEntry[] {
   return entries;
 }
 
-const headingNames: Record<string, string> = { mysection: "Section", mysubsection: "Subsection", mysubsubsection: "Subsubsection", myformula: "Formula", myreaction: "Reaction", myequation: "Equation" };
+const headingNames: Record<string, string> = { mysection: "Section", myappendix: "Appendix", mysubsection: "Subsection", mysubsubsection: "Subsubsection", myformula: "Formula", myreaction: "Reaction", myequation: "Equation" };
 const filePrefixes: Record<string, [string, string]> = { myfigure: ["fig", "Figure"], myplot: ["plot", "Plot"], mytable: ["tab", "Table"] };
 
 /** The labels in a report: `label=` keys, `\label{…}`, and the default label of a figure, plot or table (its kind and file name, with no folder). */
 export function documentLabels(source: string): LabelEntry[] {
   const text = source.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
   const found = new Map<string, string>();
-  for (const match of text.matchAll(/\\(mysection|mysubsection|mysubsubsection|myformula|myreaction|myequation|myfigure|myplot|mytable)\*?\s*(?:\[((?:[^\]\\]|\\.)*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+  for (const match of text.matchAll(/\\(mysection|myappendix|mysubsection|mysubsubsection|myformula|myreaction|myequation|myfigure|myplot|mytable)\*?\s*(?:\[((?:[^\]\\]|\\.)*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
     const [, command, keys = "", content] = match;
     const label = /(?:^|,)\s*label\s*=\s*([^,\]]+)/.exec(keys)?.[1].trim();
     const prefix = filePrefixes[command];

@@ -108,3 +108,13 @@ See \myref{fig:a}.
   const inside = EditorState.create({ doc: text, extensions: codeSummaries, selection: { anchor: text.indexOf("rather") } });
   assert.equal(count(inside), 1, "the command under the cursor is shown as written");
 });
+
+test("sections and appendices are numbered as the class prints them", () => {
+  const index = indexSource(String.raw`\documentclass[language=english]{.labforge}
+\section{One}
+\mysection[label=two]{Two}
+\myappendix[label=raw]{Raw data}
+\mysubsection[label=runs]{Runs}
+\myappendix[label=more]{More}`);
+  assert.deepEqual(["two", "raw", "runs", "more"].map(name => index.labels.get(name)!.text), ["Section 2", "Appendix A", "Section A.1", "Appendix B"]);
+});

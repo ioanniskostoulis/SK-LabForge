@@ -13,9 +13,9 @@ export interface OptionItem { key: string; value: string; item: Span; valueSpan:
 export interface IndexEntry extends Span {
   kind: BlockKind;
   command: string;
-  /** 1 to 3 for headings; 4 for blocks, which sit under the heading before them. */
+  /** 1 to 3 for numbered headings, -1 and 0 for \part and \chapter, 4 for \paragraph and for blocks, which sit under the heading before them. */
   level: number;
-  /** As printed: "2.1" for a heading, "3" for a figure or table, "(4)" or "(4)–(5)" for a formula, "R1" for a reaction; "" when unnumbered. */
+  /** As printed: "2.1" for a heading, "A" for an appendix, "3" for a figure or table, "(4)" or "(4)–(5)" for a formula, "R1" for a reaction; "" when unnumbered. */
   number: string;
   /** The heading or caption as plain text. */
   title: string;
@@ -45,11 +45,13 @@ export interface SourceIndex {
   inputs: NameUse[];
 }
 
-const sectionLevels: Record<string, number> = { mysection: 1, mysubsection: 2, mysubsubsection: 3 };
+/** Standard headings count with the report's own: the class numbers both with the same counters. */
+const standardLevels: Record<string, number> = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 };
+const sectionLevels: Record<string, number> = { mysection: 1, myappendix: 1, mysubsection: 2, mysubsubsection: 3, ...standardLevels };
 const blockKinds: Record<string, BlockKind> = { myfigure: "figure", myplot: "plot", mytable: "table", myformula: "formula", myequation: "equation", myreaction: "reaction" };
 const words = {
-  greek: { figure: "Σχήμα", table: "Πίνακας", equation: "Σχέση", reaction: "Αντίδραση", section: "Ενότητα" },
-  english: { figure: "Figure", table: "Table", equation: "Equation", reaction: "Reaction", section: "Section" },
+  greek: { figure: "Σχήμα", table: "Πίνακας", equation: "Σχέση", reaction: "Αντίδραση", section: "Ενότητα", appendix: "Παράρτημα" },
+  english: { figure: "Figure", table: "Table", equation: "Equation", reaction: "Reaction", section: "Section", appendix: "Appendix" },
 };
 const defaultPrefix: Partial<Record<BlockKind, string>> = { figure: "fig", plot: "plot", table: "tab" };
 
@@ -139,14 +141,16 @@ export function indexSource(source: string): SourceIndex {
     if (!labels.has(name) || value.span) labels.set(name, value);
   };
   const sections = [0, 0, 0];
+  const letters = language === "greek" ? "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let appendix = false;
   const counts = { figure: 0, table: 0, equation: 0, reaction: 0 };
-  const commandPattern = /\\(mysection|mysubsection|mysubsubsection|myfigure|myplot|mytable|myformula|myequation|myreaction)\b(\*?)/g;
+  const commandPattern = /\\(mysection|mysubsection|mysubsubsection|myappendix|part|chapter|section|subsection|subsubsection|paragraph|myfigure|myplot|mytable|myformula|myequation|myreaction)\b(\*?)/g;
   for (let match; (match = commandPattern.exec(text));) {
     const command = match[1], star = match[2] === "*";
     let at = skipSpace(text, match.index + match[0].length);
     const optionsAt = match.index + match[0].length;
     let options: Span | null = null;
-    if (text[at] === "[") { const end = groupEnd(text, at); if (end < 0) continue; options = { from: at + 1, to: end - 1 }; at = skipSpace(text, end); }
+    if (text[at] === "[") { const end = groupEnd(text, at); if (end < 0) continue; /* The [short title] of a standard heading holds no keys. */ if (!(command in standardLevels)) options = { from: at + 1, to: end - 1 }; at = skipSpace(text, end); }
     if (text[at] !== "{") continue;
     const end = groupEnd(text, at);
     if (end < 0) continue;
@@ -158,7 +162,12 @@ export function indexSource(source: string): SourceIndex {
     let number = "", reference = "";
     if (kind === "section") {
       const level = sectionLevels[command] - 1;
-      if (!star) { sections[level]++; sections.fill(0, level + 1); number = sections.slice(0, level + 1).join("."); reference = `${word.section} ${number}`; }
+      if (command === "myappendix" && !appendix) { appendix = true; sections.fill(0); }
+      if (!star && level >= 0 && level < 3) {
+        sections[level]++; sections.fill(0, level + 1);
+        number = sections.slice(0, level + 1).map((count, index) => appendix && index === 0 ? letters[count - 1] ?? "" : count).join(".");
+        reference = `${command === "myappendix" ? word.appendix : word.section} ${number}`;
+      }
     } else if (kind === "figure" || kind === "plot") { number = String(++counts.figure); reference = `${word.figure} ${number}`; }
     else if (kind === "table") { number = String(++counts.table); reference = `${word.table} ${number}`; }
     else if (kind === "reaction") { number = `R${++counts.reaction}`; reference = `${word.reaction} (${number})`; }
