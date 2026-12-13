@@ -3,13 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { frameStatus } from "../../source/app/frame-status";
 
-const idle = { report: { building: false }, message: "", kind: "info", readouts: ["Ln 1, Col 1"] };
+const idle = { report: { building: false }, message: "", kind: "info", readouts: { position: { line: 1, column: 1 } } };
 
 test("the status bar leaves the report's name to the frame, so it shows once", () => {
   const status = frameStatus(idle);
   assert.equal(status.summary, undefined);
   assert.equal(status.detail, undefined);
-  assert.deepEqual(status, { stateLabel: "Ready", stateColor: "var(--text3)", hint: null, readouts: ["Ln 1, Col 1"] });
+  assert.deepEqual(status, { stateLabel: "Ready", stateColor: "var(--text3)", hint: null, readouts: { position: { line: 1, column: 1 } } });
 });
 
 test("a build, its problem and a passing message each show in the status bar", () => {

@@ -7,6 +7,7 @@ import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy, typ
 import { pageText } from "./pdf-text";
 import { destinationPoint, pdfLinks } from "./pdf-links";
 import { PreviewStage, type PdfPreview, type PdfViewState } from "forge-shell/app/preview-stage";
+import { previewPlaces, type StatusPlaces } from "forge-shell/app/status-bar";
 
 GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url).href;
 /** CSS px to a PDF point. */
@@ -19,6 +20,8 @@ export class PdfViewer {
   private onChange: ((view: PdfViewState) => void) | null = null;
   /** ⌘-click on the PDF: find the source of that spot. */
   onSource: ((page: number, x: number, y: number) => void) | null = null;
+  /** The page or the zoom changed: the status bar shows both. */
+  onPlaces: (() => void) | null = null;
   private readonly stage: PreviewStage;
   private readonly element: HTMLElement;
   private readonly empty: HTMLElement;
@@ -64,6 +67,9 @@ export class PdfViewer {
       event.clipboardData.setData("text/plain", this.text);
     });
   }
+
+  /** The page in view and the zoom, for the status bar. */
+  places(): StatusPlaces { return previewPlaces(this.stage); }
 
   /** Scroll to a box of a page, in points, and outline it for a moment. */
   reveal(page: number, left: number, top: number, width: number, height: number): void { this.stage.reveal(page, { x: left, y: top, w: width, h: height }, { mode: "always" }); }
@@ -193,5 +199,6 @@ export class PdfViewer {
     this.next.disabled = !count || page >= count;
     this.fit.disabled = !count;
     this.fit.setAttribute("aria-pressed", String(!!count && this.stage.view.fitting));
+    this.onPlaces?.();
   }
 }

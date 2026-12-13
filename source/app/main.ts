@@ -5,13 +5,14 @@
 // (inspector), the Plots and Tables panes, its menu actions (run) and its Terminal commands (command). Its menus,
 // Settings rows and commands are defined in app-menus.ts, app-settings.ts and commands.ts.
 import { frameStatus } from "./frame-status";
+import { editorPlaces, followStatusView, type StatusPlaces } from "forge-shell/app/status-bar";
 import { createApp, type ForgeApp, type SaveReason } from "forge-shell/app/create-app";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { ConditionWatch, ProblemLocation, ProblemReporter, type MessageKind } from "forge-shell/app/messages";
 import type { ConsoleResult } from "forge-shell/app/terminal";
 import { createSettingsStore } from "forge-shell/app/settings";
 import { inspectorParts, type InspectorHandlers, type InspectorState } from "./inspector-parts";
-import { showContextMenu, showFieldPopover, type MenuEntry } from "forge-shell/app/context-menu";
+import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { workspaceMenu } from "forge-shell/app/properties";
 import { setTip, tipOf } from "forge-shell/app/tips";
 import { runSharedCommand } from "forge-shell/app/shared-commands";
@@ -28,7 +29,7 @@ import type { ExportFormat } from "forge-shell/app/export-plan";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { dataPaletteIdOf } from "forge-shell/app/colour-palettes";
 import { createFlyoutGroup } from "forge-shell/app/tool-flyout";
-import { customTools, figureTools, insertFamilies, searchCommands, type InsertTool } from "./insert-tools";
+import { customTools, figureTools, insertFamilies, noCustomTool, searchCommands, type InsertTool } from "./insert-tools";
 import { commandDefinition, commandProblem, parseCustomCommands } from "./tex-commands";
 import { addToPreamble, plainMainTex, withPlotColors } from "../engine/preamble";
 import { findFrameworkCommand, getCustomCommands, latexHelp, setCustomCommands, setReportPackageSource } from "./framework-commands";
@@ -44,7 +45,7 @@ import { PdfViewer } from "./pdf-viewer";
 import type { PdfViewState } from "forge-shell/app/preview-stage";
 import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
-import { indexSource, labelAt, referenceProblems, renameLabel, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
+import { indexSource, referenceProblems, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
 import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
@@ -92,6 +93,8 @@ type Api = {
   /** The path on disk of a file dropped on the window (Electron's `webUtils`). Desktop only. */
   pathForFile?(file: File): string;
   exportZipBytes?(id: string): Promise<Uint8Array>;
+  /** Before a save: true when the report is in its place, its new state when the person showed where it is, null when it is missing. Desktop only. */
+  locate?(id: string, ask: boolean): Promise<Snapshot | true | null>;
   save(id: string): Promise<Snapshot | null>; saveAs(id: string): Promise<Snapshot | null>; configure(id: string, patch: { name?: string; builder?: ProjectBuilder }): Promise<Snapshot>; close(id: string): Promise<boolean>; files(id: string): Promise<ProjectFile[]>;
   read(id: string, file: string): Promise<string>; write(id: string, file: string, content: string): Promise<Snapshot>;
   copyText(text: string): Promise<void>;
@@ -271,40 +274,6 @@ async function openCodeTarget(target: CodeTarget): Promise<void> {
   if (at) landOn(view, view.state.doc.lineAt(at.index).number); else updateStatus(`No entry ${target.key} in ${path}.`, "warning");
 }
 
-/** Why `from` cannot be renamed to `to`, or null. */
-function renameProblem(from: string | undefined, to: string | undefined): string | null {
-  const index = sourceIndex();
-  if (!index || !from || !to) return catalog.noDocumentMessage;
-  if (!index.labels.has(from)) return `No label named ${from} in main.tex.`;
-  if (/[\s,{}\\%#\[\]]/.test(to)) return "A label cannot contain spaces, commas, brackets, braces, backslashes or % and #.";
-  if (to !== from && index.labels.has(to)) return `Label ${to} already exists. Choose another name.`;
-  return null;
-}
-/** Rename a label and every reference to it in main.tex as one undoable edit; returns the result sentence. */
-function applyRename(from: string, to: string): string {
-  const index = sourceIndex()!;
-  if (from === to) return `${from} is already the name.`;
-  const edits = renameLabel(index, from, to);
-  editor.view.dispatch({ changes: edits, userEvent: "input" });
-  const text = `Renamed ${from} to ${to} in ${edits.length} ${edits.length === 1 ? "place" : "places"}.`;
-  if (active) report(text, "info", active);
-  return text;
-}
-/** Edit › Rename label: the label at the cursor, or the one a reference there names. */
-function renameLabelAtCursor(): void {
-  const index = sourceIndex(), head = editor.state.selection.main.head;
-  const label = index ? labelAt(index, head) : null;
-  if (!label) { updateStatus("Put the cursor on a label or a reference to rename it.", "warning"); return; }
-  const at = editor.view.coordsAtPos(head);
-  showFieldPopover(at?.left ?? 200, (at?.bottom ?? 120) + 4, "Rename label", [{ label: "New name", value: label }], values => {
-    const name = values[0].trim();
-    const problem = renameProblem(label, name);
-    if (problem) return { field: 0, error: problem };
-    applyRename(label, name);
-    return null;
-  });
-}
-
 /** The active report's counts, with the unsaved text of its open files and the selection of the editor used last. */
 function readInsights(project: ProjectView): Promise<Insights> {
   const focus = document.activeElement && document.activeElement !== document.body ? document.activeElement : lastFocus;
@@ -467,11 +436,37 @@ function report(text: string, kind: MessageKind = "info", _target: ProjectView |
   updateStatus(text, kind);
 }
 let statusDetail = "", statusKind: MessageKind = "info";
-/** The editor's readouts at the right of the status bar: the cursor, a selection, and the text size as a zoom (14 px is 100%). */
-function editorReadouts(): string[] {
-  if (!active) return [];
-  const selection = editor.state.selection.main, line = editor.state.doc.lineAt(selection.head);
-  return [`Ln ${line.number}, Col ${selection.head - line.from + 1}`, ...(selection.empty ? [] : [`${Math.abs(selection.to - selection.from)} selected`]), `${Math.round(editorPreferences.get().fontSize / EDITOR_PREFERENCE_DEFAULTS.fontSize * 100)}%`];
+/** The text size as a zoom: 14 px is 100%. */
+const textZoom = (): number => editorPreferences.get().fontSize / EDITOR_PREFERENCE_DEFAULTS.fontSize * 100;
+/** The side column's tile last pressed or focused: "pdf" or a supporting file's path. */
+let sideTile = "pdf";
+/** The places of the view last used (mountStage follows them). */
+let statusPlaces: () => StatusPlaces = () => ({});
+/** The side column's places: the supporting file's caret, or the PDF's page and zoom. */
+function sidePlaces(): StatusPlaces {
+  if (!active) return {};
+  if (sideTile === "pdf" && active.pdfOpen) return pdfViewer.places();
+  const file = supportingViews.find(active.id, sideTile);
+  return editorPlaces(file ? file.view.state : editor.state, textZoom());
+}
+/**
+ * The status bar follows the view last used: main.tex, or the side column. The column is one view to the shell, since its
+ * files open and close; `sideTile` says which of its tiles gives the places.
+ */
+function followPlaces(): void {
+  const side = $("side-stack");
+  const use = (event: Event): void => {
+    const tile = (event.target as HTMLElement).closest<HTMLElement>(".side-view")?.dataset.sideView;
+    if (!tile || tile === sideTile) return;
+    sideTile = tile;
+    renderStatus();
+  };
+  side.addEventListener("pointerdown", use, true);
+  side.addEventListener("focusin", use, true);
+  statusPlaces = followStatusView([
+    { element: $("editor-surface"), places: () => editorPlaces(editor.state, textZoom()) },
+    { element: side, places: sidePlaces },
+  ], renderStatus);
 }
 /** The status bar alone, drawn again for a caret move or a state change (the menus and tabs stay as they are). */
 function renderStatus(): void {
@@ -563,8 +558,7 @@ async function saveSupportingFile(file: SupportingView): Promise<boolean> {
     const prior = file.diskText; file.diskText = written;
     try { updateSnapshot(await api.write(project.id, file.path, written)); }
     catch (error) { file.diskText = prior; throw error; }
-    file.dirty = file.view.state.doc.toString() !== lfText(written);
-    file.root.querySelector<HTMLElement>(".side-view-dirty")!.hidden = !file.dirty;
+    supportingViews.setDirty(file, file.view.state.doc.toString() !== lfText(written));
     renderTabs();
     return true;
   } catch (error) { report(`Could not save ${file.path}: ${problemText(error)}`, "error", project); return false; }
@@ -597,8 +591,7 @@ async function checkSupportingExternal(project: ProjectView): Promise<void> {
     file.diskText = disk;
     const old = file.view.state.doc.toString();
     if (old !== disk) file.view.dispatch({ changes: { from: 0, to: old.length, insert: disk } });
-    file.dirty = false;
-    file.root.querySelector<HTMLElement>(".side-view-dirty")!.hidden = true;
+    supportingViews.setDirty(file, false);
     renderTabs();
     report(`${file.path} was updated from outside LabForge.`, "info", project);
   }
@@ -790,6 +783,19 @@ async function saveText(project = active): Promise<boolean> {
     return true;
   } catch (error) { report(`Could not save main.tex: ${problemText(error)}`, "error", project); return false; }
 }
+/** A report that was moved while open: a save asks where it is now and continues there. Autosave does not ask. */
+async function findReport(project: ProjectView, ask: boolean): Promise<boolean> {
+  try {
+    const place = api.locate ? await api.locate(project.id, ask) : true;
+    if (place === true) return true;
+    if (!place) return false;
+    updateSnapshot(place);
+    renderTabs();
+    // The text there may differ from the one last read: the same question as after any outside change.
+    await checkExternal(project); await checkSupportingExternal(project);
+    return true;
+  } catch (error) { report(problemText(error), "error", project); return false; }
+}
 /**
  * Save a report. Autosave (forge-shell 2.7.20 `SaveReason`) is quiet: no "Report saved." message, no reference check and
  * no Build on save, so the status bar does not change while the user types; a failure is still reported.
@@ -797,6 +803,7 @@ async function saveText(project = active): Promise<boolean> {
 async function save(project = active, reason: SaveReason = "save"): Promise<boolean> {
   if (!project) return false;
   const as = reason === "saveAs", quiet = reason === "autosave";
+  if (!(await findReport(project, !quiet))) return false;
   if (!(await saveText(project))) return false;
   if (!(await saveSupportingFiles(project))) return false;
   try {
@@ -1072,6 +1079,7 @@ async function buildPdf(signal?: AbortSignal): Promise<string> {
   if (!active) return catalog.noDocumentMessage;
   const project = active;
   signal?.addEventListener("abort", () => { void api.cancelBuild(project.id); }, { once: true });
+  if (!(await findReport(project, true))) return "The report is not where it was, so the PDF was not built. See Messages.";
   if (!(await saveText(project))) return "Could not save main.tex, so the PDF was not built. See Messages.";
   if (!(await saveSupportingFiles(project))) return "Could not save a supporting file, so the PDF was not built. See Messages.";
   const builtText = project.text;
@@ -1165,22 +1173,10 @@ async function addCustomCommand(name: string, args: string, body: string, descri
   report(`Added \\${name} to the preamble of main.tex.`, "info", project);
   return null;
 }
-/** The form that defines a new command, opened under the Custom commands button. */
-function newCommandForm(): void {
-  // The toolbar draws the family's button and names it by its label.
-  const button = $("toolstrip").querySelector<HTMLElement>('button[aria-label^="Custom commands"]');
-  const box = button?.getBoundingClientRect();
-  showFieldPopover(box?.left ?? 200, (box?.bottom ?? 40) + 2, "New command", [{ label: "Name", value: "" }, { label: "Arguments", value: "0" }, { label: "Description", value: "" }, { label: "Body", value: "" }],
-    values => {
-      const [name, args, description, body] = values.map(value => value.trim());
-      const problem = commandProblem(name, args, body, word => !!findFrameworkCommand(word));
-      if (problem) return { field: /name|exists/i.test(problem) ? 0 : /Arguments|number/.test(problem) ? 1 : 3, error: problem };
-      void addCustomCommand(name, args, body, description).then(error => { if (error) report(error, "error"); });
-      return null;
-    });
-}
 /** A report command as a flyout tool: it writes once at the cursor (an action, never in use). */
 const flyoutTool = (item: InsertTool) => ({ id: item.id, icon: item.icon, label: item.label, iconWidth: null, shortcut: null, disabled: false, use: "action" as const, active: false });
+/** The Custom commands family; setInsertEnabled greys it out while the report has none. */
+const customFlyout = (tools: readonly InsertTool[]) => (tools.length ? tools : [noCustomTool]).map(flyoutTool);
 /** The tools of every family, for insertById; Figures follows the report's files and Custom commands its preamble. */
 function buildInsertFamilies(): void {
   const files = active?.files ?? [];
@@ -1193,12 +1189,10 @@ function buildInsertFamilies(): void {
   }
   const custom = customTools(getCustomCommands());
   for (const item of custom) insertTools.set(item.id, item);
-  app?.toolbar.setFamilyTools("insert-custom", custom.map(flyoutTool));
+  app?.toolbar.setFamilyTools("insert-custom", customFlyout(custom));
 }
 function insertById(id: string): void {
   if (!active) return;
-  if (id === "custom:new") { newCommandForm(); return; }
-  if (id === "custom:goto") { if (!editor.revealPreamble()) report("main.tex has no \\documentclass{.labforge} line.", "warning"); return; }
   const standard = id.startsWith("std:") ? standardSnippet(id.slice(4)) : undefined;
   const item = insertTools.get(id);
   const snippet = standard ?? item?.snippet;
@@ -1213,12 +1207,13 @@ const familyTips = new Map<string, string>();
 function setInsertEnabled(open: boolean): void {
   const plain = open && isPlain(active);
   for (const id of [...insertFamilies.map(family => family.id), "insert-custom"]) {
-    app?.toolbar.setEnabled(id, open && !plain);
+    const empty = open && id === "insert-custom" && !getCustomCommands().length;
+    app?.toolbar.setEnabled(id, open && !plain && !empty);
     const button = $("toolstrip").querySelector<HTMLElement>(`[data-tool="${id}"]`);
     if (!button) continue;
-    if (plain) {
+    if (plain || empty) {
       if (!familyTips.has(id)) familyTips.set(id, tipOf(button) ?? "");
-      setTip(button, "Needs the LabForge class: \\documentclass{.labforge} in main.tex.");
+      setTip(button, plain ? "Needs the LabForge class: \\documentclass{.labforge} in main.tex." : "No custom commands yet. Define one with \\newcommand in the preamble of main.tex.");
     } else if (familyTips.has(id)) { setTip(button, familyTips.get(id)!); familyTips.delete(id); }
   }
   if (insertSearch) insertSearch.disabled = !open;
@@ -1314,7 +1309,6 @@ function runAction(id: string): boolean {
     case "edit.joinLines": if (active) { editor.focus(); editor.joinLines(); } return true;
     case "edit.sortLines": if (active) { editor.focus(); editor.sortLines(); } return true;
     case "edit.trimTrailingWhitespace": if (active) { editor.focus(); editor.trimWhitespace(); } return true;
-    case "edit.rename-label": if (active) renameLabelAtCursor(); return true;
     // The toolbar's Undo and Redo come as `undo` and `redo`, the menu's and the keys' as `edit.undo` and `edit.redo`.
     case "edit.undo": case "undo": case "edit.redo": case "redo": editAction(id.endsWith("undo") ? "undo" : "redo"); return true;
     case "edit.cut": case "edit.copy": case "edit.paste": editAction(id.slice(5) as "cut" | "copy" | "paste"); return true;
@@ -1431,12 +1425,6 @@ async function appCommand(verb: string, arg: string, signal?: AbortSignal): Prom
   if (verb === "build" && args[0] === "save") {
     if (args[1]) updatePrefs({ buildOnSave: args[1] === "on" });
     return { lines: [`Build on save is ${prefs.buildOnSave ? "on" : "off"}.`] };
-  }
-  if (verb === "relabel") {
-    const [from, to] = args;
-    const problem = renameProblem(from, to);
-    if (problem) return { lines: [problem] };
-    return { lines: [applyRename(from, to)] };
   }
   if (verb === "build") {
     if (api.preview) return { lines: ["Building needs the LabForge desktop app."] };
@@ -1690,12 +1678,13 @@ function mountStage(host: HTMLElement): void {
   applyFindTips(findBar, new Map(shortcuts.map(item => [item.id.replace(/^edit\./, ""), item.key])));
   pdfViewer = new PdfViewer(() => { if (!active) return; active.pdfOpen = false; renderTree(); void loadPdf(); });
   pdfViewer.onSource = (page, x, y) => { void jumpFromPdf(page, x, y); };
+  pdfViewer.onPlaces = renderStatus;
   // The shell's splitter between main.tex and the side views: the editor's share is what the PDF side leaves, each keeps a quarter.
   sideSplitter = createSplitter($("writing-workspace"), $("editor-side"), $("pdf-side"), { axis: "x", share: 0.52, minShare: 0.25, maxShare: 0.75, label: "Resize side views",
     onInput: share => { if (active) active.pdfWidth = (1 - share) * 100; } });
   setTip(sideSplitter.divider, "Sets the width of the side views.");
   supportingViews = new SupportingViews(sideSplitter.divider, placeSideColumn,
-    file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); });
+    file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); }, renderStatus);
   editor = new LatexEditor({
     parent: $("editor-surface"),
     // Menu accelerators reach the frame's handler, so the editor does not bind them (CodeMirror binds Mod-i, for one).
@@ -1709,6 +1698,7 @@ function mountStage(host: HTMLElement): void {
     onCodeClick: offset => followCode(offset),
     contextMenu: () => editorMenu(),
   });
+  followPlaces();
 }
 
 app = createApp<ProjectView>(PROFILE, {
@@ -1751,9 +1741,9 @@ app = createApp<ProjectView>(PROFILE, {
   // The report command families and Custom commands, after the shell's tools; Figures and Custom commands follow the
   // report (setFamilyTools). Choosing one writes it at the cursor (run).
   toolbar: { groups: [[...insertFamilies.map(family => ({ type: "group" as const, id: family.id, label: family.label, tools: (family.id === "insert-figures" ? figureTools([]) : family.tools).map(flyoutTool) })),
-    { type: "group" as const, id: "insert-custom", label: "Custom commands", tools: customTools([]).map(flyoutTool) }]],
+    { type: "group" as const, id: "insert-custom", label: "Custom commands", tools: customFlyout([]) }]],
     search: { name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands()).map(hit => ({ id: hit.id, label: hit.label, category: hit.category })), onSelect: id => insertById(id) } },
-  status: () => frameStatus({ report: active, message: statusDetail, kind: statusKind, readouts: editorReadouts() }),
+  status: () => frameStatus({ report: active, message: statusDetail, kind: statusKind, readouts: active ? statusPlaces() : {} }),
   settingsHosts: { editor: editorPreferences, health },
   // Settings › General › Plot colours: Black for print, then the shell's sets (frame setting dataPalette).
   dataPalette: plotPaletteRow,
@@ -1791,9 +1781,10 @@ async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
     const hadPdf = projects().find(item => item.id === value.id)?.hasPdf ?? false;
     const project = updateSnapshot(value);
     if (project === active && !hadPdf && value.hasPdf && !value.building) void loadPdf();
+    renderTabs();
     void checkExternal(project); void checkSupportingExternal(project);
   });
-  api.onError((_id, error) => report(problemText(error), "error"));
+  api.onError((id, error) => report(problemText(error), "error", projects().find(item => item.id === id)));
   // Checked before the first report opens, so its Messages show the warning at once.
   try { const tex = await api.checkTex("xelatex"); texWarning = tex.ok ? "" : tex.message; texLink = tex.ok ? null : { url: tex.url }; } catch { texWarning = ""; }
   for (const value of await api.listOpen()) await include(value);

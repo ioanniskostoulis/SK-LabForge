@@ -1,10 +1,10 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// The navigation index: numbering as the class prints it, labels and their parts, ⌘-click targets, renaming,
+// The navigation index: numbering as the class prints it, labels and their parts, ⌘-click targets,
 // the reference check and option edits, all at exact positions in main.tex.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
-import { entryAt, indexSource, labelAt, referenceProblems, renameLabel, setOption, targetAt } from "../../source/app/source-index";
+import { entryAt, indexSource, referenceProblems, setOption, targetAt } from "../../source/app/source-index";
 import { codeSummaries } from "../../source/app/code-summaries";
 import { currentEntry } from "../../source/app/outline";
 
@@ -58,20 +58,6 @@ test("⌘-click finds labels, files, citations and inputs", () => {
   assert.deepEqual(targetAt(index, at("lee1999")), { kind: "citation", key: "lee1999" });
   assert.deepEqual(targetAt(index, at("chapters/part")), { kind: "file", path: "chapters/part.tex" });
   assert.equal(targetAt(index, at("Introduction")), null);
-});
-
-test("renaming a label changes its definition and every reference, parts included", () => {
-  const index = indexSource(report);
-  assert.equal(labelAt(index, report.indexOf("ph:pair,") + 2), "ph:pair");
-  assert.equal(labelAt(index, report.indexOf("ph:pair[2]") + 2), "ph:pair");
-  const apply = (text: string, edits: { from: number; to: number; insert: string }[]) => [...edits].reverse().reduce((out, edit) => out.slice(0, edit.from) + edit.insert + out.slice(edit.to), text);
-  const renamed = apply(report, renameLabel(index, "ph:pair", "ph:views"));
-  assert.match(renamed, /label=ph:views, caption/);
-  assert.match(renamed, /\\myref\*\{ph:views\[2\]\}/);
-  // A default label is written into the block when it is renamed.
-  const fromDefault = apply(report, renameLabel(index, "fig:photo", "fig:rig"));
-  assert.match(fromDefault, /\\myfigure\[label=fig:rig, caption=\{Setup, as built\.\}\]/);
-  assert.match(fromDefault, /See \\myref\{fig:rig\}/);
 });
 
 test("the reference check finds undefined, duplicate and unused labels", () => {

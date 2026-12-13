@@ -236,3 +236,24 @@ test("a new report builds with intermediates in .build/ and a failed build prese
   assert.ok(missingFigure.issues.some(issue => /missing\.png|not found/i.test(issue.message)));
   assert.deepEqual(readFileSync(app.resolveProjectFile(project, "main.pdf")), good);
 });
+
+test("an open report is found again after its folder is renamed, not after it is moved or replaced", t => {
+  const parent = mkdtempSync(join(tmpdir(), "labforge-renamed-test-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const project = app.createProjectArchive(join(parent, "one.lfg"));
+  t.after(() => app.closeProjectArchive(project));
+  const identity = app.folderIdentity(project.root);
+  renameSync(project.root, join(parent, "uno.lfg"));
+  // A new report that takes the old name is another folder.
+  mkdirSync(join(parent, "one.lfg"));
+  assert.equal(app.isSameFolder(join(parent, "one.lfg"), identity), false);
+  assert.equal(app.renamedReport(project, identity), join(parent, "uno.lfg"));
+  assert.throws(() => app.relocateProject(project, join(parent, "one.lfg")), /no main\.tex/);
+  app.relocateProject(project, join(parent, "uno.lfg"));
+  app.writeProjectText(project, "main.tex", "% kept\n");
+  assert.equal(readFileSync(join(parent, "uno.lfg", "main.tex"), "utf8"), "% kept\n");
+  mkdirSync(join(parent, "elsewhere"));
+  renameSync(project.root, join(parent, "elsewhere", "uno.lfg"));
+  assert.equal(app.renamedReport(project, identity), null);
+  assert.equal(app.folderIdentity(project.root), null);
+});

@@ -19,9 +19,7 @@ export const MENU_BAR = defineMenuBar({
       { type: "action", id: "file.show-contents", name: "Show project contents", command: null, shortcut: null, requires: "document" },
       { type: "action", id: "file.show-in-finder", name: mac ? "Show file in Finder" : "Show file in File Explorer", command: null, shortcut: null, requires: "document" },
     ],
-    edit: [
-      { type: "action", id: "edit.rename-label", name: "Rename label…", command: null, shortcut: null, requires: "document" },
-    ],
+    edit: [],
     view: [
       // The key shows the preview, and hides it again while it is shown.
       { type: "toggle", id: "view.pdf", name: "PDF preview", command: null, shortcut: "CmdOrCtrl+Alt+P", requires: "document", checked: () => menuState.pdfOpen },

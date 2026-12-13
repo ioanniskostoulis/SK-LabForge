@@ -2,7 +2,6 @@
 // The toolbar's insert tools: families of report commands that write code at the cursor, and a search over them.
 // They never format text; they only place a framework command (`documentation/user/FRAMEWORK.md`) where the cursor is.
 import { DOCUMENT_ICONS, GRAPH_ICONS, MATH_ICONS, UI_ICONS } from "forge-shell/app/tool-icons";
-import { FILE_ICONS } from "forge-shell/app/file-tree";
 import { availableCommands, findFrameworkCommand, frameworkCommands, getReportPackages } from "./framework-commands";
 import type { TexCommand } from "./tex-commands";
 import { insertText, type ProjectFile } from "./file-browser";
@@ -29,8 +28,6 @@ const icons = {
   reference: UI_ICONS.link,
   number: DOCUMENT_ICONS.hash,
   custom: DOCUMENT_ICONS.braces,
-  newCommand: UI_ICONS.add,
-  open: FILE_ICONS.other,
   bibliography: DOCUMENT_ICONS.book,
 };
 
@@ -100,11 +97,10 @@ export function searchCommands(query: string, files: readonly ProjectFile[] = []
   return hits.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).map(({ rank: _rank, ...hit }) => hit);
 }
 
-/** The report's own commands as a family: a form to define a new one, a jump to the preamble where they live, then each command. */
+/** The report's own commands as a family; empty when its preamble defines none. */
 export function customTools(commands: readonly TexCommand[]): InsertTool[] {
-  return [
-    { id: "custom:new", label: "New command…", icon: icons.custom, snippet: "" },
-    { id: "custom:goto", label: "Go to preamble", icon: icons.open, snippet: "" },
-    ...commands.map(command => ({ id: `custom:${command.name}`, label: `\\${command.name}`, icon: icons.custom, snippet: command.snippet })),
-  ];
+  return commands.map(command => ({ id: `custom:${command.name}`, label: `\\${command.name}`, icon: icons.custom, snippet: command.snippet }));
 }
+
+/** What the Custom commands family holds while the report has no command: the toolbar refuses an empty family, and the button is greyed out, so it is never shown. */
+export const noCustomTool: InsertTool = { id: "custom:none", label: "No custom commands", icon: icons.custom, snippet: "" };

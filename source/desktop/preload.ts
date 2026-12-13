@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld("labforge", {
   onOpenRequest: (callback: (file: string) => void) => ipcRenderer.on("project:open-request", (_event, file: string) => callback(file)),
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   activate: (id: string) => ipcRenderer.invoke("project:activate", id),
+  locate: (id: string, ask: boolean) => ipcRenderer.invoke("project:locate", id, ask),
   save: (id: string) => ipcRenderer.invoke("project:save", id),
   saveAs: (id: string) => ipcRenderer.invoke("project:save-as", id),
   configure: (id: string, patch: { name?: string; builder?: "xelatex" | "pdflatex" | "lualatex" }) => ipcRenderer.invoke("project:configure", id, patch),

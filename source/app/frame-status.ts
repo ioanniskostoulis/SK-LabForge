@@ -1,13 +1,13 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // LabForge's part of the status bar. Pure: it reads the report's build state and the message showing now.
-import type { StatusBarState } from "forge-shell/app/status-bar";
+import type { StatusBarState, StatusPlaces } from "forge-shell/app/status-bar";
 
-/** The report's build state, the passing message (empty when none) and its kind, and the editor's readouts. */
+/** The report's build state, the passing message (empty when none) and its kind, and the places of the view last used. */
 export interface FrameStatusState {
   report: { building: boolean; buildProblem?: string | null } | null;
   message: string;
   kind: string;
-  readouts: readonly string[];
+  readouts: StatusPlaces;
 }
 
 /** The frame adds the document's name, the problems count and the line ending, so none of them is repeated here. */

@@ -34,7 +34,9 @@ export class SupportingViews {
     private readonly columnChanged: () => void,
     private readonly changed: (file: SupportingView) => void,
     private readonly closeRequested: (file: SupportingView) => void,
-    private readonly revealRequested: (file: SupportingView) => void = () => {}) {
+    private readonly revealRequested: (file: SupportingView) => void = () => {},
+    /** The caret or selection of a view moved. */
+    private readonly caretMoved: () => void = () => {}) {
     this.stack = document.getElementById("side-stack")!;
     this.column = document.getElementById("pdf-side")!;
     this.pdf = document.getElementById("pdf-tile")!;
@@ -54,6 +56,11 @@ export class SupportingViews {
     this.render();
     this.setLanguage(language);
   }
+  /** Whether the file has unsaved text, with the unsaved dot of its header. */
+  setDirty(file: SupportingView, dirty: boolean): void {
+    file.dirty = dirty;
+    file.head.querySelector(".view-dirty")!.classList.toggle("on", dirty);
+  }
   setPdfOpen(open: boolean): void { this.pdfOpen = open; this.render(); }
   setLanguage(language: string): void {
     this.language = language;
@@ -72,7 +79,6 @@ export class SupportingViews {
       actions: [{ icon: UI_ICONS.reveal, label: `Show in ${manager}`, run: () => { if (file) this.revealRequested(file); } }],
       onClose: () => { if (file) this.closeRequested(file); } });
     head.classList.add("side-view-head");
-    const dirty = head.querySelector<HTMLElement>(".view-dirty")!;
     const surface = document.createElement("div"); surface.className = "supporting-editor-surface"; root.append(head, surface);
     const finder = new FindController(() => view, createFindBar(path));
     // The shell's editor (line numbers, history, brackets, keymaps, syntax colours); LabForge adds its LaTeX language, find and preferences.
@@ -80,6 +86,7 @@ export class SupportingViews {
       // The shell's editor preferences, redrawn as they change, as in the LaTeX editor.
       latexPreferences(),
       EditorView.editable.of(editable),
+      EditorView.updateListener.of(update => { if (update.selectionSet) this.caretMoved(); }),
       EditorView.contentAttributes.of({ "aria-label": `${path} editor`, autocapitalize: "off", autocorrect: "off" }),
     ];
     const latex = path.endsWith(".tex") || path.endsWith(".cls") || path.endsWith(".sty");
@@ -88,8 +95,7 @@ export class SupportingViews {
       onChange: current => {
         if (!file) return;
         // A file written with CRLF is the same text with LF in the editor.
-        file.dirty = current !== file.diskText.replace(/\r\n/g, "\n");
-        dirty.classList.toggle("on", file.dirty);
+        this.setDirty(file, current !== file.diskText.replace(/\r\n/g, "\n"));
         this.changed(file);
       } });
     view.contentDOM.lang = this.language;

@@ -46,13 +46,12 @@ test("helper opens the Writing helper with or without a report", () => {
 test("tabs works without a report, tab and the document commands need one", () => {
   assert.ok(catalog.availableOnWelcome.has("tabs") && !catalog.availableOnWelcome.has("tab") && !catalog.availableOnWelcome.has("undo"));
   assert.ok(findCommand("tab")!.args.test("2") && !findCommand("tab")!.args.test(""));
-  assert.ok(findCommand("relabel")!.args.test("fig:a fig:b"));
   assert.ok(findCommand("plot")!.args.test("add function x^2 0:5") && findCommand("plot")!.args.test("add data results.xlsx A1:B9"));
 });
 
 test("the shell's shared commands are used, with no LabForge duplicates", () => {
   for (const name of ["new", "open", "recent", "save", "close", "zoom", "terminal", "version", "changes", "about", "licenses", "shortcuts", "health"]) assert.ok(findCommand(name), name);
   assert.ok(!findCommand("fit"), "LabForge has no Fit");
-  assert.ok(!findCommand("label"), "label is a shared workspace verb; LabForge renames labels with relabel");
+  assert.ok(!findCommand("label"), "label is a shared workspace verb");
   assert.equal(new Set(catalog.commands.map(command => command.name)).size, catalog.commands.length);
 });

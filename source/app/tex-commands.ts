@@ -293,7 +293,7 @@ export function parseCustomCommands(text: string, file = "main.tex"): TexCommand
   return [...found.values()];
 }
 
-/** The definition `latex new` and the New command form write: a comment for the description, then \newcommand. */
+/** The definition `latex new` writes: a comment for the description, then \newcommand. */
 export function commandDefinition(name: string, args: number, body: string, description: string): string {
   return `${description.trim() ? `% ${description.trim().replace(/\s+/g, " ")}\n` : ""}\\newcommand{\\${name}}${args ? `[${args}]` : ""}{${body.trim()}}\n`;
 }

@@ -113,8 +113,6 @@ export const APP_COMMANDS: DefinedCommand[] = [
     ],
     details: ["Names work with or without the backslash.", "Hovering a command in the editor shows the same entry.", "A new command is written to the preamble of main.tex and then completes like the others."],
     example: "latex textwidth", document: true }),
-  command({ name: "relabel", group: "Document", summary: "Rename a label and every reference to it", alone: { value: "<old> <new>", summary: "Rename a label and every reference to it" },
-    example: "relabel fig:a fig:setup", document: true }),
   command({ name: "build", group: "Document", summary: "Build the report PDF, or set whether Save also builds it", alone: { value: "", summary: "Build the report PDF with the selected builder" },
     options: [option("save", "[on|off]", "Show or set whether Save also builds the PDF", "build save on")],
     details: ["Press Ctrl+C to cancel the build while it runs."], example: "build save on", document: true }),

@@ -28,7 +28,7 @@ Write the report in `main.tex`. The [writing guide](WRITING-GUIDE.md) teaches th
 - **Search commands** at the right of the toolbar finds a command by what it does.
 - Hover a command to read its entry. **Help › Writing helper…** lists the class options, settings and commands; `helper` in the Terminal opens it too.
 - Mistakes are underlined while you type. Hover one to read it.
-- **Edit › Rename label…** renames a label and every reference to it.
+- To rename a label, use **Edit › Replace…** so its references change with it.
 - **Document › Insights…** counts words and characters, in the text a reader sees and in the source. Select text first to count it too. The text count is an estimate: math, references and table cells are left out, captions and footnotes count.
 - **Settings › Editing** turns on spell checking (English and Greek) and the formula preview.
 

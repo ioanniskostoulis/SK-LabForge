@@ -248,33 +248,6 @@ export function targetAt(index: SourceIndex, offset: number): CodeTarget | null 
   return null;
 }
 
-/** The label under `offset`, written in a `label=` or named by a reference. */
-export function labelAt(index: SourceIndex, offset: number): string | null {
-  const entry = index.entries.find(item => item.labelSpan && within(item.labelSpan, offset));
-  if (entry) return entry.label!;
-  const ref = index.refs.find(use => within(use.span, offset));
-  if (ref) return ref.name.replace(/\[\d+\]$/, "");
-  for (const [name, value] of index.labels) if (value.span && within(value.span, offset)) return name;
-  return null;
-}
-
-/** The edits that rename a label: its definition, every reference to it and to its parts (`name[2]`). */
-export function renameLabel(index: SourceIndex, from: string, to: string): { from: number; to: number; insert: string }[] {
-  const edits: { from: number; to: number; insert: string }[] = [];
-  const found = index.labels.get(from);
-  if (found?.span) edits.push({ ...found.span, insert: to });
-  else if (found?.entry) {
-    // A default label is not written anywhere: write the new one into the block's options.
-    const entry = found.entry;
-    edits.push(entry.options ? { from: entry.options.from, to: entry.options.from, insert: `label=${to}${entry.items.length ? ", " : ""}` } : { from: entry.optionsAt, to: entry.optionsAt, insert: `[label=${to}]` });
-  }
-  for (const ref of index.refs) {
-    const part = /^(.*?)(\[\d+\])?$/.exec(ref.name)!;
-    if (part[1] === from) edits.push({ ...ref.span, insert: `${to}${part[2] ?? ""}` });
-  }
-  return edits.sort((a, b) => a.from - b.from);
-}
-
 /** Problems with references: names not defined, labels defined twice, and labels written but never referenced. */
 export interface ReferenceProblem { kind: "undefined" | "duplicate" | "unused"; name: string; span: Span }
 export function referenceProblems(index: SourceIndex): ReferenceProblem[] {

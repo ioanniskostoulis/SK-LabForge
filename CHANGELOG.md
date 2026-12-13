@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.4
+
+- Saving a report with an edited supporting file, such as `references.bib`, works again: it stopped with "Could not save" and left the report unsaved (DEF-144).
+- A report that you rename in Finder or Explorer while it is open continues under its new name. If you move it to another folder, LabForge says so, keeps your text, and Save asks where the report is now (DEF-145).
+- The right side of the status bar follows the view you last used: the line, column and selection in an editor, or the page and zoom in the PDF preview.
+- Open and save dialogs open in the folder where you last used them, after a restart too.
+- **Open recent** follows a report that you rename in its folder, and drops one that was moved away or deleted.
+- The box around the control with the focus shows only while you move with the arrow keys.
+- Five more date formats, and new defaults for a first install: dates as 13/12/2026, autosave after 5 minutes and Spell check on. Settings you already have stay as they are.
+- The toolbar's Custom commands menu lists only the commands your report defines, and is greyed out while there are none. Write them in the preamble, or type `latex new` in Terminal.
+- **Edit › Rename label…** and the Terminal command `relabel` are gone: **Edit › Replace…** changes a label and its references.
+- The caret of the main editor follows **Settings › Editor › Caret style** (block and underline too), and its line numbers stand as far from the text as in the supporting files.
+- On forge-shell 2.7.39.
+
 ## 2.3.3
 
 - A paper width or height typed in another unit is saved in it: type `17cm` in the Inspector and the class line reads `paper-size=17cm x 250mm`, so the report still shows 17 cm when you open it again. Reports in millimetres stay in millimetres.

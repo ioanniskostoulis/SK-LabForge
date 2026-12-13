@@ -1,8 +1,9 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { figureTools, insertFamilies, searchCommands } from "../../source/app/insert-tools";
+import { customTools, figureTools, insertFamilies, searchCommands } from "../../source/app/insert-tools";
 import { findFrameworkCommand, setReportPackageSource } from "../../source/app/framework-commands";
+import { parseCustomCommands } from "../../source/app/tex-commands";
 import type { ProjectFile } from "../../source/app/file-browser";
 
 const files: ProjectFile[] = [
@@ -47,4 +48,10 @@ test("search includes every matching command and indexes examples and active pac
   assert.ok(searchCommands("booktabs").some(hit => hit.label === "\\toprule"));
   assert.equal(searchCommands("scientific notation").find(hit => hit.label === "\\num")?.detail, "Format a number or scientific notation");
   setReportPackageSource("\\documentclass{labforge}");
+});
+
+test("Custom commands lists only the commands the report defines", () => {
+  assert.deepEqual(customTools([]), []);
+  const tools = customTools(parseCustomCommands("\\documentclass{.labforge}\n\\newcommand{\\vect}[1]{\\mathbf{#1}}\n\\begin{document}\n\\end{document}\n"));
+  assert.deepEqual(tools.map(tool => [tool.id, tool.label, tool.snippet]), [["custom:vect", "\\vect", "vect{}"]]);
 });

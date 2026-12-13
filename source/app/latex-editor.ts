@@ -17,7 +17,6 @@ import { codeSummaries } from "./code-summaries";
 import { showMinimap } from "@replit/codemirror-minimap";
 import { Tag } from "@lezer/highlight";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
-import { preambleRange } from "../engine/preamble";
 import { matchEnvironment } from "./editor-commands";
 import { editorDefaults, type EditorSettings } from "./editor-settings";
 import { codeEditorSetup, joinLines, sortLines, trimTrailingWhitespace, withoutKeys } from "forge-shell/app/code-editor";
@@ -721,15 +720,6 @@ export class LatexEditor {
     while (end < current.length - start && end < next.length - start && current[current.length - 1 - end] === next[next.length - 1 - end]) end++;
     this.view.dispatch({ changes: { from: start, to: current.length - end, insert: next.slice(start, next.length - end) },
       ...(cursor === undefined ? {} : { selection: { anchor: cursor } }), scrollIntoView: true, userEvent: "input" });
-  }
-  /** Put the cursor at the end of the preamble, where settings and commands of the report's own are written, and show it. */
-  revealPreamble(): boolean {
-    const range = preambleRange(this.view.state.doc.toString());
-    if (!range) return false;
-    const at = range.from + this.view.state.sliceDoc(range.from, range.to).replace(/\s+$/, "").length;
-    this.view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
-    this.view.focus();
-    return true;
   }
   /** Replace a range as one undoable edit. */
   replace(from: number, to: number, insert: string): void { this.view.dispatch({ changes: { from, to, insert } }); }
