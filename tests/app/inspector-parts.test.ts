@@ -94,8 +94,16 @@ test("a custom paper shows its width and height, and takes other units", () => {
   assert.equal(height.value, 240);
   assert.equal(height.onCommit!(height.parse!("25cm")!), true);
   assert.equal(typeof height.onCommit!(5), "string");
+  assert.equal(height.shownIn, null);
+  assert.equal(height.onCommit!(250, "cm"), true);
   const size = (find("paper-size") as Extract<Row, { part: "dropdown" }>).spec;
   assert.equal(size.value, "custom");
   size.onChange("a5");
-  assert.deepEqual(set, ["170mm x 250mm", "a5"]);
+  assert.deepEqual(set, ["170mm x 250mm", "170mm x 25cm", "a5"]);
+});
+
+test("a paper side opens in the unit the report keeps", () => {
+  const side = (id: string) => (row({ ...open, paperSize: "17cm x 250mm" }, id) as Extract<Row, { part: "value" }>).spec;
+  assert.deepEqual([side("paper-width").value, side("paper-width").shownIn], [170, "cm"]);
+  assert.deepEqual([side("paper-height").value, side("paper-height").shownIn], [250, null]);
 });

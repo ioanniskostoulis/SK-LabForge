@@ -43,18 +43,11 @@
 #editor-surface .cm-selectionShape { position: absolute; pointer-events: none; }
 #editor-surface .cm-selectionShape svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #editor-surface .cm-selectionShape path { fill: var(--editor-selection); }
-.math-preview { position: fixed; z-index: 20; box-sizing: border-box; width: max-content; min-width: 160px; max-width: min(420px, 80vw); max-height: 260px; overflow: auto; padding: 12px 14px; border: 1px solid var(--separator); border-radius: 6px; background: var(--panel); color: var(--text); }
-.math-preview-label { margin-bottom: 8px; color: var(--text3); font: 11px var(--ui); }
-.math-preview-content { overflow-x: auto; font-size: 15px; }
-.math-preview-unavailable { color: var(--text2); font: 12px/1.5 var(--ui); }
-.shell-editor-tooltips .cm-command-help { max-width: 440px; padding: 12px 14px; display: grid; gap: 10px; font: 12px/1.5 var(--ui); }
-.shell-editor-tooltips .cm-command-syntax, .shell-editor-tooltips .cm-command-package { color: var(--text3); }
-.shell-editor-tooltips .cm-command-example { font: 12px/1.5 var(--mono); }
-.shell-editor-tooltips .cm-command-description { color: var(--text); }
-.shell-editor-tooltips .cm-command-keys { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--separator); }
-.shell-editor-tooltips .cm-command-key { color: var(--text2); }
-.shell-editor-tooltips .cm-command-key-name { margin-right: 8px; color: var(--text); font-family: var(--mono); }
-.shell-editor-tooltips .cm-command-example { padding-top: 10px; border-top: 1px solid var(--separator); color: var(--text3); overflow-wrap: anywhere; }
+/* The maths preview's place and size; the box itself is the shell's surface. */
+.math-preview { position: fixed; z-index: var(--layer-popup); box-sizing: border-box; width: max-content; max-height: 260px; overflow: auto; padding: var(--space-sm) var(--space-md); color: var(--text); }
+.math-preview-label { margin-bottom: var(--space-xs); color: var(--text2); font: var(--size-sm) var(--ui); }
+.math-preview-content { overflow-x: auto; font-size: var(--size-xl); }
+.math-preview-unavailable { color: var(--text2); font: var(--size) var(--ui); }
 /* Go to line: CodeMirror's dialog in the bottom panel, drawn like the Find tile's controls. */
 #editor-surface .cm-panels-bottom { border-top: 1px solid var(--separator); background: var(--panel); }
 #editor-surface .cm-goto-line { display: flex; align-items: center; gap: var(--gap); padding: 5px 8px; color: var(--text2); font: 12px var(--ui); }
@@ -87,7 +80,6 @@
 #pdf-stage { height: 100%; }
 #pdf-stage[hidden] { display: none; }
 .pdf-link { position: absolute; cursor: pointer; pointer-events: auto; }
-.pdf-link:hover { outline: var(--line-thin) solid var(--accent); }
 #pdf-empty { padding: 20px; color: var(--text2); font: 12px/1.5 var(--ui); }
 #inspector { display: flex; flex-direction: column; }
 #inspector .section { position: relative; }

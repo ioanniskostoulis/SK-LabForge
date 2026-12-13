@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.3
+
+- A paper width or height typed in another unit is saved in it: type `17cm` in the Inspector and the class line reads `paper-size=17cm x 250mm`, so the report still shows 17 cm when you open it again. Reports in millimetres stay in millimetres.
+- **Settings › General › Formats** sets how numbers and dates are written, in every Forge app: `12345.67`, `12 345,67`, the system's format and more. A number typed with a comma or a point is read in every format. LaTeX source, saved files and the Terminal keep the decimal point.
+- The card that explains a command, and the math preview, are drawn like every other floating box, with a quiet line between their parts in Dark and Light.
+- Commands in the completion list have the same kind of icon, and their notes line up in a column.
+- Pointing at a link in the PDF preview shows the hand and the address, without a box around the link (DEF-133).
+- Settings opens in the middle of the LabForge window every time, at the size you gave it last.
+- On forge-shell 2.7.34.
+
 ## 2.3.2
 
 - `place=top` and `place=bottom` put a figure, plot or table whole at the top or foot of a column, as in a journal: the text fills the rest of the column, and a paragraph goes on in the next one, in the middle of a sentence if need be. Several blocks with the same place stack there while they fit. In a one-column report they use the top and foot of the page.

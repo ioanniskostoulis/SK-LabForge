@@ -473,6 +473,7 @@ registerShellMainIpc(ipcMain, {
   canWriteFile: () => false,
   writeFile: () => Promise.reject(new Error("LabForge saves reports through its project files.")),
   addRecentDocument: file => app.addRecentDocument(file),
+  systemLocale: () => app.getSystemLocale(),
 });
 // The shell's English and Greek spelling, in a utility process that loads the dictionaries on the first check.
 registerSpelling(ipcMain, { fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options), serviceName: `${forgeApp.identity.name} spelling`,

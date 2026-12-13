@@ -18,20 +18,33 @@ export const paperSizes: readonly { id: string; name: string; width: number; hei
 export const paperLimits = { min: 50, max: 2000 } as const;
 const millimetres: Record<string, number> = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72.27 };
 
-/** A typed length in millimetres (`170`, `17cm`, `6.5 in`), or null when it is not one. No unit means millimetres. */
+/** A plain length in millimetres (`170`, `17cm`, `6.5 in`), or null when it is not one. No unit means millimetres; the decimal mark is a point, as in LaTeX. */
 export function lengthInMm(text: string): number | null {
-  const match = /^\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(mm|cm|in|pt)?\s*$/i.exec(text);
-  return match ? Math.round(Number(match[1].replace(",", ".")) * millimetres[(match[2] ?? "mm").toLowerCase()] * 100) / 100 : null;
+  const match = /^\s*(\d+(?:\.\d*)?|\.\d+)\s*(mm|cm|in|pt)?\s*$/i.exec(text);
+  if (!match) return null;
+  const unit = (match[2] ?? "mm").toLowerCase(), length = Number(match[1]) * millimetres[unit];
+  // Points are shown in millimetres, so they are rounded; the other units keep every digit to be shown as they were typed.
+  return unit === "pt" ? Math.round(length * 100) / 100 : Number(length.toPrecision(12));
 }
-/** The width and height a `paper-size` value stands for, in millimetres, or null when the class would refuse it. */
-export function paperDimensions(value: string): { width: number; height: number } | null {
+/** One side of a custom paper: its length, the unit it is shown in (null for millimetres) and how the class line writes it. */
+export type PaperSide = { mm: number; unit: string | null; text: string };
+/** A side of `mm` millimetres written in `unit`: 170 in cm is `17cm`. */
+export function paperSide(mm: number, unit: string | null = null): PaperSide {
+  const known = unit !== null && Object.hasOwn(millimetres, unit) ? unit : "mm";
+  return { mm, unit: known === "mm" ? null : known, text: `${Number((mm / millimetres[known]).toPrecision(10))}${known}` };
+}
+/** The width and height a `paper-size` value stands for, or null when the class would refuse it. */
+export function paperDimensions(value: string): { width: PaperSide; height: PaperSide } | null {
   const named = paperSizes.find(paper => paper.id === value.trim().toLowerCase());
-  if (named) return { width: named.width, height: named.height };
-  const sides = value.toLowerCase().split("x").map(side => /[a-z]\s*$/.test(side) && !side.includes(",") ? lengthInMm(side) : null);
+  if (named) return { width: paperSide(named.width), height: paperSide(named.height) };
+  const sides = value.toLowerCase().split("x").map((side): PaperSide | null => {
+    const text = side.trim(), unit = /[a-z]+$/.exec(text)?.[0], mm = unit ? lengthInMm(text) : null;
+    return mm ? { mm, unit: unit === "cm" || unit === "in" ? unit : null, text } : null;
+  });
   return sides.length === 2 && sides[0] && sides[1] ? { width: sides[0], height: sides[1] } : null;
 }
-/** A custom paper as `paper-size` takes it. */
-export const customPaper = (width: number, height: number): string => `${width}mm x ${height}mm`;
+/** A custom paper as `paper-size` takes it, each side in its own unit. */
+export const customPaper = (width: PaperSide, height: PaperSide): string => `${width.text} x ${height.text}`;
 
 export type ClassOptions = { preset: string; language: string; fontsize: string; bibliography: boolean; bibStyle: string; paperSize: string };
 /** The class's own defaults, used when an option is left out of the line. */

@@ -9,6 +9,8 @@ import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, codeFo
 import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus } from "@codemirror/autocomplete";
 import { CompletionRegistry, editorCompletion, type CompletionItem, type PlacedCompletion } from "forge-shell/app/editor-completion";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
+import { createEditorCard } from "forge-shell/app/editor-card";
+import { createSurface, tokenPx } from "forge-shell/app/surface";
 import { FindController, searchCount, type FindBar } from "forge-shell/app/find-bar";
 export { searchCount, type FindBar } from "forge-shell/app/find-bar";
 import { codeSummaries } from "./code-summaries";
@@ -88,7 +90,7 @@ export const latexHighlight = HighlightStyle.define((Object.keys(latexTags) as T
 /** Where the caret goes in an inserted command: inside its first `{}` or `[]`, or after it when it has none. */
 function snippetItem(snippet: string, detail: string): CompletionItem {
   const stops = [snippet.indexOf("{"), snippet.indexOf("[")].filter(index => index >= 0);
-  return { label: `\\${snippet}`, insert: `\\${snippet}`, detail, ...(stops.length ? { caret: Math.min(...stops) + 2 } : {}) };
+  return { label: `\\${snippet}`, insert: `\\${snippet}`, detail, kind: "function", ...(stops.length ? { caret: Math.min(...stops) + 2 } : {}) };
 }
 /** Before the caret on this line, a `%` that is not escaped starts a comment, where nothing is offered. */
 const inComment = (before: string) => /(^|[^\\])%/.test(before);
@@ -219,30 +221,12 @@ export function completeLatex(text: string, position = text.length): { from: num
   return latexCompletions.complete(text.slice(lineStart, position), position, { after: text.slice(position, lineEnd < 0 ? text.length : lineEnd), textBefore: () => text.slice(0, position) });
 }
 
-/** The hover card for a framework command: syntax, description, keys and an example. */
+/** The hover card for a command, drawn by the shell: syntax, description, where it comes from, keys and an example. */
 export function commandTooltip(command: FrameworkCommand): HTMLElement {
-  const root = document.createElement("div");
-  root.className = "cm-command-help";
-  const add = (className: string, text: string) => { const row = document.createElement("div"); row.className = className; row.textContent = text; root.append(row); };
-  add("cm-command-syntax", command.syntax);
-  add("cm-command-description", command.description);
   // A standard or custom command also says where it comes from.
   const source = (command as { package?: string }).package;
-  if (source) add("cm-command-package", `From ${source}`);
-  const keys = commandKeys(command);
-  if (keys.length) {
-    const list = document.createElement("div");
-    list.className = "cm-command-keys";
-    for (const key of keys) {
-      const row = document.createElement("div"); row.className = "cm-command-key";
-      const name = document.createElement("span"); name.className = "cm-command-key-name"; name.textContent = key.name;
-      row.append(name, key.description);
-      list.append(row);
-    }
-    root.append(list);
-  }
-  add("cm-command-example", command.example);
-  return root;
+  return createEditorCard({ syntax: command.syntax, description: command.description, source: source ? `From ${source}.` : null,
+    keys: commandKeys(command).map(key => ({ name: key.name, description: key.description })), example: command.example || null });
 }
 
 const commandHover = hoverTooltip((view, position) => {
@@ -650,8 +634,7 @@ export class LatexEditor {
     if (!range?.tex.trim()) return;
     const coordinates = this.view.coordsAtPos(cursor), bounds = this.view.scrollDOM.getBoundingClientRect();
     if (!coordinates || coordinates.bottom < bounds.top || coordinates.top > bounds.bottom) return;
-    const popup = document.createElement("div");
-    popup.className = "math-preview";
+    const popup = createSurface(document, "math-preview", "panel");
     popup.addEventListener("mousedown", event => event.preventDefault());
     popup.setAttribute("role", "status");
     popup.setAttribute("aria-label", "Math preview");
@@ -667,7 +650,7 @@ export class LatexEditor {
       content.classList.add("math-preview-unavailable");
     }
     document.body.append(popup);
-    popup.style.maxWidth = `${Math.max(160, Math.min(420, bounds.width - 16))}px`;
+    popup.style.maxWidth = `${Math.max(160, Math.min(tokenPx("--editor-card-width"), bounds.width - 16))}px`;
     const width = popup.offsetWidth, height = popup.offsetHeight;
     let left = coordinates.right + 12, top = coordinates.top;
     if (left + width > bounds.right - 8) left = coordinates.left - width - 12;

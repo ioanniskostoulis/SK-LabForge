@@ -8,7 +8,7 @@ import type { FileTreeSpec } from "forge-shell/app/controls";
 import type { TreeFile } from "forge-shell/app/file-tree";
 import type { EditorState } from "@codemirror/state";
 import type { EditorHeading } from "forge-shell/app/editor-outline";
-import { customPaper, fontSizes, lengthInMm, paperDimensions, paperLimits, paperSizes } from "./document-class";
+import { customPaper, fontSizes, lengthInMm, paperDimensions, paperLimits, paperSide, paperSizes, type PaperSide } from "./document-class";
 
 /** What the Inspector shows now. */
 export interface InspectorState {
@@ -104,14 +104,14 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
 
   // A paper the class knows by name, or Custom with its width and height in two rows of their own.
   const named = paperSizes.find(paper => paper.id === state.paperSize.trim().toLowerCase());
-  const page = paperDimensions(state.paperSize) ?? { width: 210, height: 297 };
-  const side = (id: string, label: string, value: number, size: (next: number) => string): RowPart => ({ id, part: "value", spec: {
-    label, type: "number+unit", value, unit: "mm", editable: off ? "no" : "step", step: off ? null : 1, width: off ? null : "fill", disabled: off,
+  const page = paperDimensions(state.paperSize) ?? { width: paperSide(210), height: paperSide(297) };
+  const side = (id: string, label: string, value: PaperSide, size: (next: PaperSide) => string): RowPart => ({ id, part: "value", spec: {
+    label, type: "number+unit", value: value.mm, unit: "mm", shownIn: value.unit, editable: off ? "no" : "step", step: off ? null : 1, width: off ? null : "fill", disabled: off,
     tip: "Type millimetres, or another unit such as 17cm or 6.5in.", parse: lengthInMm,
-    onCommit: off ? null : next => {
+    onCommit: off ? null : (next, unit) => {
       const length = Number(next);
       if (!(length >= paperLimits.min && length <= paperLimits.max)) return `Invalid paper size. Enter ${paperLimits.min} to ${paperLimits.max} mm.`;
-      handlers.setClass({ paperSize: size(length) });
+      handlers.setClass({ paperSize: size(paperSide(length, unit)) });
       return true;
     } } });
   const customRows = named ? [] : [
