@@ -1,6 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Insights: the words and characters of a report, as a reader sees them and as they are typed. An estimate: what TeX
 // writes itself (numbers of references, citations, the contents and the bibliography) is not in the source.
+import { numberText } from "forge-shell/app/formats";
 import { blankComments, readOptionItems } from "./source-index";
 import { argumentKind, balancedEnd, readSource } from "./source-reader";
 
@@ -144,7 +145,7 @@ export async function reportInsights(main: string, selected: string, read: (path
 
 /** The counts in the order they are shown. */
 export const countRows: readonly [label: string, key: keyof TextCount][] = [["Words", "words"], ["Characters", "characters"], ["Characters without spaces", "withoutSpaces"]];
-export const countLabel = (value: number): string => value.toLocaleString("en");
+export const countLabel = (value: number): string => numberText(value);
 /** What was counted, as one or two sentences. */
 export function insightsScope({ files, missing }: Pick<Insights, "files" | "missing">): string {
   const included = files.length - 1;

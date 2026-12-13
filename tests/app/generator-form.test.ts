@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { customPoints, formSettings, includeLine, labelText, needsData, partsFor, plotFormDefaults, sizeKeys, tableFormDefaults } from "../../source/app/generator-form";
+import { setFormats } from "forge-shell/app/formats";
 import { isDataSpreadsheet } from "../../source/engine/project-paths";
 import { tableColumns, writePlot, type PlotSettings } from "../../source/engine/generators";
 
@@ -88,7 +89,21 @@ test("a table's row height goes into the include line as spread, and must be a s
   assert.equal(sizeKeys("table", { ...tableFormDefaults, spread: "1.2" }), "spread=1.2");
   assert.equal(sizeKeys("table", { ...tableFormDefaults, width: "0.8", spread: " 1.50 " }), "width=0.8, spread=1.5");
   assert.equal(sizeKeys("table", tableFormDefaults), "");
-  for (const bad of ["tall", "0.2", "9", "1,2"]) assert.match((sizeKeys("table", { ...tableFormDefaults, spread: bad }) as { problem: string }).problem, /row height/);
+  for (const bad of ["tall", "0.2", "9"]) assert.match((sizeKeys("table", { ...tableFormDefaults, spread: bad }) as { problem: string }).problem, /row height/);
+  assert.match((sizeKeys("table", { ...tableFormDefaults, spread: "1,2" }) as { problem: string }).problem, /chosen format/);
   // A plot has no row height.
   assert.equal(sizeKeys("plot", { ...plotFormDefaults }), "");
+});
+
+test("sizes are typed in the chosen number format, and the code keeps the decimal point", () => {
+  setFormats({ numbers: "comma" });
+  try {
+    assert.equal(sizeKeys("plot", { ...plotFormDefaults, width: "8,5cm", height: "6,25 cm" }), "width=8.5cm, height=6.25cm");
+    assert.equal(sizeKeys("table", { ...tableFormDefaults, width: "0,8", spread: "1,2" }), "width=0.8, spread=1.2");
+    for (const form of [{ width: "8.5cm" }, { height: "6.5cm" }]) assert.match((sizeKeys("plot", { ...plotFormDefaults, ...form }) as { problem: string }).problem, /^Enter the number in the chosen format, such as 12345,67 /);
+    assert.match((sizeKeys("table", { ...tableFormDefaults, spread: "9" }) as { problem: string }).problem, /between 0,5 and 4, such as 1,2\./);
+    // Expressions, domains and points are code: the comma separates values there.
+    assert.deepEqual((formSettings("plot", { ...plotFormDefaults, expression: "0.2*x^2", domain: "0.5:2.5" }) as PlotSettings).series, [{ type: "function", expression: "0.2*x^2", domain: "0.5:2.5" }]);
+    assert.deepEqual((formSettings("plot", { ...plotFormDefaults, source: customPoints, points: "0,0 1.5,2.5" }) as PlotSettings).series, [{ type: "points", points: [[0, 0], [1.5, 2.5]] }]);
+  } finally { setFormats({ numbers: "point" }); }
 });

@@ -3,12 +3,14 @@
 ## 2.3.3
 
 - A paper width or height typed in another unit is saved in it: type `17cm` in the Inspector and the class line reads `paper-size=17cm x 250mm`, so the report still shows 17 cm when you open it again. Reports in millimetres stay in millimetres.
-- **Settings › General › Formats** sets how numbers and dates are written, in every Forge app: `12345.67`, `12 345,67`, the system's format and more. A number typed with a comma or a point is read in every format. LaTeX source, saved files and the Terminal keep the decimal point.
+- **Settings › General › Formats** sets how numbers and dates are written, in every Forge app: `12345.67`, `12 345,67`, the system's format and more. Numbers are typed in the chosen format too: with `12345,67` chosen, `60,5` is taken and `60.5` is refused, and the app says which format to use. LaTeX source, saved files and Terminal commands keep the decimal point.
+- Width, Height and Row height in Plots and Tables, and the counts of Insights, follow the chosen number format. Expressions, domains and points are code and keep the decimal point.
+- Long words, such as web addresses, no longer run out of tips, dialogs and other boxes.
 - The card that explains a command, and the math preview, are drawn like every other floating box, with a quiet line between their parts in Dark and Light.
 - Commands in the completion list have the same kind of icon, and their notes line up in a column.
 - Pointing at a link in the PDF preview shows the hand and the address, without a box around the link (DEF-133).
 - Settings opens in the middle of the LabForge window every time, at the size you gave it last.
-- On forge-shell 2.7.34.
+- On forge-shell 2.7.36.
 
 ## 2.3.2
 

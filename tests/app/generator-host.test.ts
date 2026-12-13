@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allFields } from "forge-shell/app/generator-fields";
+import { setFormats } from "forge-shell/app/formats";
 import { generatorPaneHost, type GeneratorApp } from "../../source/app/generator-host";
 
 const app = (files: string[]): GeneratorApp => ({
@@ -42,4 +43,16 @@ test("hand-edited code cannot choose a source the report does not have", () => {
   const read = host.read!("% data: missing.xlsx, A1:B2\n\\begin{labtable}{lr}\n\\end{labtable}\n", host.defaults());
   assert.equal(read.source, undefined);
   assert.equal(read.align, "lr");
+});
+
+test("sizes already typed follow a change of the number format", () => {
+  const { host } = generatorPaneHost("plot", app(["a.xlsx"]), () => {});
+  const values = { ...host.defaults(), width: "8.5cm", height: ".5in", points: "0,0 1.5,2" };
+  host.form(values);
+  try {
+    setFormats({ numbers: "point-comma" }); host.form(values);
+    assert.deepEqual([values.width, values.height, values.points], ["8,5cm", "0,5in", "0,0 1.5,2"]);
+    setFormats({ numbers: "space-point" }); host.form(values);
+    assert.deepEqual([values.width, values.height], ["8.5cm", "0.5in"]);
+  } finally { setFormats({ numbers: "point" }); }
 });

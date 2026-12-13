@@ -5,10 +5,11 @@
 import { RangeSet, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { CHOICE_RULE, type GeneratorField, type GeneratorGroup, type GeneratorRead, type GeneratorValues } from "forge-shell/app/generator-fields";
+import { numberMarks, numberText, type NumberMarks } from "forge-shell/app/formats";
 import type { GeneratorPaneHost } from "forge-shell/app/generator-pane";
 import type { PdfPreview } from "forge-shell/app/preview-stage";
 import { reindent, writePlot, type GeneratorSettings, type PlotSettings } from "../engine/generators";
-import { customFunction, customPoints, formSettings, needsData, partsFor, plotFormDefaults, sizeKeys, tableFormDefaults, type GeneratorKind, type PlotForm, type TableForm } from "./generator-form";
+import { customFunction, customPoints, formSettings, needsData, partsFor, plotFormDefaults, reformatSizes, sizeKeys, tableFormDefaults, type GeneratorKind, type PlotForm, type TableForm } from "./generator-form";
 import { patchCode, type CodePart } from "./generator-patch";
 import { readCode } from "./generator-read";
 
@@ -57,6 +58,8 @@ const settingsHidden = StateField.define<DecorationSet>({
 const hideSettings: Extension = [settingsHidden, EditorView.clipboardOutputFilter.of(text => text.split("\n").filter(line => !settingsLine.test(line)).join("\n"))];
 
 const isCustom = (source: string) => source === customFunction || source === customPoints;
+/** The number format as one text, kept with a pane's values: the decimal mark, then the group mark. */
+const marksText = ({ decimal, group }: NumberMarks): string => decimal + group;
 const asForm = (values: GeneratorValues) => values as unknown as PlotForm & TableForm;
 const keysOf = (kind: GeneratorKind, values: GeneratorValues): string => { const keys = sizeKeys(kind, asForm(values)); return typeof keys === "string" ? keys : ""; };
 
@@ -95,6 +98,10 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
 
   const form = (values: GeneratorValues): GeneratorGroup[] => {
     if (values.sheetOf !== values.source) { values.sheet = ""; values.sheetOf = values.source; }
+    // Sizes typed before the number format changed are written in the new one.
+    const before = String(values.numberMarks ?? ""), marks = marksText(numberMarks());
+    if (before && before !== marks) reformatSizes(values, { decimal: before[0] as NumberMarks["decimal"], group: before.slice(1) });
+    values.numberMarks = marks;
     const source = String(values.source), idle = !source;
     // Each field names the parts of the code it writes; the rest of the code stays as the user left it.
     const owned = (field: GeneratorField): GeneratorField => ({ ...field, owns: partsFor(kind, field.key) });
@@ -118,10 +125,10 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
     const sheetField: GeneratorField = { kind: "select", key: "sheet", label: "Sheet", tip: "The sheet to read; Auto is the first sheet.",
       choices: [["", "Auto"], ...names.map(name => [name, name] as [string, string])], disabled: idle || !names.length };
     const range = (tip: string) => text("range", "Range", tip, "", idle);
-    const width = text("width", "Width", "A fraction of the column, such as 0.8, or a length such as 8cm; Auto is the full column.", "Auto");
+    const width = text("width", "Width", `A fraction of the column, such as ${numberText(0.8)}, or a length such as ${numberText(8.5)}cm; Auto is the full column.`, "Auto");
     if (kind === "table") return [
       group("Data", [sourceField, sheetField, range("The cells to read, such as A1:C10.")]),
-      group("Size", [width, text("spread", "Row height", "The line spread of the rows, such as 1.2; Auto follows the report.", "Auto")]),
+      group("Size", [width, text("spread", "Row height", `The line spread of the rows, such as ${numberText(1.2)}; Auto follows the report.`, "Auto")]),
       group("Format", [text("align", "Alignment", "One letter per column, l, c or r, each with an optional width such as c[2]; Auto follows the data file.", "Auto"),
         check("header", "Header row", "The first row of the range is the table header."),
         check("smart", "Smart formatting", "Writes formulas, units and symbols as TeX, such as H2O as \\ce{H2O}.")]),

@@ -1,7 +1,8 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countSource, countText, includedFiles, insightsScope, readerText, reportInsights } from "../../source/app/insights";
+import { setFormats } from "forge-shell/app/formats";
+import { countLabel, countSource, countText, includedFiles, insightsScope, readerText, reportInsights } from "../../source/app/insights";
 
 const body = (text: string) => readerText(`\\documentclass{article}\n\\title{Not counted}\n\\begin{document}\n${text}\n\\end{document}\nAfter the end`);
 
@@ -42,4 +43,9 @@ test("a report counts each included file once, with the ones it includes, and na
   assert.deepEqual([insights.files, insights.missing, insights.selection], [["main.tex", "chapters/one.tex", "chapters/two.tex"], ["gone.tex"], null]);
   assert.equal(insightsScope(insights), "Counted main.tex and 2 included files. Not found: gone.tex.");
   assert.equal((await reportInsights(main, "\\textbf{Two} words", async () => "")).selection?.words, 2);
+});
+
+test("a count is written in the chosen number format", () => {
+  assert.equal(countLabel(12345), "12345");
+  try { setFormats({ numbers: "point-comma" }); assert.equal(countLabel(12345), "12.345"); } finally { setFormats({ numbers: "point" }); }
 });

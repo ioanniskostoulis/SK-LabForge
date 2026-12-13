@@ -55,6 +55,7 @@ import { SupportingViews, type SupportingView } from "./supporting-views";
 import { supportingTextFile } from "./supporting-file-rules";
 import { tableColumns, type GeneratorSettings } from "../engine/generators";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
+import { onFormatChange } from "forge-shell/app/formats";
 import { GeneratorPane } from "forge-shell/app/generator-pane";
 import { codeShare, optionsShare, restoreShare } from "forge-shell/app/generator-layout";
 import { syntaxHighlighting } from "@codemirror/language";
@@ -1737,6 +1738,7 @@ app = createApp<ProjectView>(PROFILE, {
         const parts = generatorPaneHost(kind, generatorApp(), () => pane?.redraw());
         pane = new GeneratorPane(host, parts.host);
         generatorPanes.push({ pane, parts, files: "" });
+        onFormatChange(host, () => pane?.refresh());
       },
       onSelect: () => pane?.applyLayout(),
     };

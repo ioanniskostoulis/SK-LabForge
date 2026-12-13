@@ -8,6 +8,7 @@ import type { FileTreeSpec } from "forge-shell/app/controls";
 import type { TreeFile } from "forge-shell/app/file-tree";
 import type { EditorState } from "@codemirror/state";
 import type { EditorHeading } from "forge-shell/app/editor-outline";
+import { numberText } from "forge-shell/app/formats";
 import { customPaper, fontSizes, lengthInMm, paperDimensions, paperLimits, paperSide, paperSizes, type PaperSide } from "./document-class";
 
 /** What the Inspector shows now. */
@@ -107,7 +108,7 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   const page = paperDimensions(state.paperSize) ?? { width: paperSide(210), height: paperSide(297) };
   const side = (id: string, label: string, value: PaperSide, size: (next: PaperSide) => string): RowPart => ({ id, part: "value", spec: {
     label, type: "number+unit", value: value.mm, unit: "mm", shownIn: value.unit, editable: off ? "no" : "step", step: off ? null : 1, width: off ? null : "fill", disabled: off,
-    tip: "Type millimetres, or another unit such as 17cm or 6.5in.", parse: lengthInMm,
+    tip: `Type millimetres, or another unit such as 17cm or ${numberText(6.5)}in.`, parse: lengthInMm,
     onCommit: off ? null : (next, unit) => {
       const length = Number(next);
       if (!(length >= paperLimits.min && length <= paperLimits.max)) return `Invalid paper size. Enter ${paperLimits.min} to ${paperLimits.max} mm.`;

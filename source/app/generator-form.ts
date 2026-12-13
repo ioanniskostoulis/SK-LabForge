@@ -2,6 +2,7 @@
 // The Plots and Tables forms as data, and the writer settings they stand for. A spreadsheet source
 // lists Source, Sheet, Range, then Size and Format in both; a plot's custom function or custom
 // points replace Sheet and Range with Function and Domain, or Points.
+import { formatReason, numberText, plainNumber, type NumberMarks } from "forge-shell/app/formats";
 import { tableColumns, type GeneratorSettings, type PlotSettings } from "../engine/generators";
 import type { CodePart } from "./generator-patch";
 
@@ -18,25 +19,35 @@ export const plotFormDefaults: PlotForm = { source: customFunction, sheet: "", r
   width: "", height: "", xlabel: "", ylabel: "", legend: "", grid: false, xlog: false, ylog: false };
 export const tableFormDefaults: TableForm = { source: "", sheet: "", range: "A1:C10", width: "", header: true, align: "", smart: true, spread: "" };
 
-const numberText = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
+const number = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const lengthText = String.raw`(?:\d+\.?\d*|\.\d+)\s*(?:cm|mm|in|pt|em)`;
+
+/** The fields that hold one number, typed and shown in the number format of Settings. An expression, a domain and points are code, where a comma separates values, so they keep the decimal point. */
+const sizeFields = ["width", "height", "spread"] as const;
+/** Sizes typed in the format `from`, written in the one in use. A text that is no number in `from` is left as typed. */
+export function reformatSizes(values: Record<string, string | boolean>, from: NumberMarks): void {
+  for (const key of sizeFields) {
+    const typed = values[key], plain = typeof typed === "string" && typed.trim() ? plainNumber(typed, from) : null;
+    if (plain !== null) values[key] = numberText(plain.replace(/^\./, "0."));
+  }
+}
 
 /** The keys for the `\myplot` or `\mytable` line: width and height (a table's row height is `spread`), or the problem with them. */
 export function sizeKeys(kind: GeneratorKind, form: PlotForm | TableForm): string | { problem: string } {
   const keys: string[] = [];
-  const width = form.width.trim();
+  const typed = { width: form.width, height: kind === "plot" ? (form as PlotForm).height : "", spread: kind === "table" ? (form as TableForm).spread : "" };
+  for (const key of sizeFields) { const reason = formatReason(typed[key]); if (reason) return { problem: reason }; }
+  const [width, height, spread] = sizeFields.map(key => plainNumber(typed[key])!);
   if (width) {
-    if (!new RegExp(`^(?:0?\\.\\d+|1(?:\\.0*)?|${lengthText})$`).test(width)) return { problem: "Write the width as a fraction of the column, such as 0.8, or a length, such as 8cm." };
+    if (!new RegExp(`^(?:0?\\.\\d+|1(?:\\.0*)?|${lengthText})$`).test(width)) return { problem: `Write the width as a fraction of the column, such as ${numberText(0.8)}, or a length, such as 8cm.` };
     keys.push(`width=${width.replace(/\s+/g, "")}`);
   }
-  const height = kind === "plot" ? (form as PlotForm).height.trim() : "";
   if (height) {
     if (!new RegExp(`^${lengthText}$`).test(height)) return { problem: "Write the height as a length, such as 6cm." };
     keys.push(`height=${height.replace(/\s+/g, "")}`);
   }
-  const spread = kind === "table" ? (form as TableForm).spread.trim() : "";
   if (spread) {
-    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(spread) || Number(spread) < 0.5 || Number(spread) > 4) return { problem: "Write the row height as a line spread between 0.5 and 4, such as 1.2." };
+    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(spread) || Number(spread) < 0.5 || Number(spread) > 4) return { problem: `Write the row height as a line spread between ${numberText(0.5)} and 4, such as ${numberText(1.2)}.` };
     keys.push(`spread=${Number(spread)}`);
   }
   return keys.join(", ");
@@ -84,10 +95,10 @@ export function formSettings(kind: GeneratorKind, form: PlotForm | TableForm): G
     series = { type: "range", source: plot.source, ...(plot.sheet ? { sheet: plot.sheet } : {}), range, ...(legends.length ? { legends } : {}) };
   } else if (plot.source === customFunction) {
     if (!plot.expression.trim()) return "Write a function of x, such as 0.2*x^2.";
-    if (!new RegExp(`^${numberText}:${numberText}$`).test(plot.domain.trim())) return "Write the domain as from:to, such as 0:10.";
+    if (!new RegExp(`^${number}:${number}$`).test(plot.domain.trim())) return "Write the domain as from:to, such as 0:10.";
     series = { type: "function", expression: plot.expression.trim(), domain: plot.domain.trim(), ...legend };
   } else {
-    const pairs = plot.points.trim().split(/\s+/).map(item => new RegExp(`^(${numberText}),(${numberText})$`).exec(item));
+    const pairs = plot.points.trim().split(/\s+/).map(item => new RegExp(`^(${number}),(${number})$`).exec(item));
     if (pairs.length < 2 || pairs.some(pair => !pair)) return "Write two or more points as x,y separated by spaces.";
     series = { type: "points", points: pairs.map(pair => [Number(pair![1]), Number(pair![2])] as [number, number]), ...legend };
   }
