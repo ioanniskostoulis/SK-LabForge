@@ -2,6 +2,10 @@
 
 ## 2.3.5
 
+- On macOS, a report that you move to another folder while it is open continues there with your unsaved text; before, only a renamed one did, and Save asked where the report was. If it goes to another drive or the Trash, LabForge says so, keeps your text, and Save asks where it is.
+- On Windows, a report renamed in its folder is still followed. For one moved to another folder, use the question that Save asks: opening it from its new place opens it as another report.
+- On forge-shell 2.7.41.
+
 ## 2.3.4
 
 - Saving a report with an edited supporting file, such as `references.bib`, works again: it stopped with "Could not save" and left the report unsaved (DEF-144).
