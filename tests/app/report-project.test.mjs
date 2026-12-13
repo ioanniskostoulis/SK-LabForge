@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { writeAppIdentity } from "forge-shell/scripts/app-identity";
+import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -237,23 +238,22 @@ test("a new report builds with intermediates in .build/ and a failed build prese
   assert.deepEqual(readFileSync(app.resolveProjectFile(project, "main.pdf")), good);
 });
 
-test("an open report is found again after its folder is renamed, not after it is moved or replaced", t => {
+test("an open report continues where the shell finds it, also when another report has taken its old name", async t => {
   const parent = mkdtempSync(join(tmpdir(), "labforge-renamed-test-"));
   t.after(() => rmSync(parent, { recursive: true, force: true }));
   const project = app.createProjectArchive(join(parent, "one.lfg"));
   t.after(() => app.closeProjectArchive(project));
-  const identity = app.folderIdentity(project.root);
+  const recent = registerRecentFilesIpc({ handle() {}, on() {} }, { file: join(parent, "recent-files.json") });
+  await recent.opened(project.root);
   renameSync(project.root, join(parent, "uno.lfg"));
   // A new report that takes the old name is another folder.
   mkdirSync(join(parent, "one.lfg"));
-  assert.equal(app.isSameFolder(join(parent, "one.lfg"), identity), false);
-  assert.equal(app.renamedReport(project, identity), join(parent, "uno.lfg"));
+  assert.deepEqual(await recent.find(project.root), { state: "renamed", path: join(parent, "uno.lfg") });
   assert.throws(() => app.relocateProject(project, join(parent, "one.lfg")), /no main\.tex/);
   app.relocateProject(project, join(parent, "uno.lfg"));
+  await recent.opened(project.root);
   app.writeProjectText(project, "main.tex", "% kept\n");
   assert.equal(readFileSync(join(parent, "uno.lfg", "main.tex"), "utf8"), "% kept\n");
-  mkdirSync(join(parent, "elsewhere"));
-  renameSync(project.root, join(parent, "elsewhere", "uno.lfg"));
-  assert.equal(app.renamedReport(project, identity), null);
-  assert.equal(app.folderIdentity(project.root), null);
+  rmSync(project.root, { recursive: true, force: true });
+  assert.deepEqual(await recent.find(project.root), { state: "gone" });
 });

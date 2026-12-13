@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.3.5
+
 ## 2.3.4
 
 - Saving a report with an edited supporting file, such as `references.bib`, works again: it stopped with "Could not save" and left the report unsaved (DEF-144).

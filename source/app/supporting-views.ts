@@ -4,7 +4,7 @@ import { type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { syntaxHighlighting } from "@codemirror/language";
 import { createCodeEditor } from "forge-shell/app/code-editor";
-import { createViewHeader } from "forge-shell/app/view-header";
+import { createViewHeader, setViewDirty } from "forge-shell/app/view-header";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { latexHighlight, latexLanguage, latexPreferences } from "./latex-editor";
 import { FindController, createFindBar } from "forge-shell/app/find-bar";
@@ -59,7 +59,7 @@ export class SupportingViews {
   /** Whether the file has unsaved text, with the unsaved dot of its header. */
   setDirty(file: SupportingView, dirty: boolean): void {
     file.dirty = dirty;
-    file.head.querySelector(".view-dirty")!.classList.toggle("on", dirty);
+    setViewDirty(file.head, dirty);
   }
   setPdfOpen(open: boolean): void { this.pdfOpen = open; this.render(); }
   setLanguage(language: string): void {

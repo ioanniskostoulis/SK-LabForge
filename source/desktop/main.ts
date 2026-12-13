@@ -21,7 +21,7 @@ import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { registerSpelling, spellingPaths } from "forge-shell/desktop/spelling-main";
 import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
-import { folderIdentity, isSameFolder, relocateProject, renamedReport, type FolderIdentity, addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
+import { relocateProject, addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
 import { buildProjectPdf } from "../engine/tex-build";
 import { pdfAt, sourceAt } from "../engine/synctex";
 import { checkTex, isTexDownload } from "../engine/tex-check";
@@ -42,11 +42,9 @@ const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL : undefined;
 pinSettingsFolder(app, forgeApp.identity.name, !!devUrl);
 // The file dialogs open where they were last used, and Open recent follows files that were renamed or moved.
 const dialogs = rememberFolders(dialog, { file: path.join(app.getPath("userData"), "dialog-folders.json") });
-registerRecentFilesIpc(ipcMain, { file: path.join(app.getPath("userData"), "recent-files.json") });
+const recentFiles = registerRecentFilesIpc(ipcMain, { file: path.join(app.getPath("userData"), "recent-files.json") });
 
 type Session = { id: string; project: ProjectArchive; watcher: fs.FSWatcher | null; watchTimer: NodeJS.Timeout | null; building: boolean; pdfStale: boolean; abort?: AbortController;
-  /** The folder of a saved report, recognised again after a rename or a move. */
-  identity: FolderIdentity | null;
   /** The folder is gone from its place and the page was told; its files are then the last ones listed. */
   missing: boolean; files: ReturnType<typeof listProjectFiles> };
 const sessions = new Map<string, Session>();
@@ -124,35 +122,41 @@ function openSession(id: string): Session {
   return session;
 }
 /** An open report whose folder is in place, for everything that reads or writes it. */
-function selected(id: string): Session {
+async function selected(id: string): Promise<Session> {
   const session = openSession(id);
-  if (!inPlace(session)) throw new Error(missingText(session));
+  if (!(await inPlace(session))) throw new Error(missingText(session));
   return session;
 }
 const missingText = ({ project }: Session): string => `${path.basename(project.root)} is no longer in ${path.dirname(project.root)}. Your text is still here: Save asks where the report is now.`;
 /** An open report continues in another folder. */
-function relocate(session: Session, folder: string): void {
+async function relocate(session: Session, folder: string): Promise<void> {
   relocateProject(session.project, folder);
   session.missing = false;
-  watch(session);
+  await watch(session);
   app.addRecentDocument(session.project.root);
 }
 /**
- * Whether the report's folder is where it was. One renamed in Finder is followed to its new name; for one that was
- * moved or deleted the page is told once, and its text stays open.
+ * Whether the report's folder is where it was. One renamed or moved is followed (the shell finds it); for one that was
+ * deleted the page is told once, and its text stays open.
  */
-function inPlace(session: Session): boolean {
-  const { project, identity } = session;
-  const exists = fs.existsSync(project.root);
-  if (exists && !session.missing && (!identity || isSameFolder(project.root, identity))) return true;
-  // A build keeps the folder it started in; the report is looked for when it ends.
-  if (session.building) return exists;
-  // Looked for first: another report may have taken the old name.
-  const renamed = identity && renamedReport(project, identity);
-  if (renamed && renamed !== project.root) { relocate(session, renamed); return true; }
-  // Put back, or restored as a new folder.
-  if (exists) { session.missing = false; watch(session); return true; }
-  if (!session.missing) { session.missing = true; window?.webContents.send("project:error", session.id, missingText(session)); }
+async function inPlace(session: Session): Promise<boolean> {
+  const { project } = session;
+  const root = project.root;
+  // An unsaved report is in LabForge's own folder. A build keeps the folder it started in; the report is looked for
+  // when it ends.
+  if (!project.archive || session.building) return fs.existsSync(root);
+  // Asked even when the folder is there: another report may have taken the old name.
+  const now = await recentFiles.find(root);
+  if (!sessions.has(session.id)) return false;
+  // The report continued elsewhere, or began to build, while the shell looked.
+  if (project.root !== root || session.building) return inPlace(session);
+  if (now.state === "renamed") { await relocate(session, now.path); return true; }
+  if (now.state === "present") {
+    // Put back, or restored as a new folder.
+    if (session.missing) { session.missing = false; await watch(session); }
+    return true;
+  }
+  if (now.state === "gone" && !session.missing) { session.missing = true; window?.webContents.send("project:error", session.id, missingText(session)); }
   return false;
 }
 /** The folder that holds the report file, where spreadsheets are read from; none until the report is saved. */
@@ -164,40 +168,40 @@ function snapshot(session: Session) {
     files: session.files = fs.existsSync(project.root) ? listProjectFiles(project) : session.files, inputs: listBeside(beside(session)), presets: fs.existsSync(styleFile) ? presetNames(fs.readFileSync(styleFile, "utf8")) : ["default"],
     hasPdf: fs.existsSync(path.join(project.root, "main.pdf")), building: session.building, pdfStale: session.pdfStale };
 }
-function notify(session: Session): void { if (inPlace(session)) window?.webContents.send("project:changed", snapshot(session)); }
+async function notify(session: Session): Promise<void> { if (await inPlace(session)) window?.webContents.send("project:changed", snapshot(session)); }
 /** Reports the project's files again after a change made outside LabForge, such as in Finder or another editor. */
-function watch(session: Session): void {
+async function watch(session: Session): Promise<void> {
+  if (session.project.archive) await recentFiles.opened(session.project.root);
+  if (!sessions.has(session.id)) return;
   session.watcher?.close();
-  session.identity = session.project.archive ? folderIdentity(session.project.root) : null;
   try {
     session.watcher = fs.watch(session.project.root, { recursive: true }, (_event, name) => {
       if (session.building || (name && name.split(/[\\/]/)[0] === ".build")) return;
       if (name === ".settings.tex" || name === "settings.tex") session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
       if (session.watchTimer) clearTimeout(session.watchTimer);
-      session.watchTimer = setTimeout(() => notify(session), 450);
+      session.watchTimer = setTimeout(() => void notify(session), 450);
     });
     // Windows reports a watched folder that was deleted as an error of the watcher.
-    session.watcher.on("error", () => { session.watcher?.close(); session.watcher = null; if (sessions.has(session.id)) notify(session); });
+    session.watcher.on("error", () => { session.watcher?.close(); session.watcher = null; if (sessions.has(session.id)) void notify(session); });
   } catch { session.watcher = null; }
 }
-function include(project: ProjectArchive): ReturnType<typeof snapshot> {
+async function include(project: ProjectArchive): Promise<ReturnType<typeof snapshot>> {
   const already = project.archive ? [...sessions.values()].find(item => item.project.archive === project.archive) : undefined;
   if (already) { closeProjectArchive(project); activeId = already.id; return snapshot(already); }
-  const session: Session = { id: randomUUID(), project, watcher: null, watchTimer: null, building: false, pdfStale: false, identity: null, missing: false, files: [] };
+  const session: Session = { id: randomUUID(), project, watcher: null, watchTimer: null, building: false, pdfStale: false, missing: false, files: [] };
   sessions.set(session.id, session);
   activeId = session.id;
-  watch(session);
+  await watch(session);
   return snapshot(session);
 }
 /** Where the report template and class are: the app's resources when packaged (`framework`, `templates`), the repository's `assets` folder otherwise. */
 function resourceFolder(...parts: string[]): string {
   return path.join(app.isPackaged ? process.resourcesPath : path.resolve(__dirname, "../../assets"), ...parts);
 }
-function open(file: string, convertLegacy = false): ReturnType<typeof snapshot> & { staleGenerated?: string[] } {
+async function open(file: string, convertLegacy = false): Promise<Awaited<ReturnType<typeof include>> & { staleGenerated?: string[] }> {
   const absolute = path.resolve(reportPath(file));
-  // An open report that was renamed or moved is found by its folder, and continues there with its unsaved text.
-  const moved = [...sessions.values()].find(item => item.project.archive && !inPlace(item) && item.identity && isSameFolder(absolute, item.identity));
-  if (moved) relocate(moved, absolute);
+  // An open report that was renamed or moved first continues where it is now, with its unsaved text.
+  for (const item of [...sessions.values()]) await inPlace(item);
   const already = [...sessions.values()].find(item => item.project.archive === absolute);
   if (already) { activeId = already.id; return snapshot(already); }
   if (fs.existsSync(absolute) && isLegacyArchive(absolute)) {
@@ -209,7 +213,7 @@ function open(file: string, convertLegacy = false): ReturnType<typeof snapshot> 
   migrateProjectStyles(project, resourceFolder("templates", "report", "settings.tex"));
   refreshProjectClass(project, resourceFolder("framework"));
   app.addRecentDocument(absolute);
-  return { ...include(project), staleGenerated: staleGenerated(project.root, project.archive ? path.dirname(project.archive) : undefined) };
+  return { ...await include(project), staleGenerated: staleGenerated(project.root, project.archive ? path.dirname(project.archive) : undefined) };
 }
 /** Generated plots and tables whose data file changed or is missing, for the note shown when a report opens. */
 function staleGenerated(root: string, base?: string): string[] {
@@ -312,7 +316,7 @@ function createWindow(): void {
 }
 
 ipcMain.handle("project:list-open", () => [...sessions.values()].map(snapshot));
-ipcMain.handle("project:new", (_event, options?: { plotColors?: unknown; bibStyle?: unknown; paperSize?: unknown; plain?: unknown }) => {
+ipcMain.handle("project:new", async (_event, options?: { plotColors?: unknown; bibStyle?: unknown; paperSize?: unknown; plain?: unknown }) => {
   if (options?.plain === true) return include(createPlainProject(untitledName([...sessions.values()].map(snapshot))));
   const plotColors = typeof options?.plotColors === "string" ? options.plotColors : undefined;
   const start = {
@@ -328,42 +332,42 @@ ipcMain.handle("project:open", async () => {
 });
 ipcMain.handle("project:is-legacy", (_event, file: string) => typeof file === "string" && fs.existsSync(file) && isLegacyArchive(file));
 /** Opens a report by its path after any legacy conversion choice was made in the page. */
-ipcMain.handle("project:open-path", (_event, file: string, convertLegacy = false) => {
+ipcMain.handle("project:open-path", async (_event, file: string, convertLegacy = false) => {
   if (typeof file !== "string" || !isReportArgument(file)) throw new Error("Only LabForge reports (.lfg) open from Open recent.");
   if (!fs.existsSync(file)) throw new Error(`${path.basename(file)} is no longer there. It was removed from Open recent.`);
   return open(file, convertLegacy === true);
 });
-ipcMain.handle("project:export-bytes", (_event, id: string) => exportProjectZipBytes(selected(id).project));
+ipcMain.handle("project:export-bytes", async (_event, id: string) => exportProjectZipBytes((await selected(id)).project));
 ipcMain.handle("project:activate", (_event, id: string) => { activeId = openSession(id).id; return snapshot(openSession(id)); });
 /** Before a save: true when the report is in place, its new state when the person showed where it is now, null when it is still missing. */
 ipcMain.handle("project:locate", async (_event, id: string, ask: boolean) => {
   const session = openSession(id);
-  if (inPlace(session)) return true;
+  if (await inPlace(session)) return true;
   if (!ask || session.building) return null;
   const choice = await dialogs.showOpenDialog(window!, { title: "Find the report", message: `Where is ${path.basename(session.project.root)} now?`, defaultPath: path.dirname(session.project.root),
     properties: [...(process.platform === "win32" ? [] : ["openFile" as const]), "openDirectory"], filters: process.platform === "win32" ? [] : [{ name: "LabForge report", extensions: ["lfg"] }] });
   if (choice.canceled || !choice.filePaths[0]) return null;
   const folder = path.resolve(reportPath(choice.filePaths[0]));
   if ([...sessions.values()].some(item => item !== session && item.project.archive === folder)) throw new Error("That report is open in another tab.");
-  relocate(session, folder);
+  await relocate(session, folder);
   return snapshot(session);
 });
 ipcMain.handle("project:save", async (_event, id: string) => {
-  const session = selected(id);
+  const session = await selected(id);
   if (!session.project.archive) {
     const choice = await dialogs.showSaveDialog(window!, { title: "Save LabForge report", defaultPath: `${readProjectSettings(session.project).name}.lfg`, filters: [{ name: "LabForge report", extensions: ["lfg"] }] });
     if (choice.canceled || !choice.filePath) return null;
     saveProjectArchiveAs(session.project, choice.filePath.toLowerCase().endsWith(".lfg") ? choice.filePath : `${choice.filePath}.lfg`);
     if (session.project.archive) app.addRecentDocument(session.project.archive);
-    watch(session);
+    await watch(session);
   }
   markReport(session);
-  notify(session);
+  await notify(session);
   return snapshot(session);
 });
 /** File › Save as: the report is copied to a new .lfg and continues there; the earlier one keeps its last saved state. */
 ipcMain.handle("project:save-as", async (_event, id: string) => {
-  const session = selected(id);
+  const session = await selected(id);
   const name = session.project.archive ? path.basename(session.project.archive) : `${readProjectSettings(session.project).name}.lfg`;
   const choice = await dialogs.showSaveDialog(window!, { title: "Save LabForge report as", defaultPath: name, filters: [{ name: "LabForge report", extensions: ["lfg"] }] });
   if (choice.canceled || !choice.filePath) return null;
@@ -371,17 +375,17 @@ ipcMain.handle("project:save-as", async (_event, id: string) => {
   if ([...sessions.values()].some(item => item.project.archive === path.resolve(target))) throw new Error("That report is open. Close it first.");
   saveProjectArchiveAs(session.project, target);
   if (session.project.archive) app.addRecentDocument(session.project.archive);
-  watch(session);
+  await watch(session);
   markReport(session);
-  notify(session);
+  await notify(session);
   return snapshot(session);
 });
-ipcMain.handle("project:configure", (_event, id: string, patch: { name?: string; builder?: ProjectBuilder }) => {
-  const session = selected(id); updateProjectSettings(session.project, patch); notify(session); return snapshot(session);
+ipcMain.handle("project:configure", async (_event, id: string, patch: { name?: string; builder?: ProjectBuilder }) => {
+  const session = await selected(id); updateProjectSettings(session.project, patch); await notify(session); return snapshot(session);
 });
 ipcMain.handle("project:close", (_event, id: string) => { dispose(openSession(id)); return true; });
-ipcMain.handle("project:files", (_event, id: string) => listProjectFiles(selected(id).project));
-ipcMain.handle("project:read", (_event, id: string, file: string) => readProjectText(selected(id).project, file));
+ipcMain.handle("project:files", async (_event, id: string) => listProjectFiles((await selected(id)).project));
+ipcMain.handle("project:read", async (_event, id: string, file: string) => readProjectText((await selected(id)).project, file));
 ipcMain.handle("app:copy-text", (_event, text: string) => { clipboard.writeText(text); });
 ipcMain.handle("spell:legacy-words", () => addedWords());
 ipcMain.on("app:command-input-source", (event, action: "begin" | "restore") => {
@@ -392,10 +396,10 @@ ipcMain.on("app:command-input-context", (event, active: boolean) => {
   commandEditorActive = active;
   if (!active) commandInputSource("restore");
 });
-ipcMain.handle("project:write", (_event, id: string, file: string, content: string) => { const session = selected(id); writeProjectText(session.project, file, content); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); notify(session); return snapshot(session); });
-ipcMain.handle("project:rename", (_event, id: string, from: string, to: string) => { const session = selected(id); renameProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); notify(session); return snapshot(session); });
-ipcMain.handle("project:mkdir", (_event, id: string, folder: string) => { const session = selected(id); createProjectFolder(session.project, folder); notify(session); return snapshot(session); });
-ipcMain.handle("project:copy", (_event, id: string, from: string, to: string) => { const session = selected(id); copyProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); notify(session); return snapshot(session); });
+ipcMain.handle("project:write", async (_event, id: string, file: string, content: string) => { const session = await selected(id); writeProjectText(session.project, file, content); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
+ipcMain.handle("project:rename", async (_event, id: string, from: string, to: string) => { const session = await selected(id); renameProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
+ipcMain.handle("project:mkdir", async (_event, id: string, folder: string) => { const session = await selected(id); createProjectFolder(session.project, folder); await notify(session); return snapshot(session); });
+ipcMain.handle("project:copy", async (_event, id: string, from: string, to: string) => { const session = await selected(id); copyProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
 // The colours of the Windows window controls follow the page's appearance.
 // Help › Check for updates… installs a release of the public repository named in forge.config.json.
 if (forgeApp.identity.repository && app.isPackaged) registerUpdater(ipcMain, { repository: forgeApp.identity.repository, executable: process.execPath, platform: process.platform,
@@ -404,117 +408,117 @@ if (forgeApp.identity.repository && app.isPackaged) registerUpdater(ipcMain, { r
 registerTitleBarIpc(ipcMain, event => (event.sender === window?.webContents ? window : null), nativeTheme);
 ipcMain.handle("project:add", async (_event, id: string, folder: string) => {
   const choice = await dialogs.showOpenDialog(window!, { title: "Add files to report", properties: ["openFile", "multiSelections"] });
-  if (choice.canceled) return snapshot(selected(id));
-  const session = selected(id);
+  if (choice.canceled) return snapshot(await selected(id));
+  const session = await selected(id);
   for (const file of choice.filePaths) addProjectFile(session.project, file, folder);
   session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
-  notify(session);
+  await notify(session);
   return snapshot(session);
 });
-ipcMain.handle("project:add-paths", (_event, id: string, folder: string, paths: string[]) => {
-  const session = selected(id);
+ipcMain.handle("project:add-paths", async (_event, id: string, folder: string, paths: string[]) => {
+  const session = await selected(id);
   for (const file of paths) addProjectFile(session.project, file, folder);
   session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
-  notify(session);
+  await notify(session);
   return snapshot(session);
 });
-ipcMain.handle("generated:sheets", (_event, id: string, source: string) => { const session = selected(id); return sheetNames(dataFile(session.project.root, source, beside(session))); });
-ipcMain.handle("generated:code", (_event, id: string, settings: GeneratorSettings) => { const session = selected(id); return generatedCode(session.project.root, settings, beside(session)); });
+ipcMain.handle("generated:sheets", async (_event, id: string, source: string) => { const session = await selected(id); return sheetNames(dataFile(session.project.root, source, beside(session))); });
+ipcMain.handle("generated:code", async (_event, id: string, settings: GeneratorSettings) => { const session = await selected(id); return generatedCode(session.project.root, settings, beside(session)); });
 /** Saves code as shown in a pane under plots/ or tables/ with the next automatic name, and returns its project path. */
-ipcMain.handle("generated:save", (_event, id: string, kind: GeneratedKind, code: string, source?: string) => {
-  const session = selected(id);
+ipcMain.handle("generated:save", async (_event, id: string, kind: GeneratedKind, code: string, source?: string) => {
+  const session = await selected(id);
   const name = saveGenerated(session.project.root, kind, code, source);
-  notify(session);
+  await notify(session);
   return `${kind === "plot" ? "plots" : "tables"}/${name}`;
 });
 /** Choose any spreadsheet; it is named relative to the folder of the report file, or by its full path in an unsaved report. */
 ipcMain.handle("generated:pick", async (_event, id: string) => {
-  const session = selected(id);
+  const session = await selected(id);
   const base = beside(session);
   const choice = await dialogs.showOpenDialog(window!, { title: "Choose a spreadsheet", ...(base ? { defaultPath: base } : {}), properties: ["openFile"],
     filters: [{ name: "Spreadsheets", extensions: spreadsheetExtensions.map(extension => extension.slice(1)) }] });
   if (choice.canceled || !choice.filePaths[0]) return null;
   return base ? path.relative(base, choice.filePaths[0]).split(path.sep).join("/") : choice.filePaths[0];
 });
-ipcMain.handle("generated:list", (_event, id: string, kind: GeneratedKind) => { const session = selected(id); return listGenerated(session.project.root, kind, beside(session)); });
+ipcMain.handle("generated:list", async (_event, id: string, kind: GeneratedKind) => { const session = await selected(id); return listGenerated(session.project.root, kind, beside(session)); });
 /** Regenerates the data blocks of each file; a failure is returned with its file so the others still run. */
-ipcMain.handle("generated:regenerate", (_event, id: string, files: string[]) => {
-  const session = selected(id);
+ipcMain.handle("generated:regenerate", async (_event, id: string, files: string[]) => {
+  const session = await selected(id);
   const results = files.map(file => {
     try { return { file, changed: regenerate(session.project.root, resolveProjectFile(session.project, file), beside(session)) }; }
     catch (error) { return { file, error: error instanceof Error ? error.message : String(error) }; }
   });
-  if (results.some(result => result.changed)) { session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); notify(session); }
+  if (results.some(result => result.changed)) { session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); }
   return results;
 });
 /** Writes new code from settings under plots/ or tables/ and returns its project path. */
-ipcMain.handle("generated:create", (_event, id: string, settings: GeneratorSettings) => {
-  const session = selected(id);
+ipcMain.handle("generated:create", async (_event, id: string, settings: GeneratorSettings) => {
+  const session = await selected(id);
   const source = settings.kind === "table" ? settings.source : settings.series.find(series => series.type === "data" || series.type === "range")?.source;
   const name = saveGenerated(session.project.root, settings.kind, generatedCode(session.project.root, settings, beside(session)), source);
-  notify(session);
+  await notify(session);
   return `${settings.kind === "plot" ? "plots" : "tables"}/${name}`;
 });
 /** Writes a generated file again from changed settings. */
-ipcMain.handle("generated:rewrite", (_event, id: string, file: string, settings: GeneratorSettings) => {
-  const session = selected(id);
+ipcMain.handle("generated:rewrite", async (_event, id: string, file: string, settings: GeneratorSettings) => {
+  const session = await selected(id);
   fs.writeFileSync(resolveProjectFile(session.project, file), generatedCode(session.project.root, settings, beside(session)), "utf8");
   session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
-  notify(session);
+  await notify(session);
 });
 /** Builds a table or plot preview with the report's class, options and preamble; cached in the report's working folder. */
-ipcMain.handle("generated:preview", (_event, id: string, kind: "plot" | "table", code: string, keys?: string) => {
-  const { project } = selected(id);
+ipcMain.handle("generated:preview", async (_event, id: string, kind: "plot" | "table", code: string, keys?: string) => {
+  const { project } = await selected(id);
   const text = (file: string) => { const full = path.join(project.root, file); return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : ""; };
   return previewGenerated({ kind, code, keys, classFile: resourceFolder("framework", "labforge.cls"), mainTex: text("main.tex"), settings: text(".settings.tex"),
     builder: readProjectSettings(project).builder, cacheDir: path.join(project.temporary, "previews") });
 });
 ipcMain.handle("project:external", async (_event, id: string, file: string) => {
-  const target = resolveProjectFile(selected(id).project, file);
+  const target = resolveProjectFile((await selected(id)).project, file);
   if (!fs.statSync(target).isFile()) throw new Error("This project file is unavailable.");
   const result = await shell.openPath(target);
   if (result) throw new Error(result);
 });
-ipcMain.handle("project:reveal", (_event, id: string, file: string) => {
-  const target = resolveProjectFile(selected(id).project, file);
+ipcMain.handle("project:reveal", async (_event, id: string, file: string) => {
+  const target = resolveProjectFile((await selected(id)).project, file);
   if (!fs.existsSync(target)) throw new Error("This project file is unavailable.");
   shell.showItemInFolder(target);
 });
 /** Moves a file or folder of the report to the system Trash, so it stays recoverable. */
 ipcMain.handle("project:trash", async (_event, id: string, file: string) => {
-  const session = selected(id);
+  const session = await selected(id);
   await shell.trashItem(removableProjectPath(session.project, file));
   session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
-  notify(session);
+  await notify(session);
   return snapshot(session);
 });
 /** Shows the report in the file manager: a package is revealed (opening it would start LabForge), any other folder is opened. */
 ipcMain.handle("project:contents", async (_event, id: string) => {
-  const { root } = selected(id).project;
+  const { root } = (await selected(id)).project;
   if (path.extname(root).toLowerCase() === ".lfg") { shell.showItemInFolder(root); return; }
   const result = await shell.openPath(root);
   if (result) throw new Error(result);
 });
-ipcMain.handle("project:pdf", (_event, id: string) => {
-  const file = resolveProjectFile(selected(id).project, "main.pdf");
+ipcMain.handle("project:pdf", async (_event, id: string) => {
+  const file = resolveProjectFile((await selected(id)).project, "main.pdf");
   return fs.existsSync(file) ? fs.readFileSync(file).toString("base64") : null;
 });
 // SyncTeX lookups between main.pdf and the report's files; both answer empty until a build has written the links.
-ipcMain.handle("project:source-at", (_event, id: string, page: number, x: number, y: number) => sourceAt(selected(id).project.root, page, x, y));
-ipcMain.handle("project:pdf-at", (_event, id: string, file: string, line: number) => pdfAt(selected(id).project.root, file, line));
+ipcMain.handle("project:source-at", async (_event, id: string, page: number, x: number, y: number) => sourceAt((await selected(id)).project.root, page, x, y));
+ipcMain.handle("project:pdf-at", async (_event, id: string, file: string, line: number) => pdfAt((await selected(id)).project.root, file, line));
 ipcMain.handle("project:build", async (_event, id: string) => {
-  const session = selected(id);
+  const session = await selected(id);
   if (session.building) throw new Error("This report is already building.");
-  session.building = true; session.abort = new AbortController(); notify(session);
+  session.building = true; session.abort = new AbortController(); await notify(session);
   try {
     migrateProjectStyles(session.project, resourceFolder("templates", "report", "settings.tex"));
     addMissingClass(session.project, resourceFolder("framework"));
     refreshProjectClass(session.project, resourceFolder("framework"));
     const result = await buildProjectPdf(session.project, readProjectSettings(session.project).builder, undefined, session.abort.signal);
     session.pdfStale = result.stale;
-    notify(session);
+    await notify(session);
     return result;
-  } finally { session.building = false; session.abort = undefined; notify(session); }
+  } finally { session.building = false; session.abort = undefined; await notify(session); }
 });
 /** Stops the running build of a report; the build then answers as cancelled. */
 ipcMain.handle("app:check-tex", (_event, builder: ProjectBuilder) => checkTex(builder));

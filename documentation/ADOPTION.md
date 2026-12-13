@@ -1,6 +1,6 @@
 # LabForge adoption of forge-shell
 
-Pinned shell: 2.7.39. What the shell provides to LabForge, what stays LabForge's own, and what is not used. Module
+Pinned shell: 2.7.41. What the shell provides to LabForge, what stays LabForge's own, and what is not used. Module
 names are under `forge-shell/`.
 
 ## Desktop process (source/desktop)
@@ -8,7 +8,7 @@ names are under `forge-shell/`.
 | What | Shell part |
 | --- | --- |
 | Open and save dialogs open in their last folder, after a restart too | `desktop/dialog-folders` rememberFolders, around every `showOpenDialog` and `showSaveDialog` of main.ts, the export's included. Choose a spreadsheet gives the report's folder as an absolute `defaultPath`, which is kept |
-| Open recent follows the files | `desktop/recent-files` registerRecentFilesIpc; createApp checks the list. A renamed report, which is a folder, keeps its place under its new name (forge-shell 2.7.39) |
+| Open recent follows the files | `desktop/recent-files` registerRecentFilesIpc; createApp checks the list. A renamed report, which is a folder, keeps its place under its new name (forge-shell 2.7.39). Open reports are folders the main process keeps: it finds them with the shell's `opened` and `find` (2.7.41) and continues there with relocateProject, so the shell's `approvals` and `moved` hook (2.7.40) are left out |
 | Settings window, settings folder, shared settings of all apps | `desktop/settings-window`, `settings-folder`, `shared-settings-file` |
 | Window: title bar, full screen, close prompt, menu bar, splash | `desktop/title-bar`, `full-screen`, `window-state`, `native-menu`, `splash` |
 | Export (ZIP), updates, spelling, opener of the report folder | `desktop/export-main`, `updater`, `spelling-main`, `package-folder` |

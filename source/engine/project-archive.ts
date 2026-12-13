@@ -198,30 +198,13 @@ export function migrateProjectStyles(project: ProjectArchive, template: string):
   fs.writeFileSync(target, `${fs.readFileSync(template, "utf8").trimEnd()}\n\n${current}`, "utf8");
   return true;
 }
-/** Releases the scratch folder. A saved report's own folder is never removed. */
-/** What stays the same when a report's folder is renamed, or moved on the same disk. */
-export type FolderIdentity = { dev: bigint; ino: bigint };
-export function folderIdentity(folder: string): FolderIdentity | null {
-  try { const { dev, ino } = fs.statSync(folder, { bigint: true }); return { dev, ino }; } catch { return null; }
-}
-export function isSameFolder(folder: string, identity: FolderIdentity): boolean {
-  const found = folderIdentity(folder);
-  return !!found && found.dev === identity.dev && found.ino === identity.ino;
-}
-/** The report's folder under its new name, when it was renamed where it stands. */
-export function renamedReport(project: ProjectArchive, identity: FolderIdentity): string | null {
-  const parent = path.dirname(project.root);
-  let names: string[];
-  try { names = fs.readdirSync(parent); } catch { return null; }
-  const name = names.find(item => path.extname(item).toLowerCase() === ".lfg" && isSameFolder(path.join(parent, item), identity));
-  return name ? path.join(parent, name) : null;
-}
 /** An open report continues in the folder it was renamed or moved to. */
 export function relocateProject(project: ProjectArchive, folder: string): void {
   const root = path.resolve(folder);
   if (!fs.existsSync(path.join(root, "main.tex"))) throw new Error(`${path.basename(root)} has no main.tex, so it is not a report.`);
   project.root = project.archive = root;
 }
+/** Releases the scratch folder. A saved report's own folder is never removed. */
 export function closeProjectArchive(project: ProjectArchive): void { fs.rmSync(project.temporary, { recursive: true, force: true }); }
 
 export function readProjectSettings(project: ProjectArchive): ProjectSettings {
