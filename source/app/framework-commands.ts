@@ -56,6 +56,15 @@ export const frameworkKeys: Record<string, FrameworkKey> = {
   date: { name: "date", description: "Date or year", default: "the current year" },
 };
 
+/** The keys that mean something else in one command: the place of a thesis is a city, and formulas only run across the columns. */
+const formulaPlace: FrameworkKey = { ...frameworkKeys.place, values: ["span"] };
+const commandOwnKeys: Record<string, Record<string, FrameworkKey>> = {
+  mythesis: { place: { name: "place", description: "City, printed before the date", default: "not printed" } },
+  myformula: { place: formulaPlace }, myequation: { place: formulaPlace }, myreaction: { place: formulaPlace },
+};
+/** A key as one command takes it, or undefined when no command has a key of that name. */
+export const frameworkKey = (command: string, key: string): FrameworkKey | undefined => commandOwnKeys[command]?.[key] ?? frameworkKeys[key];
+
 /** One short line for a key, as the hover card, the key completion and Terminal help show it: what it is, its values and its default. */
 export function keyTip(key: FrameworkKey): string {
   return `${key.description}${key.values?.length ? `: ${key.values.join(", ")}` : ""}.${key.default ? ` Default: ${key.default}.` : ""}`;
@@ -117,7 +126,7 @@ export function findFrameworkCommand(name: string): FrameworkCommand | undefined
 }
 
 /** The keys a command takes, with their descriptions. */
-export const commandKeys = (command: FrameworkCommand): FrameworkKey[] => command.keys.map(name => frameworkKeys[name]);
+export const commandKeys = (command: FrameworkCommand): FrameworkKey[] => command.keys.map(name => frameworkKey(command.name, name)!);
 
 /** The command whose name the position `offset` of `line` touches, if the text there is a framework command. */
 export function commandAt(line: string, offset: number): { command: FrameworkCommand; from: number; to: number } | null {

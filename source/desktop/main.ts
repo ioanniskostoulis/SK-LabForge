@@ -493,20 +493,14 @@ ipcMain.handle("project:trash", async (_event, id: string, file: string) => {
   return snapshot(session);
 });
 /**
- * Shows the inside of the report in the file manager. On macOS it always opens a new Finder window on the report
- * (`open -a Finder`, so a package shows its contents instead of starting LabForge). Elsewhere a package is revealed
- * (opening it would start LabForge) and any other folder is opened.
+ * Shows the inside of the report in the file manager. On macOS main.tex is revealed, which gives the package a Finder
+ * window of its own; opening the package would start LabForge, and Finder refuses it from `open -a Finder`. Elsewhere
+ * a package is revealed and any other folder is opened.
  */
 ipcMain.handle("project:contents", async (_event, id: string) => {
   const { root } = (await selected(id)).project;
-  if (process.platform === "darwin") {
-    await new Promise<void>((resolve, reject) => {
-      childProcess.execFile("open", ["-a", "Finder", root], (error, _stdout, stderr) => {
-        if (error) reject(new Error(String(stderr).trim() || error.message)); else resolve();
-      });
-    });
-    return;
-  }
+  const main = path.join(root, "main.tex");
+  if (process.platform === "darwin" && fs.existsSync(main)) { shell.showItemInFolder(main); return; }
   if (path.extname(root).toLowerCase() === ".lfg") { shell.showItemInFolder(root); return; }
   const result = await shell.openPath(root);
   if (result) throw new Error(result);

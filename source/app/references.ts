@@ -1,7 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // What `\cite` and `\myref` can name: the keys of references.bib, and the labels written in the report.
-import { folderFiles, folderIndex, type FileKind } from "../engine/file-index";
-import { subcaptionItems } from "./subcaptions";
+import { fileFolders, folderFiles, folderIndex, type FileKind } from "../engine/file-index";
+import { closingBrace, subcaptionItems } from "./subcaptions";
 
 export interface CitationEntry { key: string; detail: string }
 export interface LabelEntry { name: string; detail: string }
@@ -26,6 +26,14 @@ export function bibliographyEntries(text: string): CitationEntry[] {
 const headingNames: Record<string, string> = { mysection: "Section", myappendix: "Appendix", mysubsection: "Subsection", mysubsubsection: "Subsubsection", myformula: "Formula", myreaction: "Reaction", myequation: "Equation" };
 const filePrefixes: Record<string, [string, string]> = { myfigure: ["fig", "Figure"], myplot: ["plot", "Plot"], mytable: ["tab", "Table"] };
 
+/** The value of a key written in braces, with them and any braces inside; empty when the key is not there or has no braces. */
+function bracedValue(keys: string, key: string): string {
+  const found = new RegExp(`(?:^|,)\\s*${key}\\s*=\\s*(?=\\{)`).exec(keys);
+  if (!found) return "";
+  const open = found.index + found[0].length;
+  return keys.slice(open, closingBrace(keys, open) + 1);
+}
+
 /** The labels in a report: `label=` keys, `\label{…}`, and the default label of a figure, plot or table (its kind and file name, with no folder). */
 export function documentLabels(source: string): LabelEntry[] {
   const text = source.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
@@ -41,7 +49,7 @@ export function documentLabels(source: string): LabelEntry[] {
       found.set(name, caption ? `${prefix[1]}: ${caption}` : `${prefix[1]} ${content.trim()}`);
       // Side-by-side files: each part is name[1], name[2], ... with its letter and subcaption.
       if (command !== "mytable" && files.length > 1) {
-        const subcaptions = subcaptionItems(/(?:^|,)\s*subcaption\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\})/.exec(keys)?.[1] ?? "") ?? [];
+        const subcaptions = subcaptionItems(bracedValue(keys, "subcaption")) ?? [];
         files.forEach((file, index) => {
           const letter = String.fromCharCode(97 + index), subcaption = subcaptions[index];
           found.set(`${name}[${index + 1}]`, `${prefix[1]} part (${letter}): ${subcaption || file}`);
@@ -90,7 +98,9 @@ export function fileChoices(kind: FileKind, projectFiles: readonly string[], lis
     if (slash < 0) return { name: file };
     const base = file.slice(slash + 1), found = names.get(base);
     if (found?.length === 1) return { name: base, detail: `In the folder ${file.slice(0, slash)}.` };
-    return { name: file, detail: names.has(base) ? "The name is used in several folders." : "A file of the same name is in the folder itself." };
+    if (found) return { name: file, detail: "The name is used in several folders." };
+    // A name with a character that TeX treats specially is not looked up, so it has no reason to give.
+    return projectFiles.includes(`${fileFolders[kind]}/${base}`) ? { name: file, detail: "A file of the same name is in the folder itself." } : { name: file };
   });
   return choices.filter(choice => !listed.includes(choice.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

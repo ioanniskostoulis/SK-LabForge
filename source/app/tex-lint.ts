@@ -24,10 +24,10 @@ export type TexLintOptions = {
   suggestFrom?: () => Iterable<string>;
   /** The keys a command takes in square brackets, by name with its `*` when it has one; undefined when it takes none or is not checked. */
   commandKeys?: (name: string) => readonly string[] | undefined;
-  /** The values a key is limited to, such as the places of a block; undefined when any value is allowed. */
-  keyValues?: (key: string) => readonly string[] | undefined;
+  /** The values a key of a command is limited to, such as the places of a block; undefined when any value is allowed. */
+  keyValues?: (key: string, command: string) => readonly string[] | undefined;
   /** Older values of such a key that still work. */
-  acceptedValues?: (key: string) => readonly string[] | undefined;
+  acceptedValues?: (key: string, command: string) => readonly string[] | undefined;
   /** What the braces after a command hold ("file", "title"), or undefined when the command takes no braces. */
   commandArgument?: (name: string) => string | undefined;
   /** Paths currently held by the report, for file-taking commands. Omit for a source-only check. */
@@ -43,6 +43,14 @@ function referencedFile(command: string, argument: string, files: readonly strin
   const choices = command === "myfigure" ? [base, ...[".png", ".jpg", ".jpeg", ".pdf", ".svg"].map(ext => base + ext)]
     : [base, `${base}.tex`];
   return choices.some(choice => files.includes(choice)) ? null : choices.at(-1)!;
+}
+
+/** The text in the braces that open at `open`, over several lines too. Null when they do not close in the paragraph, or hold a comment. */
+function plainArgument(text: string, open: number): string | null {
+  const close = text.indexOf("}", open + 1);
+  if (close < 0) return null;
+  const inside = text.slice(open + 1, close);
+  return inside.includes("%") || /\n[ \t]*\n/.test(inside) ? null : inside;
 }
 
 const fileKinds: Record<string, FileKind> = { myfigure: "figure", myplot: "plot", mytable: "table" };
@@ -116,14 +124,14 @@ function checkKeys(text: string, start: number, command: string, keys: readonly 
         } else if (equals < 0) {
           problems.push({ from, to: from + key.length, message: `${key} needs a value. Write ${key}=<value>.` });
         } else {
-          const allowed = options.keyValues?.(key);
+          const allowed = options.keyValues?.(key, command);
           const value = trimmed.slice(equals + 1).trim();
           if (key === "subcaption" && value) {
             const valueFrom = from + trimmed.indexOf(value, equals + 1), items = subcaptionItems(value);
             if (!items) problems.push({ from: valueFrom, to: valueFrom + value.length, message: subcaptionFormMessage });
             else subcaption.push({ items: items.length, from: valueFrom, to: valueFrom + value.length });
           }
-          if (allowed && value && !allowed.includes(value) && !options.acceptedValues?.(key)?.includes(value)) {
+          if (allowed && value && !allowed.includes(value) && !options.acceptedValues?.(key, command)?.includes(value)) {
             const valueFrom = from + trimmed.indexOf(value, equals + 1);
             problems.push({ from: valueFrom, to: valueFrom + value.length, message: `${value} is not a value of ${key}. Use ${allowed.join(", ")}.` });
           }
@@ -234,16 +242,17 @@ export function checkTex(text: string, options: TexLintOptions = {}): TexProblem
         while (/[ \t\n]/.test(text[at] ?? "") && !/^\n[ \t]*\n/.test(text.slice(at, at + 50))) at++;
         if (text[at] !== "{") problems.push({ from: i, to: end, message: `\\${full} needs {${argument}} after it.` });
         else if (subcaption.length && (name === "myfigure" || name === "myplot")) {
-          const close = text.indexOf("}", at + 1), count = close > at && !text.slice(at + 1, close).includes("\n") ? text.slice(at + 1, close).split(",").filter(file => file.trim()).length : 0;
+          const list = plainArgument(text, at), count = list === null ? 0 : list.split(",").filter(file => file.trim()).length;
           for (const found of subcaption)
             if (count > 1 && found.items !== count)
               problems.push({ from: found.from, to: found.to, warning: true, message: `This subcaption has ${found.items} ${found.items === 1 ? "text" : "texts"} for ${count} files. Extra texts are dropped and a missing one shows only its letter.` });
         }
         if (text[at] === "{" && options.projectFiles && ["myfigure", "myplot", "mytable", "input"].includes(name)) {
-          const close = text.indexOf("}", at + 1);
-          if (close > at && !text.slice(at + 1, close).includes("\n")) {
+          const list = plainArgument(text, at);
+          if (list !== null) {
+            const close = at + 1 + list.length;
             // \myfigure and \myplot take several files side by side; each is checked on its own.
-            const parts = name === "myfigure" || name === "myplot" ? text.slice(at + 1, close).split(",") : [text.slice(at + 1, close)];
+            const parts = name === "myfigure" || name === "myplot" ? list.split(",") : [list];
             let from = at + 1;
             for (const part of parts) {
               const value = part.trim(), start = from + part.indexOf(value);

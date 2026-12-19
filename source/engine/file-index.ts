@@ -10,8 +10,8 @@ export type FileKind = "figure" | "plot" | "table";
 export const fileFolders: Record<FileKind, string> = { figure: "graphics", plot: "plots", table: "tables" };
 export const imageExtensions = /\.(?:png|jpe?g|pdf|svg|eps|gif|tiff?|webp)$/i;
 
-/** A name the class can pass through: no space, comma, brace or other character TeX treats specially. */
-const plainName = /^[A-Za-z0-9_.\-+@=\/()\u0080-￿]+$/;
+/** A name the class can look up: single spaces are fine, a comma, brace or other character TeX treats specially is not. */
+const plainName = /^(?! )(?!.*(?: $|  ))[A-Za-z0-9_.\-+@=\/() \u0080-￿]+$/;
 
 const accepts = (kind: FileKind, name: string) => kind === "figure" ? imageExtensions.test(name) : name.toLowerCase().endsWith(".tex");
 const withoutExtension = (name: string) => name.replace(/\.[^./]+$/, "");
@@ -27,7 +27,7 @@ export function folderFiles(kind: FileKind, projectFiles: readonly string[]): st
 function writtenForms(file: string): string[] { return [file, withoutExtension(file)]; }
 
 export interface FolderIndex {
-  /** Bare name (as written, with or without the extension) to the paths it can mean, sorted. Root files are not here: they win. */
+  /** Bare name (as written, with or without the extension) to the paths it can mean, sorted. Root files are not here: they win. Nor are names the class cannot look up. */
   names: Map<string, string[]>;
   /** Every full path a name can be written as, from the folder: they work without the index. */
   paths: Set<string>;
@@ -47,6 +47,7 @@ export function folderIndex(kind: FileKind, projectFiles: readonly string[]): Fo
       if (!found.includes(path)) names.set(name, [...found, path]);
     }
   }
+  for (const [name, found] of names) if (!plainName.test(name) || !found.every(path => plainName.test(path))) names.delete(name);
   return { names, paths };
 }
 
@@ -72,7 +73,6 @@ export function fileIndexText(projectFiles: readonly string[]): string {
   for (const kind of ["figure", "plot", "table"] as const) {
     const { names } = folderIndex(kind, projectFiles);
     for (const [name, paths] of [...names].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))) {
-      if (!plainName.test(name) || !paths.every(path => plainName.test(path))) continue;
       lines.push(`\\lfindex{${fileFolders[kind]}}{${name}}{${paths[0]}}`);
       if (paths.length > 1) lines.push(`\\lfindexdup{${fileFolders[kind]}}{${name}}{${paths.join(", ")}}`);
     }

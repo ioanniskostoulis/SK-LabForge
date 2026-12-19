@@ -20,7 +20,7 @@ import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { matchEnvironment } from "./editor-commands";
 import { editorDefaults, type EditorSettings } from "./editor-settings";
 import { codeEditorSetup, joinLines, sortLines, trimTrailingWhitespace, withoutKeys } from "forge-shell/app/code-editor";
-import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, keyTip, refSnippet, reportCommands, type FrameworkCommand } from "./framework-commands";
+import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKey, getReportPackages, keysContext, keyTip, refSnippet, reportCommands, type FrameworkCommand } from "./framework-commands";
 import { checkTex, type TexProblem } from "./tex-lint";
 import { subcaptionSnippet } from "./subcaptions";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
@@ -302,8 +302,8 @@ function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[]
     isLatexCommand: name => texCommandNames.has(name) || !!findFrameworkCommand(name),
     suggestFrom: () => texCommandNames,
     commandKeys: name => frameworkCommands.find(command => command.name === name)?.keys,
-    keyValues: key => frameworkKeys[key]?.values,
-    acceptedValues: key => frameworkKeys[key]?.accepted,
+    keyValues: (key, command) => frameworkKey(command, key)?.values,
+    acceptedValues: (key, command) => frameworkKey(command, key)?.accepted,
     commandArgument: name => name === "input" ? "file" : /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
     projectFiles,
   });

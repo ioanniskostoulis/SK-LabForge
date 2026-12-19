@@ -2,12 +2,12 @@
 
 ## 2.3.6
 
-- `place=span-top` and `place=span-bottom` put a figure, plot or table across all columns at the top or foot of a page. Several with the same place stack in order. In a one-column report they work like `top` and `bottom`. A block that no page can take is set under the columns.
+- `place=span-top` and `place=span-bottom` put a figure, plot or table across all columns at the top or foot of a page. Several with the same place stack in order. In a one-column report they work like `top` and `bottom`. Blocks still waiting when the columns end go to the top or foot of that page, or of the next one.
 - A file in a subfolder can be named without its folder: `\myfigure{photo.png}` finds `graphics/setup/photo.png`, and the same works in `plots/` and `tables/`. A name that two subfolders share gets a warning asking for the folder. LabForge writes the hidden list of names, `.labforge-files.tex`, before each build. It is not saved in the report.
 - `subcaption` takes only `subcaption={{Before}, {After}}`, each text in its own braces. The old form `subcaption={Before, After}` stops the build with a message that shows the new one, and the editor marks it. Choosing `subcaption` in the key list writes one `{}` for each file.
 - The key list, the card that explains a command and `latex <command>` in Terminal give each key in one line, with its values and its default.
 - The lists of files, labels, citations and keys open as soon as you type `{`, `[` or `, `. Files in subfolders are offered by name, with their folder beside them.
-- On macOS, **Show project contents** opens the inside of the report in a new Finder window.
+- On macOS, **Show project contents** opens the inside of the report in a Finder window of its own, with `main.tex` selected.
 - On forge-shell 2.7.41.
 
 ## 2.3.5

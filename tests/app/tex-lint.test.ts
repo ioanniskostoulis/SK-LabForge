@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { checkTex } from "../../source/app/tex-lint";
 import { findFrameworkCommand } from "../../source/app/framework-commands";
 
-import { frameworkCommands, frameworkKeys } from "../../source/app/framework-commands";
+import { frameworkCommands, frameworkKey, frameworkKeys } from "../../source/app/framework-commands";
 
 import { texCommandNames } from "../../source/app/tex-names";
 
@@ -14,7 +14,7 @@ const known = {
   suggestFrom: () => texCommandNames,
   isKnownCommand: (name: string) => !!findFrameworkCommand(name),
   commandKeys: (name: string) => frameworkCommands.find(command => command.name === name)?.keys,
-  keyValues: (key: string) => frameworkKeys[key]?.values,
+  keyValues: (key: string, command: string) => frameworkKey(command, key)?.values,
   acceptedValues: (key: string) => frameworkKeys[key]?.accepted,
   commandArgument: (name: string) => /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
 };
@@ -107,6 +107,8 @@ test("a value outside a key's list, a key with no value and an open bracket are 
   assert.deepEqual(messages("\\myplot[place=middle]{a}"), ["middle | middle is not a value of place. Use top, bottom, span, span-top, span-bottom, wrap, wrap-left."]);
   assert.deepEqual(messages("\\myplot[place=here]{a}"), [], "the old name of the default is not a mistake");
   assert.deepEqual(messages("\\myfigure[place=span-top]{a}\n\\mytable[place=span-bottom]{t}"), [], "the page-level spans are values of place");
+  assert.deepEqual(messages("\\mythesis[place={Athens}]\n\\mythesis[place=Athens]"), [], "the place of a thesis is a city");
+  assert.deepEqual(messages("\\myformula[place=span]{a}\n\\myreaction[place=top]{b}"), ["top | top is not a value of place. Use span."]);
   assert.deepEqual(messages("\\myplot[caption]{a}"), ["caption | caption needs a value. Write caption=<value>."]);
   assert.deepEqual(messages("\\myplot[width=3cm {a}"), ["[ | This [ after \\myplot is never closed. Add the closing ]."]);
 });
@@ -150,5 +152,6 @@ test("subcaption takes only {{Before}, {After}}: any other form is an error, a c
   assert.deepEqual(check("{{a}, {b}, {c}}"), [{ text: "{{a}, {b}, {c}}", message: "This subcaption has 3 texts for 2 files. Extra texts are dropped and a missing one shows only its letter.", warning: true }]);
   assert.deepEqual(check("{{a}}", "a.png, b.png, c.png").map(problem => problem.message), ["This subcaption has 1 text for 3 files. Extra texts are dropped and a missing one shows only its letter."]);
   assert.deepEqual(check("{{a}, {b}}", "a.png"), []);
+  assert.deepEqual(check("{{a}}", "a.png,\n  b.png").map(problem => problem.message), ["This subcaption has 1 text for 2 files. Extra texts are dropped and a missing one shows only its letter."], "files over two lines");
   assert.deepEqual(checkTex("\\myplot[subcaption={A, B}]{x, y}", known).map(problem => problem.message), [form]);
 });

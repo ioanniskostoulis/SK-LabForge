@@ -813,6 +813,7 @@ test("in one column, top and bottom are the page's, and old or wrong places say 
 
 \myformula[place=top]{a = b}
 \mytable[caption=Toolong., place=bottom]{yields.tex}
+\mytable[caption=Longer., place=span-bottom]{yields.tex}
 \words{3}
 \end{document}
 `);
@@ -829,6 +830,7 @@ test("in one column, top and bottom are the page's, and old or wrong places say 
   assert.match(flat, /place=float is now place=bottom/);
   assert.match(flat, /place=top works for figures, plots and tables/);
   assert.match(flat, /too tall for place=bottom/);
+  assert.match(flat, /too tall for place=span-bottom/, "the warning names the place that was written");
   assert.equal(all.filter(box => box.word === "Toolong.").length, 1);
   assert.equal(all[all.findIndex(box => box.word === "Toolong.") - 1].word, "3:", "its number is not used twice");
 });
@@ -923,7 +925,7 @@ ${table("D", "span-bottom")}
   }
 });
 
-test("a span-top or span-bottom block that no page takes is set under the columns, and in one column they are top and bottom", { timeout: 300_000 }, t => {
+test("a span-top or span-bottom block still waiting when the columns end goes to the top or foot of that page or the next, and in one column they are top and bottom", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   const table = (name, place) => String.raw`\mytable[caption=Block${name}., label=${name}, place=${place}]{constants.tex}`;
@@ -938,9 +940,43 @@ test("a span-top or span-bottom block that no page takes is set under the column
     assert.deepEqual(problems(log), []);
     const found = word => all.find(box => box.word === word);
     assert.ok(found("BlockA.") && found("BlockB.") && found("w23"));
-    assert.ok(found("BlockA.").top > found("w20").bottom, "under the columns");
-    assert.ok(found("BlockB.").top > found("BlockA.").bottom, "in the order written");
-    assert.ok(found("w21").top > found("BlockB.").bottom, "the text after them follows");
+    assert.ok(found("BlockA.").bottom < found("w1").top, "at the top of the page");
+    assert.ok(found("w21").top > found("w20").bottom, "the text after the columns follows them");
+    assert.ok(found("BlockB.").top > 600 && found("BlockB.").page === 1, "at the foot of the page");
+  }
+  {
+    // The last page of a longer text, after blocks at the ends of single columns, and columns closed by place=span.
+    const { log, words: all } = buildText(`${counted}\\begin{document}
+\\begin{multicols}{2}
+\\words{60}${table("T", "top")}\\words{60}${table("U", "bottom")}\\words{30}${table("A", "span-bottom")}\\words{100}
+${table("S", "span")}
+\\words{60}${table("B", "span-bottom")}\\words{20}
+\\end{multicols}
+\\end{document}
+`);
+    assert.deepEqual(problems(log), []);
+    const found = word => all.find(box => box.word === word);
+    const numbered = page => all.filter(box => box.page === page && /^w\d+$/.test(box.word));
+    for (const [name, mark] of [["A", 150], ["B", 310]]) {
+      const block = found(`Block${name}.`);
+      assert.ok(block.page - found(`w${mark}`).page <= 1 && block.page >= found(`w${mark}`).page, `${name} is on the page of its mark or the next`);
+      assert.ok(block.top > 600 && block.top > Math.max(...numbered(block.page).map(box => box.bottom)), `${name} is at the foot of the page`);
+    }
+    assert.deepEqual(textNumbers(all).sort((x, y) => x - y), Array.from({ length: 330 }, (_, index) => index + 1));
+  }
+  {
+    // Nothing goes above a title: the block is at the top of the next page, alone there.
+    const { log, words: all } = buildText(`${counted}\\begin{document}
+\\myreport[title=Titleword]
+\\begin{multicols}{2}
+\\words{40}${table("A", "span-top")}
+\\end{multicols}
+\\end{document}
+`);
+    assert.deepEqual(problems(log), []);
+    const block = all.find(box => box.word === "BlockA.");
+    assert.equal(block.page, 2);
+    assert.ok(block.top < 120, "at the top, not in the middle");
   }
   const { log, words: all } = buildText(String.raw`${counted}\begin{document}
 \myreport[title=Titleword]
@@ -978,8 +1014,8 @@ function buildProject(files, body) {
 
 test("a bare file name finds a figure, plot or table in a subfolder through the generated index", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const result = buildProject({ "graphics/sub/pic.png": "pixel", "plots/uv/absorbance.tex": "plot", "tables/x/yields.tex": "table" },
-    "\\myfigure[caption={Sub.}]{pic.png}\n\\myfigure[caption={Again.}, label=again]{sub/pic}\n\\myplot[caption={Curve.}]{absorbance}\n\\mytable[caption={Yields.}]{yields}");
+  const result = buildProject({ "graphics/sub/pic.png": "pixel", "plots/uv/absorbance.tex": "plot", "tables/x/yields.tex": "table", "graphics/my setup/side view.png": "pixel" },
+    "\\myfigure[caption={Sub.}]{pic.png}\n\\myfigure[caption={Again.}, label=again]{sub/pic}\n\\myplot[caption={Curve.}]{absorbance}\n\\mytable[caption={Yields.}]{yields}\n\\myfigure[caption={Spaces.}]{side view.png}");
   assert.match(result.index, /\\lfindex\{graphics\}\{pic\.png\}\{sub\/pic\.png\}/);
   assert.match(result.index, /\\lfindex\{plots\}\{absorbance\}\{uv\/absorbance\}/);
   assert.match(result.index, /\\lfindex\{tables\}\{yields\}\{x\/yields\}/);

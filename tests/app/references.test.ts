@@ -35,8 +35,14 @@ test("only the form {{Before}, {After}} gives part texts; any other form falls b
   const detail = (keys: string) => documentLabels(`\\myfigure[label=f, subcaption=${keys}]{a.png, b.png}`).filter(label => label.name.endsWith("]")).map(label => label.detail);
   assert.deepEqual(detail("{{Mass, time}, {Yield}}"), ["Figure part (a): Mass, time", "Figure part (b): Yield"]);
   assert.deepEqual(detail("{{}, {After}}"), ["Figure part (a): a.png", "Figure part (b): After"]);
+  assert.deepEqual(detail("{{At \\ce{H2O^{+}}}, {B}}"), ["Figure part (a): At \\ce{H2O^{+}}", "Figure part (b): B"], "braces inside a text");
   assert.deepEqual(detail("{Before, After}"), ["Figure part (a): a.png", "Figure part (b): b.png"]);
   assert.deepEqual(detail("{{Mass, time}, Yield}"), ["Figure part (a): a.png", "Figure part (b): b.png"]);
+});
+
+test("a name the class cannot look up is offered with its folder, one with spaces by itself", () => {
+  const files = ["graphics/my setup/side view.png", "graphics/a/50%.png"];
+  assert.deepEqual(fileChoices("figure", files).map(choice => choice.name), ["a/50%.png", "side view.png"]);
 });
 
 test("figure, plot and table commands offer the files of their folder", () => {

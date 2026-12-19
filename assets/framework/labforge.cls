@@ -1353,7 +1353,7 @@
     \dim_set:Nn \l_lf_aside_dim { \lf_aside_lines:n { \l_lf_aside_dim } \g_lf_line_dim }
     \dim_compare:nNnTF { \l_lf_aside_dim } > { \@colht - 3 \g_lf_line_dim }
       {
-        \msg_warning:nnn { labforge } { aside-tall } {#1}
+        \msg_warning:nnV { labforge } { aside-tall } \g_lf_place_tl
         \box_gclear:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
         \int_gdecr:N \g_lf_aside_int
         \clist_map_inline:nn { c@figure, c@table, g_lf_table_int, g_lf_unit_int }
@@ -1670,13 +1670,18 @@
   {
     \int_gset_eq:NN \g_lf_aside_done_int \g_lf_aside_int
     \int_gset_eq:NN \g_lf_aside_seen_int \g_lf_aside_int
+    \lf_aside_float:nc {#1} { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+  }
+% Box #2, whose whole lines are in \l_lf_aside_dim.
+\cs_new_protected:Npn \lf_aside_float:nN #1#2   % top or bottom, the box
+  {
     \skip_gset:Nn \textfloatsep { 0.5 \g_lf_line_dim }
     \skip_gset:Nn \floatsep { 0.5 \g_lf_line_dim }
     \lf_snap_set:
     \str_if_eq:VnTF \l_lf_snap_use_tl { off }
       {
         \dim_set:Nn \l_lf_aside_dim
-          { \box_ht:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box } + \lf_unit_min: - 0.5 \g_lf_line_dim }
+          { \box_ht:N #2 + \lf_unit_min: - 0.5 \g_lf_line_dim }
       }
       { \dim_sub:Nn \l_lf_aside_dim { 0.5 \g_lf_line_dim } }
     \str_if_eq:nnTF {#1} { top } { \@float { figure } [ t ] } { \@float { figure } [ b ] }
@@ -1686,13 +1691,14 @@
           \str_if_eq:nnTF {#1} { top }
             { \skip_vertical:n { \topskip - \fontcharht \font `X } }
             { \vss }
-          \box_use_drop:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+          \box_use_drop:N #2
           \str_if_eq:nnT {#1} { top } { \vss }
         }
     \end@float
     % A block written after one at the foot does not go above it.
     \str_if_eq:nnT {#1} { bottom } { \suppressfloats [ t ] }
   }
+\cs_generate_variant:Nn \lf_aside_float:nN { nc }
 \ExplSyntaxOff
 \setcounter{topnumber}{20}
 \setcounter{bottomnumber}{20}
@@ -1700,6 +1706,8 @@
 \renewcommand{\topfraction}{1}
 \renewcommand{\bottomfraction}{1}
 \renewcommand{\textfraction}{0.05}
+% Blocks alone on a page start at its top, not in its middle.
+\setlength{\@fptop}{0pt}
 % A block at the foot stands there on a short page too.
 \patchcmd{\@cflb}{\vskip\textfloatsep}{\vskip\textfloatsep\vfill}{}{}
 \newif\iflf@aside@patched \lf@aside@patchedtrue
@@ -1744,14 +1752,18 @@
 % the page of its mark when its text still fits there with it, else on the
 % next. Blocks of the same place stack in the order they are written in, while
 % the columns keep three lines. A page's marks are found by cutting a copy of
-% it, so a page that needs more than one block settles in one run. The blocks
-% that no page took when the columns end are set after them.
+% it, so a page that needs more than one block settles in one run. The last
+% page is balanced and not cut this way: blocks that wait when the columns end
+% go to the top or foot of that page, or of the next when it has no room, as
+% in one column.
 \int_new:N  \g_lf_span_int             % blocks set aside
 \int_new:N  \g_lf_span_seen_int        % the last block whose mark is on a page already made
 \int_new:N  \g_lf_span_left_int        % blocks not placed
 \int_new:N  \g_lf_span_tmp_int
 \int_new:N  \l_lf_span_m_int           % the last mark on the page being made
 \int_new:N  \l_lf_span_next_int
+\int_new:N  \l_lf_span_aside_done_int
+\int_new:N  \l_lf_span_aside_seen_int
 \bool_new:N \l_lf_span_on_bool         % the page being made takes blocks
 \bool_new:N \l_lf_span_halt_bool
 \bool_new:N \l_lf_span_stop_top_bool
@@ -1828,10 +1840,13 @@
   { \advance \dimen@ - \l_lf_span_plan_dim }
 
 % The last mark of a block on the page when its columns are cut with the
-% blocks' room taken off: a copy of the page is split the way multicol will.
+% blocks' room taken off: a copy of the page is split the way multicol will,
+% with the blocks that go to the top or foot of one column.
 \cs_new_protected:Npn \lf_span_sim:
   {
     \int_gset_eq:NN \g_lf_span_tmp_int \g_lf_span_seen_int
+    \int_set_eq:NN \l_lf_span_aside_done_int \g_lf_aside_done_int
+    \int_set_eq:NN \l_lf_span_aside_seen_int \g_lf_aside_seen_int
     \group_begin:
       \splittopskip \topskip
       \splitmaxdepth \@maxdepth
@@ -1842,12 +1857,14 @@
       \setbox \l_lf_aside_page_box \copy \@cclv
       \int_step_inline:nn { \col@number }
         {
-          \setbox \l_lf_aside_column_box \vsplit \l_lf_aside_page_box to \dimen@
+          \lf@aside@split { \l_lf_aside_column_box } { \l_lf_aside_page_box } { }
           \tl_set:Ne \l_tmpa_tl { \tex_splitbotmarks:D \lf@span@marks }
           \tl_if_empty:NF \l_tmpa_tl
             { \int_gset:Nn \g_lf_span_tmp_int { \int_max:nn { \g_lf_span_tmp_int } { \l_tmpa_tl } } }
         }
     \group_end:
+    \int_gset_eq:NN \g_lf_aside_done_int \l_lf_span_aside_done_int
+    \int_gset_eq:NN \g_lf_aside_seen_int \l_lf_span_aside_seen_int
     \int_set_eq:NN \l_lf_span_m_int \g_lf_span_tmp_int
   }
 
@@ -1971,16 +1988,14 @@
   {
     \int_compare:nNnT { \g_lf_span_left_int } > { 0 }
       {
+        \par
         \int_step_inline:nn { \g_lf_span_int }
           {
             \bool_if:cF { g_lf_span_done_ ##1 _bool }
               {
-                \par
-                \nointerlineskip
-                \lf_span_put:nn { bottom } {##1}
+                \dim_set:Nn \l_lf_aside_dim { \lf_span_ht:n {##1} }
+                \exp_args:Ne \lf_aside_float:nc { \lf_span_kind:n {##1} } { g_lf_span_ ##1 _box }
                 \lf_span_done:n {##1}
-                \tex_prevdepth:D = \c_zero_dim
-                \bool_gset_true:N \g_lf_aside_end_bool
               }
           }
       }

@@ -53,6 +53,8 @@ test("completion offers framework commands first and key names inside brackets",
   assert.equal(keys.from, "\\myfigure[".length);
   assert.ok(!complete("\\myfigure[caption=x, ")!.options.some(option => option.label === "caption"));
   assert.deepEqual(complete("\\myplot[place=w")!.options.map(option => option.label), ["wrap", "wrap-left"]);
+  assert.deepEqual(complete("\\myformula[place=")!.options.map(option => option.label), ["span"], "formulas only run across the columns");
+  assert.equal(complete("\\mythesis[plac")!.options[0].detail, "City, printed before the date. Default: not printed.");
   assert.deepEqual(complete("\\myplot[place=sp")!.options.map(option => option.label), ["span", "span-top", "span-bottom"]);
   assert.equal(complete("\\mylineskip[x"), null);
   assert.equal(keysContext("\\myfigure[caption={a, b}, wi")?.typed, "wi");
