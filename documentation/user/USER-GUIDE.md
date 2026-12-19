@@ -38,7 +38,7 @@ The **Document** section of the inspector sets the name, style preset, language,
 
 ## Add files
 
-Use **Files** in the inspector to add images, make folders and rename files, or drop files on the list. Images go in `graphics/`. Right click an image, plot or table to insert it in the text. Other text files open beside `main.tex`.
+Use **Files** in the inspector to add images, make folders and rename files, or drop files on the list. Images go in `graphics/`, in a subfolder if you like: write `\myfigure{photo.png}` for `graphics/setup/photo.png`, or `\myfigure{setup/photo.png}` when two subfolders hold a `photo.png`. Right click an image, plot or table to insert it in the text. Other text files open beside `main.tex`.
 
 ## Make tables and plots
 

@@ -1,6 +1,8 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // Path rules shared by the engine and the interface; no Node imports, so the renderer can bundle them.
 
+import { fileIndexName } from "./file-index";
+
 /** Spreadsheet types the table and plot generators read. */
 export const spreadsheetExtensions = [".xlsx", ".xlsm", ".xls", ".xlsb", ".csv", ".ods"];
 
@@ -23,5 +25,5 @@ export function renameBlockReason(relative: string): string | null {
 
 /** Paths the report needs to build or open: the inspector offers no removal for them. */
 export function isProtectedProjectPath(relative: string): boolean {
-  return ["main.tex", projectSettingsFile, projectClassFile, "settings.tex", "labforge.cls", ".labforge.json", ".latexmkrc", "data", "graphics", "plots", "tables"].includes(relative);
+  return ["main.tex", projectSettingsFile, fileIndexName, projectClassFile, "settings.tex", "labforge.cls", ".labforge.json", ".latexmkrc", "data", "graphics", "plots", "tables"].includes(relative);
 }

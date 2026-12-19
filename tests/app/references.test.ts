@@ -24,11 +24,19 @@ test("the name being chosen is found inside cite and reference arguments", () =>
 });
 
 test("side-by-side figures and plots list each part as an indexed label", () => {
-  const labels = documentLabels(`\\myfigure[caption=Setups., subcaption={Before, {After, cleaned}}]{setup/before.png, after.png}\n\\myplot[label=plot:pair]{raw, fit}\n\\mytable{a, b}`);
+  const labels = documentLabels(`\\myfigure[caption=Setups., subcaption={{Before}, {After, cleaned}}]{setup/before.png, after.png}\n\\myplot[label=plot:pair]{raw, fit}\n\\mytable{a, b}`);
   assert.deepEqual(labels.map(label => [label.name, label.detail]), [
     ["fig:before", "Figure: Setups."], ["fig:before[1]", "Figure part (a): Before"], ["fig:before[2]", "Figure part (b): After, cleaned"],
     ["plot:pair", "Plot raw, fit"], ["plot:pair[1]", "Plot part (a): raw"], ["plot:pair[2]", "Plot part (b): fit"], ["tab:a, b", "Table a, b"],
   ]);
+});
+
+test("only the form {{Before}, {After}} gives part texts; any other form falls back to the file name", () => {
+  const detail = (keys: string) => documentLabels(`\\myfigure[label=f, subcaption=${keys}]{a.png, b.png}`).filter(label => label.name.endsWith("]")).map(label => label.detail);
+  assert.deepEqual(detail("{{Mass, time}, {Yield}}"), ["Figure part (a): Mass, time", "Figure part (b): Yield"]);
+  assert.deepEqual(detail("{{}, {After}}"), ["Figure part (a): a.png", "Figure part (b): After"]);
+  assert.deepEqual(detail("{Before, After}"), ["Figure part (a): a.png", "Figure part (b): b.png"]);
+  assert.deepEqual(detail("{{Mass, time}, Yield}"), ["Figure part (a): a.png", "Figure part (b): b.png"]);
 });
 
 test("figure, plot and table commands offer the files of their folder", () => {
@@ -37,8 +45,18 @@ test("figure, plot and table commands offer the files of their folder", () => {
   assert.deepEqual(fileArgument("\\myfigure{a.png, b"), { kind: "figure", typed: "b", start: 17 });
   assert.equal(fileArgument("\\myfigure{a.png} text"), null);
   const files = ["main.tex", "graphics/b.png", "graphics/grid/a.jpg", "graphics/notes.txt", "plots/fit.tex", "tables/.hidden.tex", "tables/yields.tex", "tables/runs/one.tex"];
-  assert.deepEqual(fileChoices("figure", files), ["b.png", "grid/a.jpg"]);
-  assert.deepEqual(fileChoices("figure", files, ["b.png"]), ["grid/a.jpg"]);
-  assert.deepEqual(fileChoices("plot", files), ["fit.tex"]);
-  assert.deepEqual(fileChoices("table", files), ["runs/one.tex", "yields.tex"]);
+  const names = (choices: ReturnType<typeof fileChoices>) => choices.map(choice => choice.name);
+  // A file in a subfolder is offered by its bare name, with the folder as the detail.
+  assert.deepEqual(fileChoices("figure", files), [{ name: "a.jpg", detail: "In the folder grid." }, { name: "b.png" }]);
+  assert.deepEqual(names(fileChoices("figure", files, ["b.png"])), ["a.jpg"]);
+  assert.deepEqual(names(fileChoices("plot", files)), ["fit.tex"]);
+  assert.deepEqual(fileChoices("table", files), [{ name: "one.tex", detail: "In the folder runs." }, { name: "yields.tex" }]);
+});
+
+test("a name used in two folders, or in the folder itself, is offered by its path", () => {
+  const files = ["graphics/a/dup.png", "graphics/b/dup.png", "graphics/c/solo.png", "graphics/same.png", "graphics/d/same.png", "graphics/.hidden/ghost.png"];
+  assert.deepEqual(fileChoices("figure", files), [
+    { name: "a/dup.png", detail: "The name is used in several folders." }, { name: "b/dup.png", detail: "The name is used in several folders." },
+    { name: "d/same.png", detail: "A file of the same name is in the folder itself." }, { name: "same.png" }, { name: "solo.png", detail: "In the folder c." },
+  ]);
 });

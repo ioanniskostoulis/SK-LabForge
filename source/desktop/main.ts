@@ -21,7 +21,7 @@ import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { registerSpelling, spellingPaths } from "forge-shell/desktop/spelling-main";
 import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
-import { relocateProject, addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
+import { relocateProject, addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, usesLabForgeClass, writeFileIndex, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
 import { buildProjectPdf } from "../engine/tex-build";
 import { pdfAt, sourceAt } from "../engine/synctex";
 import { checkTex, isTexDownload } from "../engine/tex-check";
@@ -176,7 +176,7 @@ async function watch(session: Session): Promise<void> {
   session.watcher?.close();
   try {
     session.watcher = fs.watch(session.project.root, { recursive: true }, (_event, name) => {
-      if (session.building || (name && name.split(/[\\/]/)[0] === ".build")) return;
+      if (session.building || (name && (name.split(/[\\/]/)[0] === ".build" || name === ".labforge-files.tex"))) return;
       if (name === ".settings.tex" || name === "settings.tex") session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf"));
       if (session.watchTimer) clearTimeout(session.watchTimer);
       session.watchTimer = setTimeout(() => void notify(session), 450);
@@ -470,7 +470,7 @@ ipcMain.handle("generated:rewrite", async (_event, id: string, file: string, set
 ipcMain.handle("generated:preview", async (_event, id: string, kind: "plot" | "table", code: string, keys?: string) => {
   const { project } = await selected(id);
   const text = (file: string) => { const full = path.join(project.root, file); return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : ""; };
-  return previewGenerated({ kind, code, keys, classFile: resourceFolder("framework", "labforge.cls"), mainTex: text("main.tex"), settings: text(".settings.tex"),
+  return previewGenerated({ kind, code, keys, classFile: resourceFolder("framework", "labforge.cls"), mainTex: text("main.tex"), settings: text(".settings.tex"), fileIndex: usesLabForgeClass(project) ? writeFileIndex(project) : "",
     builder: readProjectSettings(project).builder, cacheDir: path.join(project.temporary, "previews") });
 });
 ipcMain.handle("project:external", async (_event, id: string, file: string) => {
@@ -492,9 +492,21 @@ ipcMain.handle("project:trash", async (_event, id: string, file: string) => {
   await notify(session);
   return snapshot(session);
 });
-/** Shows the report in the file manager: a package is revealed (opening it would start LabForge), any other folder is opened. */
+/**
+ * Shows the inside of the report in the file manager. On macOS it always opens a new Finder window on the report
+ * (`open -a Finder`, so a package shows its contents instead of starting LabForge). Elsewhere a package is revealed
+ * (opening it would start LabForge) and any other folder is opened.
+ */
 ipcMain.handle("project:contents", async (_event, id: string) => {
   const { root } = (await selected(id)).project;
+  if (process.platform === "darwin") {
+    await new Promise<void>((resolve, reject) => {
+      childProcess.execFile("open", ["-a", "Finder", root], (error, _stdout, stderr) => {
+        if (error) reject(new Error(String(stderr).trim() || error.message)); else resolve();
+      });
+    });
+    return;
+  }
   if (path.extname(root).toLowerCase() === ".lfg") { shell.showItemInFolder(root); return; }
   const result = await shell.openPath(root);
   if (result) throw new Error(result);

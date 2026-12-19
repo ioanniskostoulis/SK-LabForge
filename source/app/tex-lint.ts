@@ -4,8 +4,11 @@
 // Comments, \verb and verbatim environments are skipped. Offsets are into the text given.
 
 import { codeEnvironments } from "./source-reader";
+import { fileFolders, lookupName, type FileKind } from "../engine/file-index";
+import { subcaptionFormMessage, subcaptionItems } from "./subcaptions";
 
-export type TexProblem = { from: number; to: number; message: string };
+/** A mistake at `from` to `to`; an error unless `warning` is set. */
+export type TexProblem = { from: number; to: number; message: string; warning?: boolean };
 
 /** Commands that define other commands, so a \my… name that follows them is the report's own. */
 const definition = /\\(?:newcommand|renewcommand|providecommand|DeclareSIUnit|DeclareMathOperator|DeclareRobustCommand|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|NewCommandCopy|newlength|newcounter|newtoks|newdimen|newcount|newbox|newsavebox|def|edef|gdef|xdef|let|newif)\*?\s*\{?\s*\\([a-zA-Z@]+)/g;
@@ -42,6 +45,20 @@ function referencedFile(command: string, argument: string, files: readonly strin
   return choices.some(choice => files.includes(choice)) ? null : choices.at(-1)!;
 }
 
+const fileKinds: Record<string, FileKind> = { myfigure: "figure", myplot: "plot", mytable: "table" };
+
+/** What is wrong with a file name, or null. A name with no folder may also name a file in a subfolder, as the report class reads it. */
+function fileProblem(command: string, value: string, files: readonly string[]): string | null {
+  const missing = referencedFile(command, value, files), kind = fileKinds[command];
+  if (!missing) return null;
+  if (kind && value && !/[\\#{}]/.test(value) && !value.includes("/") && !value.includes("..")) {
+    const found = lookupName(kind, value, files);
+    if (found.state === "found") return null;
+    if (found.state === "ambiguous") return `${value} is in ${found.paths.map(path => `${fileFolders[kind]}/${path.slice(0, path.lastIndexOf("/") + 1)}`).join(" and ")}. Write the folder in front of the name.`;
+  }
+  return `${missing} is not in this report. Add the file or correct its name.`;
+}
+
 /** The closest of `choices` to `word` when it is a likely misspelling, or undefined. */
 function nearest(word: string, choices: readonly string[]): string | undefined {
   const distance = (a: string, b: string): number => {
@@ -62,7 +79,7 @@ function nearest(word: string, choices: readonly string[]): string | undefined {
 }
 
 /** The optional `[…]` after a command: where its keys are, or a problem when it never closes. Returns the offset after the argument. */
-function checkKeys(text: string, start: number, command: string, keys: readonly string[], options: TexLintOptions, problems: TexProblem[]): number {
+function checkKeys(text: string, start: number, command: string, keys: readonly string[], options: TexLintOptions, problems: TexProblem[], subcaption: { items: number; from: number; to: number }[]): number {
   let at = start;
   while (text[at] === " " || text[at] === "\t") at++;
   if (text[at] !== "[") return start;
@@ -101,6 +118,11 @@ function checkKeys(text: string, start: number, command: string, keys: readonly 
         } else {
           const allowed = options.keyValues?.(key);
           const value = trimmed.slice(equals + 1).trim();
+          if (key === "subcaption" && value) {
+            const valueFrom = from + trimmed.indexOf(value, equals + 1), items = subcaptionItems(value);
+            if (!items) problems.push({ from: valueFrom, to: valueFrom + value.length, message: subcaptionFormMessage });
+            else subcaption.push({ items: items.length, from: valueFrom, to: valueFrom + value.length });
+          }
           if (allowed && value && !allowed.includes(value) && !options.acceptedValues?.(key)?.includes(value)) {
             const valueFrom = from + trimmed.indexOf(value, equals + 1);
             problems.push({ from: valueFrom, to: valueFrom + value.length, message: `${value} is not a value of ${key}. Use ${allowed.join(", ")}.` });
@@ -199,7 +221,8 @@ export function checkTex(text: string, options: TexLintOptions = {}): TexProblem
       const full = name + word[2];
       const keys = !own.has(name) ? options.commandKeys?.(full) : undefined;
       let after = end;
-      if (keys && keys.length) after = checkKeys(text, end, full, keys, options, problems);
+      const subcaption: { items: number; from: number; to: number }[] = [];
+      if (keys && keys.length) after = checkKeys(text, end, full, keys, options, problems, subcaption);
       else {
         // An optional argument that is not a key list, such as \myref[nom], is skipped.
         const optional = /^[ \t]*\[[^\]\n]*\]/.exec(text.slice(end, end + 200));
@@ -210,7 +233,13 @@ export function checkTex(text: string, options: TexLintOptions = {}): TexProblem
         let at = after;
         while (/[ \t\n]/.test(text[at] ?? "") && !/^\n[ \t]*\n/.test(text.slice(at, at + 50))) at++;
         if (text[at] !== "{") problems.push({ from: i, to: end, message: `\\${full} needs {${argument}} after it.` });
-        else if (options.projectFiles && ["myfigure", "myplot", "mytable", "input"].includes(name)) {
+        else if (subcaption.length && (name === "myfigure" || name === "myplot")) {
+          const close = text.indexOf("}", at + 1), count = close > at && !text.slice(at + 1, close).includes("\n") ? text.slice(at + 1, close).split(",").filter(file => file.trim()).length : 0;
+          for (const found of subcaption)
+            if (count > 1 && found.items !== count)
+              problems.push({ from: found.from, to: found.to, warning: true, message: `This subcaption has ${found.items} ${found.items === 1 ? "text" : "texts"} for ${count} files. Extra texts are dropped and a missing one shows only its letter.` });
+        }
+        if (text[at] === "{" && options.projectFiles && ["myfigure", "myplot", "mytable", "input"].includes(name)) {
           const close = text.indexOf("}", at + 1);
           if (close > at && !text.slice(at + 1, close).includes("\n")) {
             // \myfigure and \myplot take several files side by side; each is checked on its own.
@@ -218,8 +247,8 @@ export function checkTex(text: string, options: TexLintOptions = {}): TexProblem
             let from = at + 1;
             for (const part of parts) {
               const value = part.trim(), start = from + part.indexOf(value);
-              const missing = referencedFile(name, value, options.projectFiles);
-              if (missing) problems.push({ from: parts.length > 1 ? start : at + 1, to: parts.length > 1 ? start + value.length : close, message: `${missing} is not in this report. Add the file or correct its name.` });
+              const message = fileProblem(name, value, options.projectFiles);
+              if (message) problems.push({ from: parts.length > 1 ? start : at + 1, to: parts.length > 1 ? start + value.length : close, message });
               from += part.length + 1;
             }
           }

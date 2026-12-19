@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { fileIndexName } from "./file-index";
 import * as path from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
@@ -33,6 +34,7 @@ function projectFiles(root: string): { name: string; bytes: Buffer; directory: b
       // Intermediates are kept, hidden, under .build/ (latexmk reuses them); stray ones elsewhere are left out.
       const inBuild = path.relative(root, full).split(path.sep)[0] === ".build";
       if (item.name === ".DS_Store" || (!inBuild && /\.(aux|log|bcf|blg|bbl|fls|fdb_latexmk|synctex\.gz|run\.xml|xdv)$/.test(item.name))) continue;
+      if (path.relative(root, full) === fileIndexName) continue; // rebuilt before every build, so not kept in the report file
       if (item.isSymbolicLink() || isPackageMark(path.relative(root, full).split(path.sep).join("/"))) continue;
       if (item.isDirectory()) {
         files.push({ name: `${path.relative(root, full).split(path.sep).join("/")}/`, bytes: Buffer.alloc(0), directory: true });

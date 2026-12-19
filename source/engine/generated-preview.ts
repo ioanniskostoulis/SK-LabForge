@@ -15,6 +15,8 @@ export type PreviewRequest = {
   classFile: string; mainTex: string;
   /** The report's `.settings.tex`, which the report class reads from the project folder; empty when the report has none. */
   settings?: string;
+  /** The report's `.labforge-files.tex`, the bare file names the class looks up; empty when there is none. */
+  fileIndex?: string;
   builder: ProjectBuilder; cacheDir: string; timeout?: number;
   /** Keys for `\myplot` or `\mytable`, such as `width=0.8, height=6cm`; anything else is ignored. */
   keys?: string;
@@ -42,7 +44,7 @@ const keep = 24;
 export async function previewGenerated(request: PreviewRequest): Promise<PreviewResult> {
   const options = previewClassOptions(request.mainTex);
   const cls = fs.readFileSync(request.classFile);
-  const key = createHash("sha256").update(JSON.stringify([request.code, request.builder, previewDocument(request.kind, options, request.keys, preambleText(request.mainTex))])).update(cls).update(request.settings ?? "").digest("hex").slice(0, 20);
+  const key = createHash("sha256").update(JSON.stringify([request.code, request.builder, previewDocument(request.kind, options, request.keys, preambleText(request.mainTex))])).update(cls).update(request.settings ?? "").update(request.fileIndex ?? "").digest("hex").slice(0, 20);
   fs.mkdirSync(request.cacheDir, { recursive: true });
   const cached = path.join(request.cacheDir, `${key}.pdf`);
   if (fs.existsSync(cached)) {
@@ -56,6 +58,7 @@ export async function previewGenerated(request: PreviewRequest): Promise<Preview
     fs.mkdirSync(path.join(work, folder));
     fs.writeFileSync(path.join(work, ".labforge.cls"), cls);
     fs.writeFileSync(path.join(work, ".settings.tex"), request.settings ?? "", "utf8");
+    fs.writeFileSync(path.join(work, ".labforge-files.tex"), request.fileIndex ?? "", "utf8");
     fs.writeFileSync(path.join(work, folder, "preview.tex"), request.code, "utf8");
     fs.writeFileSync(path.join(work, "preview.tex"), previewDocument(request.kind, options, request.keys, preambleText(request.mainTex)), "utf8");
     const run = await runLatexmk(work, request.builder, "preview.tex", undefined, request.timeout ?? 60_000);

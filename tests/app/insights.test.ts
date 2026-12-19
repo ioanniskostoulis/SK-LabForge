@@ -20,7 +20,7 @@ test("formatting inside a word keeps it one word, and a block ends the word befo
 });
 
 test("headings, captions and list items count, and table cells and drawings do not", () => {
-  assert.equal(body("\\mysection[label=intro]{Introduction}\n\\myfigure[caption={Mass, time.}, subcaption={Before, After}, width=0.5]{a.png, b.png}\nEnd"), "Introduction Mass, time. Before, After End");
+  assert.equal(body("\\mysection[label=intro]{Introduction}\n\\myfigure[caption={Mass, time.}, subcaption={{Before}, {After}}, width=0.5]{a.png, b.png}\nEnd"), "Introduction Mass, time. Before, After End");
   assert.equal(body("\\begin{table}[ht]\\caption[Short]{Long caption}\\begin{tabular}{ll}a & b \\\\ c & d\\end{tabular}\\end{table} End"), "Long caption End");
   assert.equal(body("\\begin{itemize}\\item[First] one\\item two\\end{itemize}"), "First one two");
   assert.equal(body("\\begin{minipage}{0.5\\textwidth}Inside\\end{minipage} \\begin{tikzpicture}\\draw (0,0) node {x};\\end{tikzpicture}Out"), "Inside Out");

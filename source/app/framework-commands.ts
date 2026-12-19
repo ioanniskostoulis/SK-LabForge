@@ -10,6 +10,8 @@ export interface FrameworkKey {
   values?: readonly string[];
   /** Older values the class still takes: not offered, and not marked as mistakes. */
   accepted?: readonly string[];
+  /** What the key does when it is left out, written to follow "Default: ". */
+  default?: string;
 }
 
 /** One framework command: what the editor hover, completion and the Terminal `latex` verb show. */
@@ -25,41 +27,46 @@ export interface FrameworkCommand {
   snippet: string;
 }
 
-const placeValues = ["top", "bottom", "span", "wrap", "wrap-left"] as const;
+const placeValues = ["top", "bottom", "span", "span-top", "span-bottom", "wrap", "wrap-left"] as const;
 
 /** The keys shared by the `\my…` commands; every command uses the same names. */
 export const frameworkKeys: Record<string, FrameworkKey> = {
-  label: { name: "label", description: "Name that \\myref uses; graphics, plots and tables default to a kind prefix and the file name" },
-  caption: { name: "caption", description: "Caption text; without one there is no number. Braces protect a comma: caption={Mass, time.}" },
-  subcaption: { name: "subcaption", description: "For several files, a text under each one after its letter: subcaption={Before, After}" },
-  width: { name: "width", description: "A length such as 8cm, or a fraction of the column such as 0.5; with several files, the width of each" },
-  height: { name: "height", description: "A length such as 6cm" },
-  "caption-align": { name: "caption-align", description: "Alignment of this caption only: justify, center, left or right", values: ["justify", "center", "left", "right"] },
-  "caption-width": { name: "caption-width", description: "Width of this caption only: a length such as 8cm, or a fraction of the column such as 0.8" },
-  hyphenate: { name: "hyphenate", description: "Hyphenation in this caption only: true or false", values: ["true", "false"] },
-  place: { name: "place", description: "Top or foot of a column, across all columns (span), or beside the text (wrap, wrap-left); without it, where it is written. Formulas and reactions take span", values: placeValues, accepted: ["here"] },
-  spread: { name: "spread", description: "Row height as a line spread of its own, such as 1.2; the text after the table returns to the grid" },
-  depth: { name: "depth", description: "Heading levels in the table of contents: 1 for sections only, up to 3 (the default)", values: ["1", "2", "3"] },
-  header: { name: "header", description: "Running header text" },
-  title: { name: "title", description: "Report title" },
-  author: { name: "author", description: "Author names; \\\\ starts a new line" },
-  conducted: { name: "conducted", description: "Date the work was conducted" },
-  submitted: { name: "submitted", description: "Date the report was submitted" },
-  institution: { name: "institution", description: "Institution name; \\\\ starts a new line" },
-  subtitle: { name: "subtitle", description: "Subtitle under the title" },
-  email: { name: "email", description: "Contact email address" },
-  orcid: { name: "orcid", description: "ORCID identifier" },
-  degree: { name: "degree", description: "Degree or kind of work, such as Diploma thesis" },
-  supervisor: { name: "supervisor", description: "Supervisor's name" },
-  date: { name: "date", description: "Date or year; the current year when omitted" },
+  label: { name: "label", description: "Name that \\myref uses", default: "a kind prefix and the file name, such as fig:photo" },
+  caption: { name: "caption", description: "Caption text, with braces around any comma", default: "none, so the block has no number" },
+  subcaption: { name: "subcaption", description: "For several files, a text under each one after its letter, each in braces in an outer pair: {{Before}, {After}} gives (a) Before and (b) After, and {} gives only the letter", default: "none, so no letters" },
+  width: { name: "width", description: "A length such as 8cm, or a fraction of the column such as 0.5; with several files, the width of each", default: "the column width" },
+  height: { name: "height", description: "A length such as 6cm", default: "set by the width" },
+  "caption-align": { name: "caption-align", description: "Alignment of this caption only", values: ["justify", "center", "left", "right"], default: "set by caption-align in \\labforgesetup (justify)" },
+  "caption-width": { name: "caption-width", description: "Width of this caption only: a length such as 8cm, or a fraction of the column such as 0.8", default: "as wide as the block" },
+  hyphenate: { name: "hyphenate", description: "Hyphenation in this caption only", values: ["true", "false"], default: "set by caption-hyphenate in \\labforgesetup (true)" },
+  place: { name: "place", description: "Where the block goes", values: placeValues, accepted: ["here"], default: "here" },
+  spread: { name: "spread", description: "Row height as a line spread of its own, such as 1.2", default: "one line of the grid" },
+  depth: { name: "depth", description: "Heading levels in the table of contents", values: ["1", "2", "3"], default: "3" },
+  header: { name: "header", description: "Running header text", default: "none" },
+  title: { name: "title", description: "Report title", default: "not printed" },
+  author: { name: "author", description: "Author names; \\\\ starts a new line", default: "not printed" },
+  conducted: { name: "conducted", description: "Date the work was conducted", default: "not printed" },
+  submitted: { name: "submitted", description: "Date the report was submitted", default: "not printed" },
+  institution: { name: "institution", description: "Institution name; \\\\ starts a new line", default: "not printed" },
+  subtitle: { name: "subtitle", description: "Subtitle under the title", default: "not printed" },
+  email: { name: "email", description: "Contact email address", default: "not printed" },
+  orcid: { name: "orcid", description: "ORCID identifier", default: "not printed" },
+  degree: { name: "degree", description: "Degree or kind of work, such as Diploma thesis", default: "not printed" },
+  supervisor: { name: "supervisor", description: "Supervisor's name", default: "not printed" },
+  date: { name: "date", description: "Date or year", default: "the current year" },
 };
+
+/** One short line for a key, as the hover card, the key completion and Terminal help show it: what it is, its values and its default. */
+export function keyTip(key: FrameworkKey): string {
+  return `${key.description}${key.values?.length ? `: ${key.values.join(", ")}` : ""}.${key.default ? ` Default: ${key.default}.` : ""}`;
+}
 
 const entry = (name: string, syntax: string, description: string, example: string, keys: readonly string[], snippet = `${name}{}`): FrameworkCommand =>
   ({ name, syntax, description, example, keys, snippet });
 
 /** The owner's keep list from `documentation/user/FRAMEWORK.md`. It follows the framework when the framework changes. */
 export const frameworkCommands: readonly FrameworkCommand[] = [
-  entry("myfigure", "\\myfigure[<keys>]{<file>, …}", "Insert an image from graphics/, or several side by side", "\\myfigure[caption={Setup.}, subcaption={Before, After}]{before.png, after.png}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
+  entry("myfigure", "\\myfigure[<keys>]{<file>, …}", "Insert an image from graphics/, or several side by side", "\\myfigure[caption={Setup.}, subcaption={{Before}, {After}}]{before.png, after.png}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
   entry("myplot", "\\myplot[<keys>]{<file>, …}", "Insert a pgfplots file from plots/, or several side by side", "\\myplot[caption={Absorbance.}, place=span]{absorbance}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
   entry("mytable", "\\mytable[<keys>]{<file>}", "Insert a table file from tables/", "\\mytable[caption={Mass, time and yield.}]{yields}", ["label", "caption", "caption-align", "caption-width", "hyphenate", "width", "spread", "place"]),
   entry("myformula", "\\myformula[<keys>]{<math>}", "Write a numbered formula; & aligns rows and each \\\\ row gets a number", "\\myformula[label=equilibrium]{K = \\frac{[C]}{[A][B]}}", ["label", "place"]),
@@ -179,7 +186,7 @@ export function latexHelp(arg: string): (string | ConsoleRow)[] | null {
   return [
     row(command.syntax, command.description),
     ...(source ? [row("From", source)] : []),
-    ...(keys.length ? ["Keys:", ...keys.map((key): ConsoleRow => ({ type: "usage", depth: 1, label: key.name, comment: key.description }))] : []),
+    ...(keys.length ? ["Keys:", ...keys.map((key): ConsoleRow => ({ type: "usage", depth: 1, label: key.name, comment: keyTip(key) }))] : []),
     { type: "example", text: command.example },
   ];
 }

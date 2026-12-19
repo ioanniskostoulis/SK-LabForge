@@ -6,7 +6,7 @@ import katex from "katex";
 import "katex/contrib/mhchem";
 import { redo, toggleComment, undo, selectAll } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, codeFolding, foldAll, foldGutter, foldKeymap, foldService, foldable, indentUnit, syntaxHighlighting, unfoldAll } from "@codemirror/language";
-import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus } from "@codemirror/autocomplete";
+import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { CompletionRegistry, editorCompletion, type CompletionItem, type PlacedCompletion } from "forge-shell/app/editor-completion";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { createEditorCard } from "forge-shell/app/editor-card";
@@ -20,8 +20,9 @@ import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { matchEnvironment } from "./editor-commands";
 import { editorDefaults, type EditorSettings } from "./editor-settings";
 import { codeEditorSetup, joinLines, sortLines, trimTrailingWhitespace, withoutKeys } from "forge-shell/app/code-editor";
-import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, refSnippet, reportCommands, type FrameworkCommand } from "./framework-commands";
+import { availableCommands, commandAt, commandKeys, findFrameworkCommand, frameworkCommands, frameworkKeys, getReportPackages, keysContext, keyTip, refSnippet, reportCommands, type FrameworkCommand } from "./framework-commands";
 import { checkTex, type TexProblem } from "./tex-lint";
+import { subcaptionSnippet } from "./subcaptions";
 import type { BuildDiagnostic } from "../engine/tex-diagnostics";
 import { texCommandNames } from "./tex-names";
 import { CommandLanguageSession } from "./command-language";
@@ -96,6 +97,8 @@ const inComment = (before: string) => /(^|[^\\])%/.test(before);
 
 /** The report's files, as project paths, for the names `\myfigure`, `\myplot` and `\mytable` offer. */
 let projectFileNames: readonly string[] = [];
+/** The report's files, for the file completion; the editor sets them with its own list. */
+export function setProjectFileNames(files: readonly string[]): void { projectFileNames = files; }
 let citationEntries: readonly CitationEntry[] = [];
 /** The keys `\cite{` offers: the entries of the report's references.bib. */
 export function setCitationSource(bib: string | null): void { citationEntries = bib ? bibliographyEntries(bib) : []; }
@@ -153,7 +156,7 @@ latexCompletions.register({
     const file = fileArgument(query.before);
     if (!file) return [];
     const listed = /\{([^{}]*)$/.exec(query.before)![1].split(",").slice(0, -1).map(name => name.trim());
-    return fileChoices(file.kind, projectFileNames, listed).filter(name => name !== file.typed).map(name => ({ label: name, kind: "variable" as const }));
+    return fileChoices(file.kind, projectFileNames, listed).filter(choice => choice.name !== file.typed).map(choice => ({ label: choice.name, detail: choice.detail, kind: "variable" as const }));
   },
 });
 
@@ -183,8 +186,24 @@ latexCompletions.register({
     // Key names open by themselves after `[` or `,`, or once a letter is typed.
     if (!/^[a-z]*$/.test(found.typed) || (!found.typed && !/[\[,]\s*$/.test(query.before))) return [];
     return commandKeys(found.command).filter(key => !found.used.includes(key.name))
-      .map(key => ({ label: key.name, detail: key.description.split(/[;:.]/)[0], insert: `${key.name}=`, kind: "variable" as const }));
+      .map(key => key.name === "subcaption"
+        ? { label: key.name, detail: keyTip(key), ...subcaptionSnippet(query.after), kind: "variable" as const }
+        : { label: key.name, detail: keyTip(key), insert: `${key.name}=`, kind: "variable" as const });
   },
+});
+
+/**
+ * The shell's completion shows nothing until a letter is typed, so the lists that make sense with nothing typed (files,
+ * citation keys, labels and keys) are opened by hand right after the `{` or `[` that starts them and after each `, `.
+ */
+export function opensListAfter(before: string): boolean {
+  if (!/[{\[,\s]$/.test(before) || inComment(before)) return false;
+  return fileArgument(before)?.typed === "" || nameArgument(before)?.typed === "" || keysContext(before)?.typed === "";
+}
+const openListsByTyping = EditorView.updateListener.of(update => {
+  if (!update.docChanged || !update.transactions.some(transaction => transaction.isUserEvent("input.type"))) return;
+  const head = update.state.selection.main.head, line = update.state.doc.lineAt(head);
+  if (opensListAfter(line.text.slice(0, head - line.from))) setTimeout(() => startCompletion(update.view), 0);
 });
 
 /** Every available command that extends the typed `\prefix`, from one letter on. */
@@ -225,7 +244,7 @@ export function commandTooltip(command: FrameworkCommand): HTMLElement {
   // A standard or custom command also says where it comes from.
   const source = (command as { package?: string }).package;
   return createEditorCard({ syntax: command.syntax, description: command.description, source: source ? `From ${source}.` : null,
-    keys: commandKeys(command).map(key => ({ name: key.name, description: key.description })), example: command.example || null });
+    keys: commandKeys(command).map(key => ({ name: key.name, description: keyTip(key) })), example: command.example || null });
 }
 
 const commandHover = hoverTooltip((view, position) => {
@@ -293,7 +312,7 @@ function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[]
 export function sourceProblems(doc: Text, problems: readonly TexProblem[]): SourceProblem[] {
   return problems.filter(problem => problem.to > problem.from && problem.from < doc.length).map(problem => {
     const line = doc.lineAt(problem.from);
-    return { file: "main.tex", line: line.number, column: problem.from - line.from + 1, endColumn: Math.min(problem.to, line.to) - line.from + 1, kind: "error" as const, text: problem.message };
+    return { file: "main.tex", line: line.number, column: problem.from - line.from + 1, endColumn: Math.min(problem.to, line.to) - line.from + 1, kind: problem.warning ? "warning" as const : "error" as const, text: problem.message };
   });
 }
 export const texProblemExtensions: Extension = [texProblems];
@@ -489,6 +508,7 @@ export class LatexEditor {
       commandHover,
       texProblemExtensions,
       editorCompletion(latexCompletions),
+      openListsByTyping,
       ...this.finder.extensions(),
       Prec.highest(keymap.of([
         { key: "Tab", run: acceptCompletion },
@@ -660,7 +680,7 @@ export class LatexEditor {
     this.mathPopup = popup;
   }
 
-  setProjectFiles(files: readonly string[]): void { this.projectFiles = files; projectFileNames = files; this.scheduleSourceCheck(); }
+  setProjectFiles(files: readonly string[]): void { this.projectFiles = files; setProjectFileNames(files); this.scheduleSourceCheck(); }
   setBuildDiagnostics(issues: readonly BuildDiagnostic[]): void {
     const text = this.view.state.doc.toString();
     this.view.dispatch({ effects: setBuildProblems.of(issues.map(issue => locateBuildProblem(text, issue)).filter((item): item is TexProblem => !!item)) });

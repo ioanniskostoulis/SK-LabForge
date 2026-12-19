@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { archiveBytes, extractArchive, isPackageMark, isZip, saveArchive } from "./archive";
 import { withStartOptions, type StartOptions } from "../app/document-class";
+import { fileIndexName, fileIndexText } from "./file-index";
 import { plainMainTex, withPlotColors } from "./preamble";
 import { isProtectedProjectPath, projectClassFile, projectSettingsFile, renameBlockReason } from "./project-paths";
 export { isProtectedProjectPath, projectClassFile, projectSettingsFile, renameBlockReason };
@@ -160,6 +161,13 @@ export function refreshProjectClass(project: ProjectArchive, framework: string):
   return true;
 }
 const labforgeClassLine = /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\.?labforge\}/;
+/** Writes the index of bare file names (`.labforge-files.tex`) from the project's files, only when it changed. Returns its text. */
+export function writeFileIndex(project: ProjectArchive): string {
+  const text = fileIndexText(listProjectFiles(project).filter(file => file.kind !== "folder").map(file => file.path));
+  const target = path.join(project.root, fileIndexName);
+  if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== text) fs.writeFileSync(target, text, "utf8");
+  return text;
+}
 /** Whether main.tex uses the LabForge class. Without that class line the project is plain LaTeX, and LabForge adds none of its own files to it. */
 export function usesLabForgeClass(project: ProjectArchive): boolean {
   const main = path.join(project.root, "main.tex");

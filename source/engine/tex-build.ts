@@ -2,7 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawn } from "node:child_process";
-import { usesLabForgeClass, type ProjectArchive, type ProjectBuilder } from "./project-archive";
+import { usesLabForgeClass, writeFileIndex, type ProjectArchive, type ProjectBuilder } from "./project-archive";
 import { buildFailureSummary, locateWarnings, parseBuildDiagnostics, type BuildDiagnostic } from "./tex-diagnostics";
 
 export type TexBuildResult = { success: boolean; hasPdf: boolean; stale: boolean; summary: string; diagnostics: string[]; issues: BuildDiagnostic[]; cancelled?: boolean };
@@ -64,6 +64,8 @@ export async function runLatexmk(cwd: string, builder: ProjectBuilder, file: str
 }
 
 export async function buildProjectPdf(project: ProjectArchive, builder: ProjectBuilder, onOutput: (output: string) => void = () => {}, signal?: AbortSignal): Promise<TexBuildResult> {
+  // Bare names of files in subfolders: the class reads this index, so it is written before every build.
+  if (usesLabForgeClass(project)) writeFileIndex(project);
   const pdf = path.join(project.root, "main.pdf");
   const previous = path.join(project.temporary, "last-good.pdf");
   const hadPdf = fs.existsSync(pdf);

@@ -92,13 +92,13 @@ Add the image to `graphics/`, then write:
 \myfigure[caption=The apparatus before the first run., width=0.6]{setup.png}
 ```
 
-`width` is a share of the column or a length such as `8cm`. Several files make one row:
+`width` is a share of the column or a length such as `8cm`. Several files make one row, each subcaption in its own braces:
 
 ```latex
-\myfigure[caption={The indicator.}, subcaption={Before, After}]{before.png, after.png}
+\myfigure[caption={The indicator.}, subcaption={{Before}, {After}}]{before.png, after.png}
 ```
 
-A figure, plot or table stands where you write it. `place=top` and `place=bottom` put it at the top or foot of a column, as in a journal, and the text goes on around it. `place=span` runs it across all columns and `place=wrap` lets text run beside it. `caption-width=0.8` gives a small image a wide caption.
+A figure, plot or table stands where you write it. `place=top` and `place=bottom` put it at the top or foot of a column, as in a journal, and the text goes on around it. `place=span` runs it across all columns where it is written, `place=span-top` and `place=span-bottom` put it across all columns at the top or foot of a page, and `place=wrap` lets text run beside it. `caption-width=0.8` gives a small image a wide caption.
 
 ## Tables
 

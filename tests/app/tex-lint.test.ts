@@ -30,6 +30,17 @@ test("file commands mark a missing argument precisely and accept existing report
     assert.deepEqual(checkTex(text, { ...options, commandArgument: name => name === "input" ? "file" : known.commandArgument(name) }), []);
 });
 
+test("a bare file name finds a file in a subfolder, and an ambiguous one asks for the folder", () => {
+  const options = { ...known, projectFiles: ["main.tex", "graphics/sub/pic.png", "graphics/a/dup.png", "graphics/b/dup.png", "graphics/pic2.png", "graphics/x/pic2.png", "plots/uv/curve.tex", "tables/x/yields.tex", "graphics/.hidden/ghost.png"] };
+  for (const text of ["\\myfigure{pic.png}", "\\myfigure{pic}", "\\myfigure{sub/pic.png}", "\\myfigure{pic2.png}", "\\myplot{curve}", "\\mytable{yields}"]) assert.deepEqual(checkTex(text, options), [], text);
+  const text = "\\myfigure{dup.png}\\myfigure{ghost.png}\\mytable{nothing}";
+  assert.deepEqual(checkTex(text, options).map(problem => [text.slice(problem.from, problem.to), problem.message]), [
+    ["dup.png", "dup.png is in graphics/a/ and graphics/b/. Write the folder in front of the name."],
+    ["ghost.png", "graphics/ghost.png.svg is not in this report. Add the file or correct its name."],
+    ["nothing", "tables/nothing.tex is not in this report. Add the file or correct its name."],
+  ]);
+});
+
 test("the old graphics command is no longer recognized", () => {
   assert.ok(messages("\\mygraphics{photo.png}").some(message => message.includes("not a LabForge command")));
 });
@@ -93,8 +104,9 @@ test("a misspelled or unknown key is marked exactly, with a suggestion", () => {
 });
 
 test("a value outside a key's list, a key with no value and an open bracket are marked where they are", () => {
-  assert.deepEqual(messages("\\myplot[place=middle]{a}"), ["middle | middle is not a value of place. Use top, bottom, span, wrap, wrap-left."]);
+  assert.deepEqual(messages("\\myplot[place=middle]{a}"), ["middle | middle is not a value of place. Use top, bottom, span, span-top, span-bottom, wrap, wrap-left."]);
   assert.deepEqual(messages("\\myplot[place=here]{a}"), [], "the old name of the default is not a mistake");
+  assert.deepEqual(messages("\\myfigure[place=span-top]{a}\n\\mytable[place=span-bottom]{t}"), [], "the page-level spans are values of place");
   assert.deepEqual(messages("\\myplot[caption]{a}"), ["caption | caption needs a value. Write caption=<value>."]);
   assert.deepEqual(messages("\\myplot[width=3cm {a}"), ["[ | This [ after \\myplot is never closed. Add the closing ]."]);
 });
@@ -125,4 +137,18 @@ test("everyday commands of the loaded packages are not marked", () => {
 test("a \\verb that does not close on its line is a problem", () => {
   assert.deepEqual(messages("\\verb|a\nteh| tail"), ["\\verb| | This \\verb is never closed on its line. Add the closing |."]);
   assert.deepEqual(messages("\\verb|a| and \\verb*+b+"), []);
+});
+
+test("subcaption takes only {{Before}, {After}}: any other form is an error, a count that differs from the files a warning", () => {
+  const form = "subcaption needs each text in braces: subcaption={{Before}, {After}}.";
+  const check = (keys: string, files = "a.png, b.png") => checkTex(`\\myfigure[caption=Two., subcaption=${keys}]{${files}}`, known).map(problem => ({ text: `\\myfigure[caption=Two., subcaption=${keys}]{${files}}`.slice(problem.from, problem.to), message: problem.message, warning: !!problem.warning }));
+  assert.deepEqual(check("{{Before}, {After}}"), []);
+  assert.deepEqual(check("{ {Before} , {After} }"), []);
+  assert.deepEqual(check("{{}, {After, cleaned}}"), []);
+  for (const old of ["{Before, After}", "{{Mass, time}, Yield}", "Before", "{{Before}, After}", "{{Before}, {After},}", "{Before} {After}"])
+    assert.deepEqual(check(old), [{ text: old, message: form, warning: false }], old);
+  assert.deepEqual(check("{{a}, {b}, {c}}"), [{ text: "{{a}, {b}, {c}}", message: "This subcaption has 3 texts for 2 files. Extra texts are dropped and a missing one shows only its letter.", warning: true }]);
+  assert.deepEqual(check("{{a}}", "a.png, b.png, c.png").map(problem => problem.message), ["This subcaption has 1 text for 3 files. Extra texts are dropped and a missing one shows only its letter."]);
+  assert.deepEqual(check("{{a}, {b}}", "a.png"), []);
+  assert.deepEqual(checkTex("\\myplot[subcaption={A, B}]{x, y}", known).map(problem => problem.message), [form]);
 });

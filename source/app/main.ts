@@ -45,6 +45,7 @@ import { PdfViewer } from "./pdf-viewer";
 import type { PdfViewState } from "forge-shell/app/preview-stage";
 import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
 import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
+import { existingFilePath } from "../engine/file-index";
 import { indexSource, referenceProblems, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
@@ -262,8 +263,10 @@ async function openCodeTarget(target: CodeTarget): Promise<void> {
     if (target.at) goToOffset(target.at.from); else updateStatus(`No label named ${target.name} in main.tex.`, "warning");
     return;
   }
-  const path = target.kind === "file" ? target.path : bibliographyPath(project);
-  if (!path) { updateStatus("This report has no references.bib.", "warning"); return; }
+  const written = target.kind === "file" ? target.path : bibliographyPath(project);
+  if (!written) { updateStatus("This report has no references.bib.", "warning"); return; }
+  // A bare name of a file in a subfolder opens that file.
+  const path = existingFilePath(written, project.files.map(file => file.path)) ?? written;
   if (!project.files.some(file => file.path === path)) { updateStatus(`${path} is not in the report.`, "warning"); return; }
   try { await openSupportingFile(project, path); } catch (error) { report(`Could not open ${path}: ${problemText(error)}`, "error", project); return; }
   if (target.kind !== "citation") return;

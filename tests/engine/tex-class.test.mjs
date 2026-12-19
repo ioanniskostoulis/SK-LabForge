@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -276,6 +277,47 @@ test("side-by-side figures take subcaptions only when given, and their parts are
   assert.doesNotMatch(text.split("Figure 1.1: ")[1].split("Figure 1.2: ")[0], /\(a\)/, "no letters without subcaption");
 });
 
+test("subcaption takes only {{Before}, {After}}; any other form is an error, and a wrong count a warning", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  const wrap = body => String.raw`\documentclass[language=english]{.labforge}
+\begin{document}
+${body}
+\end{document}
+`;
+  const run = body => {
+    const folder = mkdtempSync(join(tmpdir(), "labforge-subcaption-"));
+    cpSync("tests/tex/plots", join(folder, "plots"), { recursive: true });
+    cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+    writeFileSync(join(folder, "main.tex"), wrap(body));
+    const result = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 240_000 });
+    const log = readFileSync(join(folder, "main.log"), "utf8").replace(/\n\(labforge\)\s+/g, " ");
+    const text = existsSync(join(folder, "main.pdf")) && !spawnSync("pdftotext", ["-v"]).error
+      ? spawnSync("pdftotext", ["-raw", join(folder, "main.pdf"), "-"], { encoding: "utf8" }).stdout.replace(/\s+/g, " ") : "";
+    return { status: result.status, log, text };
+  };
+  const form = /Package labforge Error: \\myfigure: subcaption needs each text in braces: subcaption=\{\{Before\}, \{After\}\}\./;
+  const good = run(String.raw`\myfigure[caption=Two., subcaption={{Before}, {After}}]{example-image-a.png, example-image-b.png}`);
+  assert.equal(good.status, 0, good.log.slice(-1500));
+  assert.deepEqual(problems(good.log), []);
+  if (good.text) assert.match(good.text, /\(a\) Before \(b\) After/);
+  const empty = run(String.raw`\myfigure[caption=Two., subcaption={{}, {After}}]{example-image-a.png, example-image-b.png}`);
+  assert.equal(empty.status, 0, empty.log.slice(-1500));
+  if (empty.text) assert.match(empty.text, /\(a\) \(b\) After/);
+  for (const old of ["{Before, After}", "{{Mass, time}, Yield}", "Before", "{{Before}, After}", "{{Before}, {After},}"]) {
+    const result = run(String.raw`\myfigure[caption=Two., subcaption=${old}]{example-image-a.png, example-image-b.png}`);
+    assert.notEqual(result.status, 0, old);
+    assert.match(result.log, form, old);
+  }
+  const plot = run(String.raw`\myplot[caption=Two., subcaption={A, B}]{absorbance.tex, absorbance.tex}`);
+  assert.match(plot.log, /Package labforge Error: \\myplot: subcaption needs each text in braces/);
+  const many = run(String.raw`\myfigure[caption=Two., subcaption={{a}, {b}, {c}}]{example-image-a.png, example-image-b.png}`);
+  assert.equal(many.status, 0, many.log.slice(-1500));
+  assert.match(many.log, /\\myfigure has 3 subcaptions for 2 files;/);
+  const few = run(String.raw`\myfigure[caption=Three., subcaption={{a}}]{example-image-a.png, example-image-b.png, example-image-c.png}`);
+  assert.equal(few.status, 0, few.log.slice(-1500));
+  assert.match(few.log, /\\myfigure has 1 subcaptions for 3 files; the extra ones are ignored, and a missing one shows only its letter\./);
+});
+
 test("side-by-side figures in Greek use Latin letters, work in and across columns, and warn about keys they cannot use", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   const folder = mkdtempSync(join(tmpdir(), "labforge-side-"));
@@ -283,13 +325,13 @@ test("side-by-side figures in Greek use Latin letters, work in and across column
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=greek]{.labforge}
 \begin{document}
 Βλέπε \myref{fig:pair[2]} και \myref{fig:pair[1], fig:pair[2]}.
-\myfigure[label=fig:pair, caption=Δύο., subcaption={α, β, γ}]{example-image-a.png, example-image-b.png}
-\myfigure[subcaption=Μία.]{example-image-a.png}
+\myfigure[label=fig:pair, caption=Δύο., subcaption={{α}, {β}, {γ}}]{example-image-a.png, example-image-b.png}
+\myfigure[subcaption={{Μία.}}]{example-image-a.png}
 \myfigure[width=0.7]{example-image-a.png, example-image-b.png}
 \myfigure[place=wrap]{example-image-a.png, example-image-b.png}
 \begin{multicols}{2}
 Στη στήλη: \myref{fig:views[2]}. Σε όλο το πλάτος: \myref{fig:three}.
-\myfigure[label=fig:views, caption=Δύο όψεις., subcaption={Πάνω, Πλάγια}]{example-image-b.png, example-image-c.png}
+\myfigure[label=fig:views, caption=Δύο όψεις., subcaption={{Πάνω}, {Πλάγια}}]{example-image-b.png, example-image-c.png}
 \myfigure[label=fig:three, place=span, caption=Τρεις.]{example-image-a.png, example-image-b.png, example-image-c.png}
 Κείμενο μετά.
 \end{multicols}
@@ -298,7 +340,7 @@ test("side-by-side figures in Greek use Latin letters, work in and across column
   const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 120_000 });
   assert.equal(run.status, 0, run.stdout.slice(-1500));
   const log = readFileSync(join(folder, "main.log"), "utf8").replace(/\n\(labforge\)\s+/g, " ");
-  assert.match(log, /\\myfigure has 3 subcaptions for 2 files; the extra ones are ignored\./);
+  assert.match(log, /\\myfigure has 3 subcaptions for 2 files; the extra ones are ignored, and a missing one shows only its letter\./);
   assert.match(log, /\\myfigure shows one file, so subcaption is ignored\./);
   assert.match(log, /The 2 images in this row are wider than the line together, so they are scaled to fit\./);
   assert.match(log, /place=wrap works for one figure or plot; this row is placed here\./);
@@ -831,4 +873,129 @@ test("blocks with the same place stack in one column, and tall ones leave no gap
   const foot = (page, right) => Math.max(...all.filter(box => box.page === page && box.top < 755 && (box.left > 297) === right).map(box => box.bottom));
   for (const page of [1, 2]) assert.ok(Math.abs(foot(page, true) - foot(page, false)) < 8, `both columns of page ${page} are full`);
   assert.equal(all.filter(box => /^Block[AB]\.$/.test(box.word)).length, 2);
+});
+
+test("place=span-top and place=span-bottom put a block across all columns at the top or foot of a page", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const table = (name, place) => String.raw`\mytable[caption=Block${name}., label=${name}, place=${place}]{constants.tex}`;
+  for (const columns of [2, 3]) {
+    const { log, words: all } = buildText(`${counted}\\begin{document}
+\\begin{multicols}{${columns}}
+\\words{160}
+${table("B", "span-top")}
+${table("C", "span-top")}
+\\words{200}
+${table("D", "span-bottom")}
+\\words{400}
+\\myformula[place=span-bottom]{a = b}
+\\end{multicols}
+\\end{document}
+`);
+    const flat = log.replace(/\n\(labforge\)\s*/g, " ");
+    assert.match(flat, /place=span-bottom works for figures, plots and tables/);
+    assert.deepEqual(problems(log).filter(line => !/place=span-bottom works/.test(line)), []);
+    const found = word => all.find(box => box.word === word);
+    const pageOf = number => found(`w${number}`).page;
+    const middle = 595 / 2;
+    const textOn = page => all.filter(box => box.page === page && /^w\d+$/.test(box.word));
+    const [b, c, d] = ["BlockB.", "BlockC.", "BlockD."].map(found);
+    // The first page after the block's mark, above the text of every column, the blocks one under the other.
+    assert.equal(b.page, pageOf(160) + 1, `${columns} columns`);
+    assert.equal(c.page, b.page);
+    assert.ok(Math.abs(b.left - c.left) < 1 && c.top > b.top + 50, "stacked in the order written");
+    const under = textOn(b.page);
+    assert.ok(Math.min(...under.map(box => box.top)) > c.bottom, "the text starts under the blocks");
+    assert.ok(under.some(box => box.left < middle) && under.some(box => box.left > middle), "the text is in the columns");
+    // The table is as wide as the text, not one column.
+    const value = all.find(box => box.page === b.page && box.word === "Value" && box.top > b.top && box.top < c.top);
+    assert.ok(value.right > 500 && value.right - 72 > 2 * (middle - 72) * 0.9, `the table is across the columns, to ${value.right}`);
+    // At the foot of its page, under the text of every column, on the page of its mark when the text still fits.
+    assert.ok(d.page >= pageOf(360) && d.page <= pageOf(360) + 1);
+    if (columns === 2) assert.equal(d.page, pageOf(360));
+    const above = textOn(d.page);
+    assert.ok(Math.max(...above.map(box => box.bottom)) < d.top, "the text ends over the block");
+    assert.ok(above.some(box => box.left < middle) && above.some(box => box.left > middle), "the text is in the columns");
+    assert.ok(d.top > 600, "at the foot of the page");
+    // Every word is there once and in order.
+    const numbers = textNumbers(all).sort((x, y) => x - y);
+    assert.deepEqual(numbers, Array.from({ length: 760 }, (_, index) => index + 1));
+  }
+});
+
+test("a span-top or span-bottom block that no page takes is set under the columns, and in one column they are top and bottom", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const table = (name, place) => String.raw`\mytable[caption=Block${name}., label=${name}, place=${place}]{constants.tex}`;
+  {
+    const { log, words: all } = buildText(`${counted}\\begin{document}
+\\begin{multicols}{2}
+\\words{20}${table("A", "span-top")}${table("B", "span-bottom")}
+\\end{multicols}
+\\words{3}
+\\end{document}
+`);
+    assert.deepEqual(problems(log), []);
+    const found = word => all.find(box => box.word === word);
+    assert.ok(found("BlockA.") && found("BlockB.") && found("w23"));
+    assert.ok(found("BlockA.").top > found("w20").bottom, "under the columns");
+    assert.ok(found("BlockB.").top > found("BlockA.").bottom, "in the order written");
+    assert.ok(found("w21").top > found("BlockB.").bottom, "the text after them follows");
+  }
+  const { log, words: all } = buildText(String.raw`${counted}\begin{document}
+\myreport[title=Titleword]
+${table("Upper", "span-top")}
+\words{40} ${table("Lower", "span-bottom")} \words{160}
+\end{document}
+`);
+  assert.deepEqual(problems(log), []);
+  const found = word => all.find(box => box.word === word);
+  const textOf = page => all.filter(box => box.page === page && box.word === "fraction");
+  assert.equal(found("BlockLower.").page, 2);
+  assert.ok(found("BlockLower.").top > Math.max(...textOf(2).map(box => box.bottom)), "at the foot of the page");
+  assert.equal(found("Titleword").page, 1);
+  assert.equal(found("BlockUpper.").page, 2, "no block above the title");
+  assert.ok(found("BlockUpper.").bottom < Math.min(...textOf(2).map(box => box.top)), "at the top of the page");
+  assert.deepEqual(textNumbers(all), Array.from({ length: 200 }, (_, index) => index + 1));
+});
+
+// A one-pixel image, for figures that only need to exist.
+const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+function buildProject(files, body) {
+  const engine = createRequire(import.meta.url)("../../build/engine/index.cjs");
+  const folder = mkdtempSync(join(tmpdir(), "labforge-names-"));
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  cpSync("assets/templates/report/settings.tex", join(folder, ".settings.tex"));
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(folder, path, ".."), { recursive: true });
+    writeFileSync(join(folder, path), content === "pixel" ? pixel : content === "plot" ? readFileSync("tests/tex/plots/absorbance.tex") : content === "table" ? readFileSync("tests/tex/tables/yields.tex") : content);
+  }
+  writeFileSync(join(folder, "main.tex"), `\\documentclass{.labforge}\n\\begin{document}\n${body}\n\\end{document}\n`);
+  const index = engine.writeFileIndex({ root: folder, archive: null, temporary: folder });
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 240_000 });
+  return { status: run.status, index, log: readFileSync(join(folder, "main.log"), "utf8").replace(/\n\(labforge\)\s*/g, " "), aux: readFileSync(join(folder, "main.aux"), "utf8"), pdf: join(folder, "main.pdf") };
+}
+
+test("a bare file name finds a figure, plot or table in a subfolder through the generated index", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  const result = buildProject({ "graphics/sub/pic.png": "pixel", "plots/uv/absorbance.tex": "plot", "tables/x/yields.tex": "table" },
+    "\\myfigure[caption={Sub.}]{pic.png}\n\\myfigure[caption={Again.}, label=again]{sub/pic}\n\\myplot[caption={Curve.}]{absorbance}\n\\mytable[caption={Yields.}]{yields}");
+  assert.match(result.index, /\\lfindex\{graphics\}\{pic\.png\}\{sub\/pic\.png\}/);
+  assert.match(result.index, /\\lfindex\{plots\}\{absorbance\}\{uv\/absorbance\}/);
+  assert.match(result.index, /\\lfindex\{tables\}\{yields\}\{x\/yields\}/);
+  assert.equal(result.status, 0, result.log.slice(-1500));
+  assert.deepEqual(problems(result.log).filter(line => !/^Overfull/.test(line)), [], "a plot can come out a little wider than the line");
+  for (const label of ["fig:pic", "plot:absorbance", "tab:yields"]) assert.match(result.aux, new RegExp(label), label);
+  assert.ok(existsSync(result.pdf));
+});
+
+test("a bare name two subfolders share gives a warning and uses the first; a file in the folder itself wins", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  const result = buildProject({ "graphics/a/dup.png": "pixel", "graphics/b/dup.png": "pixel", "graphics/b/same.png": "pixel", "graphics/same.png": "pixel", "graphics/.hidden/ghost.png": "pixel" },
+    "\\myfigure[caption={One.}]{dup.png}\n\\myfigure[caption={Two.}, label=two]{b/dup.png}\n\\myfigure[caption={Three.}]{same.png}");
+  assert.equal(result.status, 0, result.log.slice(-1500));
+  assert.match(result.log, /The name dup\.png matches several files in graphics\/: a\/dup\.png, b\/dup\.png\./);
+  assert.equal((result.log.match(/matches several files/g) ?? []).length, 1, "one warning for the name");
+  assert.doesNotMatch(result.index, /same\.png|ghost/);
+  assert.deepEqual(problems(result.log).filter(line => !/matches several files/.test(line)), []);
 });

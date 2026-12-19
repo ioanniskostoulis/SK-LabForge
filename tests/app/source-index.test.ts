@@ -104,3 +104,14 @@ test("sections and appendices are numbered as the class prints them", () => {
 \myappendix[label=more]{More}`);
   assert.deepEqual(["two", "raw", "runs", "more"].map(name => index.labels.get(name)!.text), ["Section 2", "Appendix A", "Section A.1", "Appendix B"]);
 });
+
+test("a bare file name opens the file in its subfolder", async () => {
+  const { existingFilePath } = await import("../../source/engine/file-index");
+  const files = ["graphics/setup/photo.png", "plots/uv/absorbance.tex", "graphics/a/dup.png", "graphics/b/dup.png", "tables/yields.tex"];
+  assert.equal(existingFilePath("graphics/photo.png", files), "graphics/setup/photo.png");
+  assert.equal(existingFilePath("graphics/photo", files), "graphics/setup/photo.png");
+  assert.equal(existingFilePath("plots/absorbance.tex", files), "plots/uv/absorbance.tex");
+  assert.equal(existingFilePath("tables/yields.tex", files), "tables/yields.tex");
+  assert.equal(existingFilePath("graphics/dup.png", files), null);
+  assert.equal(existingFilePath("graphics/none.png", files), null);
+});

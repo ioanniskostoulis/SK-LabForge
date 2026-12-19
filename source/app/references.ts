@@ -1,5 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 // What `\cite` and `\myref` can name: the keys of references.bib, and the labels written in the report.
+import { folderFiles, folderIndex, type FileKind } from "../engine/file-index";
+import { subcaptionItems } from "./subcaptions";
 
 export interface CitationEntry { key: string; detail: string }
 export interface LabelEntry { name: string; detail: string }
@@ -39,7 +41,7 @@ export function documentLabels(source: string): LabelEntry[] {
       found.set(name, caption ? `${prefix[1]}: ${caption}` : `${prefix[1]} ${content.trim()}`);
       // Side-by-side files: each part is name[1], name[2], ... with its letter and subcaption.
       if (command !== "mytable" && files.length > 1) {
-        const subcaptions = splitList(/(?:^|,)\s*subcaption\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\}|[^,\]]+)/.exec(keys)?.[1].trim().replace(/^\{([\s\S]*)\}$/, "$1") ?? "");
+        const subcaptions = subcaptionItems(/(?:^|,)\s*subcaption\s*=\s*(\{(?:[^{}]|\{[^{}]*\})*\})/.exec(keys)?.[1] ?? "") ?? [];
         files.forEach((file, index) => {
           const letter = String.fromCharCode(97 + index), subcaption = subcaptions[index];
           found.set(`${name}[${index + 1}]`, `${prefix[1]} part (${letter}): ${subcaption || file}`);
@@ -54,18 +56,6 @@ export function documentLabels(source: string): LabelEntry[] {
   return [...found].map(([name, detail]) => ({ name, detail }));
 }
 
-/** A comma-separated key value split at top-level commas, with the braces around an item removed. */
-function splitList(value: string): string[] {
-  const items: string[] = []; let depth = 0, item = "";
-  for (const char of value) {
-    if (char === "," && depth === 0) { items.push(item); item = ""; continue; }
-    if (char === "{") depth++; else if (char === "}") depth--;
-    item += char;
-  }
-  items.push(item);
-  return items.map(entry => entry.trim().replace(/^\{([\s\S]*)\}$/, "$1").trim());
-}
-
 export const citeCommands = "cite|citep|citet|citeauthor|citeyear|parencite|textcite|autocite|footcite|smartcite|supercite|nocite";
 export const refCommands = "myref|ref|eqref|pageref|autoref|cref|Cref|vref";
 
@@ -77,9 +67,7 @@ export function nameArgument(before: string): { kind: "citation" | "label"; type
   return { kind: new RegExp(`^(?:${citeCommands})$`).test(found[1]) ? "citation" : "label", typed, start: before.length - typed.length };
 }
 
-export type FileKind = "figure" | "plot" | "table";
-const fileFolders: Record<FileKind, string> = { figure: "graphics", plot: "plots", table: "tables" };
-const imageExtensions = /\.(?:png|jpe?g|pdf|svg|eps|gif|tiff?|webp)$/i;
+export type { FileKind };
 
 /** Which file the cursor is choosing inside `\myfigure{`, `\myplot{` or `\mytable{`, with the part typed so far and where it starts. */
 export function fileArgument(before: string): { kind: FileKind; typed: string; start: number } | null {
@@ -89,10 +77,20 @@ export function fileArgument(before: string): { kind: FileKind; typed: string; s
   return { kind: found[1].slice(2) as FileKind, typed, start: before.length - typed.length };
 }
 
-/** The files a figure, plot or table can name: those in graphics/, plots/ or tables/, written relative to that folder, minus any already in the list. */
-export function fileChoices(kind: FileKind, projectFiles: readonly string[], listed: readonly string[] = []): string[] {
-  const folder = `${fileFolders[kind]}/`;
-  const accepts = (name: string) => kind === "figure" ? imageExtensions.test(name) : name.endsWith(".tex");
-  return projectFiles.filter(path => path.startsWith(folder) && !path.split("/").some(part => part.startsWith(".")) && accepts(path))
-    .map(path => path.slice(folder.length)).filter(name => !listed.includes(name)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+export interface FileChoice { name: string; detail?: string }
+
+/**
+ * The files a figure, plot or table can name, minus any already in the list. A file in a subfolder is offered by its bare
+ * name, with its folder as the detail, when no other file answers to that name; otherwise by its path.
+ */
+export function fileChoices(kind: FileKind, projectFiles: readonly string[], listed: readonly string[] = []): FileChoice[] {
+  const { names } = folderIndex(kind, projectFiles);
+  const choices = folderFiles(kind, projectFiles).map((file): FileChoice => {
+    const slash = file.lastIndexOf("/");
+    if (slash < 0) return { name: file };
+    const base = file.slice(slash + 1), found = names.get(base);
+    if (found?.length === 1) return { name: base, detail: `In the folder ${file.slice(0, slash)}.` };
+    return { name: file, detail: names.has(base) ? "The name is used in several folders." : "A file of the same name is in the folder itself." };
+  });
+  return choices.filter(choice => !listed.includes(choice.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

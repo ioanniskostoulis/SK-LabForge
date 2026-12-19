@@ -74,6 +74,18 @@ test("citations and files are found anywhere in their name, the earliest match f
   setCitationSource(null);
 });
 
+test("files are offered by bare name with their folder, and the lists open right after the brace and each comma", async () => {
+  const { setProjectFileNames, opensListAfter } = await import("../../source/app/latex-editor");
+  setProjectFileNames(["graphics/setup/photo.png", "graphics/a/dup.png", "graphics/b/dup.png", "plots/uv/absorbance.tex"]);
+  const figures = completeLatex("\\myfigure{");
+  assert.deepEqual(figures?.items.map(item => [item.label, item.detail]), [["a/dup.png", "The name is used in several folders."], ["b/dup.png", "The name is used in several folders."], ["photo.png", "In the folder setup."]]);
+  assert.deepEqual(completeLatex("\\myplot{abs")?.items.map(item => item.label), ["absorbance.tex"]);
+  assert.deepEqual(completeLatex("\\myfigure{photo.png, ")?.items.map(item => item.label), ["a/dup.png", "b/dup.png"]);
+  for (const before of ["\\myfigure{", "\\myfigure{a.png, ", "\\myfigure{a.png,", "\\myref{", "\\cite{a, ", "\\myfigure["]) assert.ok(opensListAfter(before), before);
+  for (const before of ["\\myfigure{a", "\\myfigure{a.png} ", "% \\myfigure{", "text {", "\\myfigure[caption={a, "]) assert.ok(!opensListAfter(before), before);
+  setProjectFileNames([]);
+});
+
 test("editor text round-trips Unicode, tabs and trailing newlines unchanged", () => {
   const text = "\\setdoclanguage{greek}\nΚαλημέρα κόσμε — ∑ αβγ\n\tindented\n\n% end\n";
   assert.equal(EditorState.create({ doc: text }).doc.toString(), text);
@@ -145,4 +157,17 @@ test("folding reads a % after \\\\ as a comment", async () => {
   assert.deepEqual(latexFoldRange(state, 0), { from: state.doc.line(1).to, to: state.doc.line(4).to });
   const escapedState = EditorState.create({ doc: "\\begin{itemize}\na \\%\\end{itemize}\nb\n\\end{itemize}" });
   assert.deepEqual(latexFoldRange(escapedState, 0), null);
+});
+
+test("choosing the subcaption key inserts one empty braced item for each listed file, with the caret in the first", () => {
+  const find = (text: string, position = text.length) => completeLatex(text, position)!.items.find(item => item.label === "subcaption")!;
+  const typed = "\\myfigure[caption=x, subcap";
+  assert.equal(find(typed).insert, "subcaption={{}, {}}");
+  assert.equal(find(typed).caret, "subcaption={{".length);
+  const after = "\\myfigure[subcap]{a.png, b.png, c.png}";
+  assert.equal(find(after, 15).insert, "subcaption={{}, {}, {}}");
+  assert.equal(find("\\myplot[subcap]{one}", 12).insert, "subcaption={{}, {}}");
+  assert.equal(find("\\myfigure[caption={a, b}, subcap, width=0.5]{a.png, b.png, c.png, d.png}", 28).insert, "subcaption={{}, {}, {}, {}}");
+  assert.equal(completeLatex("\\myfigure[subcap", 16)!.items.find(item => item.label === "width"), undefined);
+  assert.equal(completeLatex("\\myfigure[wid")!.items.find(item => item.label === "width")!.insert, "width=");
 });

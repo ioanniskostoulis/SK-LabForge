@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EditorState } from "@codemirror/state";
-import { afterNominativeArticle, commandAt, findFrameworkCommand, frameworkCommands, frameworkKeys, keysContext, latexHelp, refSnippet } from "../../source/app/framework-commands";
+import { keyTip, afterNominativeArticle, commandAt, findFrameworkCommand, frameworkCommands, frameworkKeys, keysContext, latexHelp, refSnippet } from "../../source/app/framework-commands";
 import { completeLatex } from "../../source/app/latex-editor";
 
 /** The completions at the end of `doc`, as the editor's registry gives them. */
@@ -53,6 +53,7 @@ test("completion offers framework commands first and key names inside brackets",
   assert.equal(keys.from, "\\myfigure[".length);
   assert.ok(!complete("\\myfigure[caption=x, ")!.options.some(option => option.label === "caption"));
   assert.deepEqual(complete("\\myplot[place=w")!.options.map(option => option.label), ["wrap", "wrap-left"]);
+  assert.deepEqual(complete("\\myplot[place=sp")!.options.map(option => option.label), ["span", "span-top", "span-bottom"]);
   assert.equal(complete("\\mylineskip[x"), null);
   assert.equal(keysContext("\\myfigure[caption={a, b}, wi")?.typed, "wi");
 });
@@ -87,4 +88,19 @@ test("\\mytable is offered before \\mytableofcontents, which takes a depth", () 
   assert.ok(names.indexOf("mytable") >= 0 && names.indexOf("mytable") < names.indexOf("mytableofcontents"), names.join(" "));
   assert.deepEqual(frameworkKeys.depth.values, ["1", "2", "3"]);
   assert.deepEqual(findFrameworkCommand("mytableofcontents")?.keys, ["depth"]);
+});
+
+test("a key tip is one short line: what it is, its values and its default", () => {
+  assert.equal(keyTip(frameworkKeys.place), "Where the block goes: top, bottom, span, span-top, span-bottom, wrap, wrap-left. Default: here.");
+  assert.equal(keyTip(frameworkKeys.depth), "Heading levels in the table of contents: 1, 2, 3. Default: 3.");
+  assert.equal(keyTip(frameworkKeys.width), "A length such as 8cm, or a fraction of the column such as 0.5; with several files, the width of each. Default: the column width.");
+  for (const key of Object.values(frameworkKeys)) {
+    assert.ok(key.default, `${key.name} has a default`);
+    assert.doesNotMatch(keyTip(key), /\u00b7|\.\./, key.name);
+    assert.ok(!(key.values ?? []).some(value => key.accepted?.includes(value)), `${key.name} offers no hidden value`);
+  }
+  // The same line is the hover card's, the completion's and the Terminal's.
+  assert.equal(complete("\\myfigure[pla")!.options[0].detail, keyTip(frameworkKeys.place));
+  const rows = latexHelp("\\myfigure")!.flatMap(line => typeof line !== "string" && line.type === "usage" ? [line] : []);
+  assert.equal(rows.find(row => row.label === "place")?.comment, keyTip(frameworkKeys.place));
 });

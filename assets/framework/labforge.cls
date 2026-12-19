@@ -21,6 +21,8 @@
 %   \myplot    [label=, caption=, width=, height=, place=]{file in plots/}
 %            several files, comma-separated, are set side by side
 %   \mytable   [label=, caption=, width=, spread=, place=]{file in tables/}
+%            A file in a subfolder is written with its folder (setup/photo.png)
+%            or by its bare name (photo.png) when no other subfolder has it.
 %   \myformula [label=, place=]{math}        each top-level row numbered
 %   \myequation[place=]{math}                unnumbered
 %   \myreaction[label=, place=]{chemistry}   numbered R1, R2, ...
@@ -31,11 +33,14 @@
 %
 %   label    reference name; graphics, plots and tables default to the file name
 %   caption  caption text; a figure, plot or table without one has no number
-%   subcaption  for several files, one text each: (a) text, (b) text
+%   subcaption  for several files, each text in braces: subcaption={{Before}, {After}}
+%            gives (a) Before, (b) After; {} shows only the letter
 %   width    a length (8cm) or a fraction of the column (0.5)
 %   height   a length
 %   place    top or bottom of a column, whole, with the text going on around it;
-%            span, across all columns; wrap or wrap-left, beside the text.
+%            span, across all columns; span-top or span-bottom, across all
+%            columns at the top or foot of a page; wrap or wrap-left, beside
+%            the text.
 %            Without it, the block stands where it is written
 %   caption-align  justify, center, left or right, for this caption only
 %   caption-width  width of this caption only: a length, or a fraction of the column
@@ -471,6 +476,42 @@
 \ExplSyntaxOff
 \IfFileExists{.settings.tex}{\input{.settings.tex}}{\IfFileExists{settings.tex}{\input{settings.tex}}{}}
 \ExplSyntaxOn
+
+% Bare file names. \myfigure{photo.png} finds graphics/setup/photo.png, and
+% \myplot and \mytable do the same in plots/ and tables/. TeX cannot list a
+% folder, so LabForge writes .labforge-files.tex before each build: one
+% \lfindex{folder}{name}{path} for every name of a file in a subfolder, and
+% \lfindexdup{folder}{name}{paths} when two subfolders share it. A name written
+% with a folder is used as written, and so is one that a file in the folder
+% itself has. Without the index file nothing changes.
+\cs_new_protected:Npn \lfindex #1#2#3 { \cs_gset_nopar:cpn { lf@idx@#1@#2 } {#3} }
+\cs_new_protected:Npn \lfindexdup #1#2#3 { \cs_gset_nopar:cpn { lf@dup@#1@#2 } {#3} }
+\ExplSyntaxOff
+\IfFileExists{.labforge-files.tex}{\input{.labforge-files.tex}}{}
+\ExplSyntaxOn
+\tl_new:N \l_lf_found_tl
+\msg_new:nnn { labforge } { ambiguous-file }
+  { The~name~#2~matches~several~files~in~#1/:~#3.~Write~the~folder,~as~in~#1/<folder>/#2.~The~first~is~used. }
+% The path to use for the name #2 in folder #1, in \l_lf_found_tl.
+\cs_new_protected:Npn \lf_resolve:nn #1#2
+  {
+    \tl_set:Nn \l_lf_found_tl {#2}
+    \tl_if_in:nnF {#2} { / }
+      {
+        \cs_if_exist:cT { lf@idx@#1@#2 }
+          {
+            \tl_set_eq:Nc \l_lf_found_tl { lf@idx@#1@#2 }
+            \cs_if_exist:cT { lf@dup@#1@#2 }
+              {
+                \cs_if_exist:cF { lf@warned@#1@#2 }
+                  {
+                    \cs_gset_nopar:cpn { lf@warned@#1@#2 } { }
+                    \use:e { \exp_not:N \msg_warning:nnnnn { labforge } { ambiguous-file } { \exp_not:n {#1} } { \exp_not:n {#2} } { \exp_not:v { lf@dup@#1@#2 } } }
+                  }
+              }
+          }
+      }
+  }
 \bool_if:NF \l_lf_preset_found_bool
   {
     \ClassError { labforge } { Unknown~preset~"\lf@preset" }
@@ -899,7 +940,7 @@
     caption-align .choices:nn = { justify, center, left, right } { \tl_gset_eq:NN \g_lf_calign_tl \l_keys_choice_tl },
     caption-width .tl_gset:N  = \g_lf_cwidth_tl,
     hyphenate     .choices:nn = { true, false } { \tl_gset_eq:NN \g_lf_hyphenate_tl \l_keys_choice_tl },
-    place   .choices:nn = { here, top, bottom, span, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
+    place   .choices:nn = { here, top, bottom, span, span-top, span-bottom, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
   }
 
 \msg_new:nnn { labforge } { unused-key }
@@ -1017,6 +1058,8 @@
         { span }      { \lf_span:n {#1} }
         { top }       { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
         { bottom }    { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
+        { span-top }    { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
+        { span-bottom } { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
         { float }     { \msg_warning:nnV { labforge } { no-aside } \g_lf_place_tl \lf_inline:n {#1} }
         { wrap }      { \msg_warning:nnV { labforge } { no-wrap } \g_lf_place_tl #1 }
         { wrap-left } { \msg_warning:nnV { labforge } { no-wrap } \g_lf_place_tl #1 }
@@ -1035,9 +1078,23 @@
       {
         { top }    { \lf_aside:nn { top } {#1} }
         { bottom } { \lf_aside:nn { bottom } {#1} }
+        { span-top }    { \lf_span_block:nn { top } {#1} }
+        { span-bottom } { \lf_span_block:nn { bottom } {#1} }
         { float }  { \msg_warning:nn { labforge } { old-float } \lf_aside:nn { bottom } {#1} }
       }
       { \lf_place:n {#1} }
+  }
+% span-top and span-bottom: across all columns at the top or foot of a page. In
+% one column that is the page's own top or foot, like top and bottom.
+\cs_new_protected:Npn \lf_span_block:nn #1#2   % top or bottom, the block
+  {
+    \bool_if:NTF \g_lf_in_columns_bool
+      {
+        \bool_if:NTF \g_lf_aside_patched_bool
+          { \lf_span_try:nn {#1} {#2} }
+          { \lf_span:n {#2} }
+      }
+      { \lf_aside:nn {#1} {#2} }
   }
 
 
@@ -1236,9 +1293,13 @@
 \cs_new:Npn \lf_aside_lines:n #1
   { \fp_eval:n { ceil ( \dim_to_fp:n { #1 + \lf_unit_min: } / \dim_to_fp:n { \g_lf_line_dim } - 0.0001 ) } }
 
-% Sets code #1 in box number \g_lf_aside_int. What the block changes for the
-% text around it (the space after it, the heading before it) is put back.
+% Sets code #3 in box number \g_lf_<#1>_int, as wide as #2: a column for a block
+% set aside (aside), the text width for one across the columns (span). What
+% the block changes for the text around it (the space after it, the heading
+% before it) is put back.
 \cs_new_protected:Npn \lf_aside_set:n #1
+  { \lf_block_set:nnn { aside } { \columnwidth } {#1} }
+\cs_new_protected:Npn \lf_block_set:nnn #1#2#3
   {
     \group_begin:
       \clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
@@ -1247,17 +1308,18 @@
         { \int_set_eq:cc { l_lf_aside_##1_int } { g_lf_##1_int } }
       \int_gzero:N \g_lf_wrap_lines_int
       \bool_gset_true:N \g_lf_aside_bool
-      \box_gclear_new:c { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
-      \vbox_gset:cn { g_lf_aside_ \int_use:N \g_lf_aside_int _box }
+      \box_gclear_new:c { g_lf_ #1 _ \int_use:c { g_lf_ #1 _int } _box }
+      \vbox_gset:cn { g_lf_ #1 _ \int_use:c { g_lf_ #1 _int } _box }
         {
           \tex_boxmaxdepth:D = \@maxdepth
-          \hsize = \columnwidth
+          \hsize = #2
           \linewidth = \hsize
+          \columnwidth = \hsize
           \leftskip = \c_zero_skip
           \rightskip = \c_zero_skip
           \tex_parshape:D = 0 ~
           \everypar { }
-          #1
+          #3
         }
       \bool_gset_false:N \g_lf_aside_bool
       \clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
@@ -1519,6 +1581,7 @@
       \splittopskip \topskip
       \splitmaxdepth \@maxdepth
       \dimen@ \@colroom
+      \lf@span@cut
       \divide \skip \footins \col@number
       \ifvoid \footins \else \leave@mult@footins \fi
       \setbox \l_lf_aside_page_box \copy \@cclv
@@ -1588,6 +1651,7 @@
         \tex_prevdepth:D = \c_zero_dim
         \bool_gset_true:N \g_lf_aside_end_bool
       }
+    \lf_span_flush:
     % The text after the columns is a line away from a block at their foot.
     \bool_if:NT \g_lf_aside_end_bool
       {
@@ -1643,9 +1707,17 @@
 \lf@aside@patch{\multi@column@out}{\setbox\count@\vsplit\@cclv to\dimen@}{\lf@aside@split\count@\@cclv{}}
 \lf@aside@patch{\multi@column@out}{\setbox\mult@rightbox\vsplit\@cclv to\dimen@}{\lf@aside@last\mult@rightbox\@cclv}
 \lf@aside@patch{\multi@column@out}{\set@mult@vsize\global}{\set@mult@vsize\global\lf@aside@page}
+\lf@aside@patch{\multi@column@out}{\dimen@\@colroom}{\dimen@\@colroom\lf@span@cut}
 \iflf@aside@patched
     \let\lf@aside@output@multicol\multi@column@out
     \def\multi@column@out{\lf@aside@output}
+\fi
+% Blocks across the columns are added to a page where multicol puts it together.
+\iflf@aside@patched
+    \let\lf@span@output@next\multi@column@out
+    \def\multi@column@out{\lf@span@output}
+    \let\lf@span@sofar\page@sofar
+    \def\page@sofar{\lf@span@top\lf@span@sofar\lf@span@bottom}
 \fi
 \lf@aside@patch{\balance@columns}{\loop}{\lf@aside@balance\loop\lf@aside@again}
 \lf@aside@patch{\balance@columns}{\global\setbox\count@\vsplit\mult@grightbox to\dimen@}{\lf@aside@split\count@\mult@grightbox\global}
@@ -1659,6 +1731,260 @@
 \else
   \msg_warning:nn { labforge } { aside-multicol }
 \fi
+
+
+% ========================================
+% BLOCKS ACROSS THE COLUMNS AT THE TOP OR FOOT OF A PAGE
+% ========================================
+% place=span-top and place=span-bottom set a block in a box as wide as the
+% text and leave a mark in the text. When multicol cuts a page into columns,
+% every column is cut shorter by the blocks of the page and the blocks stand
+% above or below the columns. A block at the top goes on the first page after
+% the one its mark is on, like figure* in two columns; one at the foot goes on
+% the page of its mark when its text still fits there with it, else on the
+% next. Blocks of the same place stack in the order they are written in, while
+% the columns keep three lines. A page's marks are found by cutting a copy of
+% it, so a page that needs more than one block settles in one run. The blocks
+% that no page took when the columns end are set after them.
+\int_new:N  \g_lf_span_int             % blocks set aside
+\int_new:N  \g_lf_span_seen_int        % the last block whose mark is on a page already made
+\int_new:N  \g_lf_span_left_int        % blocks not placed
+\int_new:N  \g_lf_span_tmp_int
+\int_new:N  \l_lf_span_m_int           % the last mark on the page being made
+\int_new:N  \l_lf_span_next_int
+\bool_new:N \l_lf_span_on_bool         % the page being made takes blocks
+\bool_new:N \l_lf_span_halt_bool
+\bool_new:N \l_lf_span_stop_top_bool
+\bool_new:N \l_lf_span_stop_bottom_bool
+\dim_new:N  \l_lf_span_plan_dim        % their height on this page
+\dim_new:N  \l_lf_span_limit_dim
+\clist_new:N \l_lf_span_top_clist
+\clist_new:N \l_lf_span_bottom_clist
+\newmarks \lf@span@marks
+
+\cs_new:Npn \lf_span_ht:n #1   { \use:c { g_lf_span_ht_ \int_eval:n {#1} _tl } }
+\cs_new:Npn \lf_span_kind:n #1 { \use:c { g_lf_span_kind_ \int_eval:n {#1} _tl } }
+
+% A block in a box, in whole lines; too tall for a page, it is set where written.
+\cs_new_protected:Npn \lf_span_try:nn #1#2   % top or bottom, the block
+  {
+    \clist_map_inline:nn { c@figure, c@table, g_lf_table_int, g_lf_unit_int }
+      { \tl_set:ce { l_lf_aside_##1_tl } { \int_use:c {##1} } }
+    \int_gincr:N \g_lf_span_int
+    \lf_block_set:nnn { span } { \full@width } {#2}
+    \dim_set:Nn \l_lf_aside_dim { \box_ht:c { g_lf_span_ \int_use:N \g_lf_span_int _box } }
+    \dim_set:Nn \l_lf_aside_dim { \lf_aside_lines:n { \l_lf_aside_dim } \g_lf_line_dim }
+    \dim_compare:nNnTF { \l_lf_aside_dim } > { \@colht - 3 \g_lf_line_dim }
+      {
+        \msg_warning:nnn { labforge } { aside-tall } { span-#1 }
+        \box_gclear:c { g_lf_span_ \int_use:N \g_lf_span_int _box }
+        \int_gdecr:N \g_lf_span_int
+        \clist_map_inline:nn { c@figure, c@table, g_lf_table_int, g_lf_unit_int }
+          { \int_gset:cn {##1} { \use:c { l_lf_aside_##1_tl } } }
+        \lf_span:n {#2}
+      }
+      { \lf_span_store:n {#1} }
+  }
+\cs_new_protected:Npn \lf_span_store:n #1
+  {
+    \tl_gclear_new:c { g_lf_span_ht_ \int_use:N \g_lf_span_int _tl }
+    \tl_gset:ce { g_lf_span_ht_ \int_use:N \g_lf_span_int _tl } { \dim_use:N \l_lf_aside_dim }
+    \tl_gclear_new:c { g_lf_span_kind_ \int_use:N \g_lf_span_int _tl }
+    \tl_gset:cn { g_lf_span_kind_ \int_use:N \g_lf_span_int _tl } {#1}
+    \bool_if_exist:cF { g_lf_span_done_ \int_use:N \g_lf_span_int _bool }
+      { \bool_new:c { g_lf_span_done_ \int_use:N \g_lf_span_int _bool } }
+    \bool_gset_false:c { g_lf_span_done_ \int_use:N \g_lf_span_int _bool }
+    \int_gincr:N \g_lf_span_left_int
+    \@bsphack
+    \tex_marks:D \lf@span@marks { \int_use:N \g_lf_span_int }
+    \mode_if_vertical:T { \bool_if:NT \g_lf_after_heading_bool { \nobreak } }
+    \@esphack
+  }
+
+% Block #2 in its whole lines. At the top its first ink is level with the
+% capitals of the first line of text; at the foot it ends on the last baseline.
+\cs_new_protected:Npn \lf_span_put:nn #1#2   % top or bottom, the block
+  {
+    \vbox_to_ht:nn { \lf_span_ht:n {#2} }
+      {
+        \str_if_eq:nnTF {#1} { top }
+          { \skip_vertical:n { \topskip - \fontcharht \font `X } }
+          { \vfil }
+        \box_set_eq:Nc \l_lf_aside_try_box { g_lf_span_ \int_eval:n {#2} _box }
+        \box_set_dp:Nn \l_lf_aside_try_box { \c_zero_dim }
+        \box_use_drop:N \l_lf_aside_try_box
+        \str_if_eq:nnT {#1} { top } { \vss }
+      }
+  }
+\cs_new_protected:Npn \lf_span_done:n #1
+  {
+    \bool_gset_true:c { g_lf_span_done_ \int_eval:n {#1} _bool }
+    \box_gclear:c { g_lf_span_ \int_eval:n {#1} _box }
+    \int_gdecr:N \g_lf_span_left_int
+  }
+
+% Every column of this page is cut shorter by the blocks it takes.
+\cs_new_protected:Npn \lf@span@cut
+  { \advance \dimen@ - \l_lf_span_plan_dim }
+
+% The last mark of a block on the page when its columns are cut with the
+% blocks' room taken off: a copy of the page is split the way multicol will.
+\cs_new_protected:Npn \lf_span_sim:
+  {
+    \int_gset_eq:NN \g_lf_span_tmp_int \g_lf_span_seen_int
+    \group_begin:
+      \splittopskip \topskip
+      \splitmaxdepth \@maxdepth
+      \dimen@ \@colroom
+      \lf@span@cut
+      \divide \skip \footins \col@number
+      \ifvoid \footins \else \leave@mult@footins \fi
+      \setbox \l_lf_aside_page_box \copy \@cclv
+      \int_step_inline:nn { \col@number }
+        {
+          \setbox \l_lf_aside_column_box \vsplit \l_lf_aside_page_box to \dimen@
+          \tl_set:Ne \l_tmpa_tl { \tex_splitbotmarks:D \lf@span@marks }
+          \tl_if_empty:NF \l_tmpa_tl
+            { \int_gset:Nn \g_lf_span_tmp_int { \int_max:nn { \g_lf_span_tmp_int } { \l_tmpa_tl } } }
+        }
+    \group_end:
+    \int_set_eq:NN \l_lf_span_m_int \g_lf_span_tmp_int
+  }
+
+% Blocks whose marks were on a page already made go on this one, in order,
+% while the columns keep their three lines; the first that does not fit holds
+% back the rest of its place.
+\cs_new_protected:Npn \lf_span_take:n #1
+  {
+    \bool_if:cF { g_lf_span_done_ \int_eval:n {#1} _bool }
+      {
+        \str_if_eq:eeTF { \lf_span_kind:n {#1} } { top }
+          { \lf_span_take:nNN {#1} \l_lf_span_top_clist \l_lf_span_stop_top_bool }
+          { \lf_span_take:nNN {#1} \l_lf_span_bottom_clist \l_lf_span_stop_bottom_bool }
+      }
+  }
+\cs_new_protected:Npn \lf_span_take:nNN #1#2#3
+  {
+    \bool_if:NF #3
+      {
+        \dim_compare:nNnTF { \l_lf_span_plan_dim + \lf_span_ht:n {#1} } > { \l_lf_span_limit_dim }
+          { \bool_set_true:N #3 }
+          {
+            \clist_put_right:Nn #2 {#1}
+            \dim_add:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+          }
+      }
+  }
+
+% A block at the foot whose mark is on this page goes here when the page's
+% text, cut shorter by it, still has the mark.
+\cs_new_protected:Npn \lf_span_try_foot:n #1
+  {
+    \bool_if:cF { g_lf_span_done_ \int_eval:n {#1} _bool }
+      {
+        \str_if_eq:eeT { \lf_span_kind:n {#1} } { bottom }
+          {
+            \dim_compare:nNnTF { \l_lf_span_plan_dim + \lf_span_ht:n {#1} } > { \l_lf_span_limit_dim }
+              { \bool_set_true:N \l_lf_span_halt_bool }
+              {
+                \dim_add:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+                \lf_span_sim:
+                \int_compare:nNnTF { \l_lf_span_m_int } < {#1}
+                  {
+                    \dim_sub:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+                    \bool_set_true:N \l_lf_span_halt_bool
+                    \lf_span_sim:
+                  }
+                  { \clist_put_right:Ne \l_lf_span_bottom_clist { \int_eval:n {#1} } }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \lf_span_plan:
+  {
+    \bool_set_true:N \l_lf_span_on_bool
+    \dim_set:Nn \l_lf_span_limit_dim { \@colroom - 3 \g_lf_line_dim }
+    \bool_set_false:N \l_lf_span_stop_top_bool
+    \bool_set_false:N \l_lf_span_stop_bottom_bool
+    \int_step_inline:nn { \g_lf_span_seen_int } { \lf_span_take:n {##1} }
+    \lf_span_sim:
+    \bool_set_eq:NN \l_lf_span_halt_bool \l_lf_span_stop_bottom_bool
+    \int_set:Nn \l_lf_span_next_int { \g_lf_span_seen_int + 1 }
+    \bool_until_do:nn
+      { \l_lf_span_halt_bool || \int_compare_p:nNn { \l_lf_span_next_int } > { \l_lf_span_m_int } }
+      {
+        \lf_span_try_foot:n { \l_lf_span_next_int }
+        \int_incr:N \l_lf_span_next_int
+      }
+  }
+
+% The output routine: what the page takes is planned before multicol cuts it.
+% Pages that end for a column break or the end of the columns take nothing.
+\cs_new_protected:Npn \lf@span@output
+  {
+    \bool_set_false:N \l_lf_span_on_bool
+    \dim_zero:N \l_lf_span_plan_dim
+    \clist_clear:N \l_lf_span_top_clist
+    \clist_clear:N \l_lf_span_bottom_clist
+    \bool_lazy_and:nnT
+      { \int_compare_p:nNn { \g_lf_span_left_int } > { 0 } }
+      { \int_compare_p:nNn { \outputpenalty } > { -10000 } }
+      { \lf_span_plan: }
+    \lf@span@output@next
+  }
+
+% Where multicol puts the columns on the page.
+\cs_new_protected:Npn \lf@span@top
+  {
+    \bool_if:NT \l_lf_span_on_bool
+      {
+        \clist_map_inline:Nn \l_lf_span_top_clist
+          {
+            \nointerlineskip
+            \box_move_right:nn { \multicol@leftmargin } { \lf_span_put:nn { top } {##1} }
+            \lf_span_done:n {##1}
+          }
+        \int_gset:Nn \g_lf_span_seen_int { \int_max:nn { \g_lf_span_seen_int } { \l_lf_span_m_int } }
+      }
+  }
+\cs_new_protected:Npn \lf@span@bottom
+  {
+    \bool_if:NT \l_lf_span_on_bool
+      {
+        \clist_if_empty:NF \l_lf_span_bottom_clist
+          {
+            \nointerlineskip
+            \vfill
+            \clist_map_inline:Nn \l_lf_span_bottom_clist
+              {
+                \nointerlineskip
+                \box_move_right:nn { \multicol@leftmargin } { \lf_span_put:nn { bottom } {##1} }
+                \lf_span_done:n {##1}
+              }
+          }
+      }
+  }
+
+% Blocks that no page took before the columns ended.
+\cs_new_protected:Npn \lf_span_flush:
+  {
+    \int_compare:nNnT { \g_lf_span_left_int } > { 0 }
+      {
+        \int_step_inline:nn { \g_lf_span_int }
+          {
+            \bool_if:cF { g_lf_span_done_ ##1 _bool }
+              {
+                \par
+                \nointerlineskip
+                \lf_span_put:nn { bottom } {##1}
+                \lf_span_done:n {##1}
+                \tex_prevdepth:D = \c_zero_dim
+                \bool_gset_true:N \g_lf_aside_end_bool
+              }
+          }
+      }
+  }
 
 
 % ========================================
@@ -2127,17 +2453,23 @@
               { \dim_zero:N \l_tmpa_dim }
             \pgfplotsset { width = \dim_eval:n { \l_lf_width_dim - \l_tmpa_dim } }
             \tl_if_blank:VF \g_lf_height_tl { \pgfplotsset { height = \g_lf_height_tl } }
-            \input { plots/#2 }
+            \lf_resolve:nn { plots } {#2}
+            \use:e { \exp_not:N \input { plots/ \l_lf_found_tl } }
           }
           {
-            \tl_if_blank:VTF \g_lf_height_tl
-              { \includegraphics [ width = \l_lf_width_dim ] {#2} }
-              {
-                \tl_if_blank:VTF \g_lf_width_tl
-                  { \includegraphics [ height = \g_lf_height_tl ] {#2} }
-                  { \includegraphics [ width = \l_lf_width_dim, height = \g_lf_height_tl ] {#2} }
-              }
+            \lf_resolve:nn { graphics } {#2}
+            \exp_args:NV \lf_graphic:n \l_lf_found_tl
           }
+      }
+  }
+\cs_new_protected:Npn \lf_graphic:n #1
+  {
+    \tl_if_blank:VTF \g_lf_height_tl
+      { \includegraphics [ width = \l_lf_width_dim ] {#1} }
+      {
+        \tl_if_blank:VTF \g_lf_width_tl
+          { \includegraphics [ height = \g_lf_height_tl ] {#1} }
+          { \includegraphics [ width = \l_lf_width_dim, height = \g_lf_height_tl ] {#1} }
       }
   }
 
@@ -2361,7 +2693,6 @@
 % without subcaption there are no letters and no line for them. With
 % label=x and a caption, the parts are x[1], x[2], ...: "Figure 3b".
 \seq_new:N \l_lf_side_files_seq
-\seq_new:N \l_lf_side_subcaption_seq
 \int_new:N \l_lf_side_count_int
 \dim_new:N \l_lf_side_gap_dim
 \dim_new:N \l_lf_side_dim
@@ -2375,27 +2706,73 @@
 \msg_new:nnn { labforge } { row-wide }
   { The~#1~images~in~this~row~are~wider~than~the~line~together,~so~they~are~scaled~to~fit. }
 \msg_new:nnn { labforge } { subcaption-count }
-  { \iow_char:N \\#1~has~#2~subcaptions~for~#3~files;~the~extra~ones~are~ignored. }
+  { \iow_char:N \\#1~has~#2~subcaptions~for~#3~files;~the~extra~ones~are~ignored,~and~a~missing~one~shows~only~its~letter. }
 \msg_new:nnn { labforge } { subcaption-one }
   { \iow_char:N \\#1~shows~one~file,~so~subcaption~is~ignored. }
+\msg_new:nnn { labforge } { subcaption-form }
+  {
+    \iow_char:N \\#1:~subcaption~needs~each~text~in~braces:~
+    subcaption=\iow_char:N \{\iow_char:N \{Before\iow_char:N \},~\iow_char:N \{After\iow_char:N \}\iow_char:N \}.
+  }
+
+% The subcaptions are only accepted as {{Before}, {After}}: each text in its
+% own braces, separated by commas. \lf_subcaption_parse: fills
+% \l_lf_side_subcaption_seq with the texts and sets \l_lf_subcaption_bad_bool
+% when the value has any other form (the seq is then empty).
+\seq_new:N  \l_lf_side_subcaption_seq
+\tl_new:N   \l_lf_subcaption_item_tl
+\bool_new:N \l_lf_subcaption_bad_bool
+\cs_new_protected:Npn \lf_subcaption_parse:
+  {
+    \seq_clear:N \l_lf_side_subcaption_seq
+    \bool_set_false:N \l_lf_subcaption_bad_bool
+    \tl_if_blank:VF \g_lf_subcaption_tl
+      {
+        \tl_set:Nn \l_tmpa_tl { \q_mark }
+        \tl_put_right:NV \l_tmpa_tl \g_lf_subcaption_tl
+        \tl_put_right:Nn \l_tmpa_tl { , \q_stop }
+        \exp_last_unbraced:NV \lf_subcaption_next:w \l_tmpa_tl
+      }
+    \bool_if:NT \l_lf_subcaption_bad_bool { \seq_clear:N \l_lf_side_subcaption_seq }
+  }
+% Items are cut at top-level commas; \q_mark in front keeps a braced item from
+% losing its braces when it is taken as an argument.
+\cs_new_protected:Npn \lf_subcaption_next:w #1 , #2 \q_stop
+  {
+    \tl_set:Nn \l_lf_subcaption_item_tl {#1}
+    \tl_remove_once:Nn \l_lf_subcaption_item_tl { \q_mark }
+    \tl_trim_spaces:N \l_lf_subcaption_item_tl
+    \bool_lazy_and:nnTF
+      { ! \tl_if_empty_p:N \l_lf_subcaption_item_tl }
+      { \tl_if_head_is_group_p:V \l_lf_subcaption_item_tl && \int_compare_p:nNn { \tl_count:N \l_lf_subcaption_item_tl } = { 1 } }
+      { \exp_last_unbraced:NV \lf_subcaption_put:n \l_lf_subcaption_item_tl }
+      { \bool_set_true:N \l_lf_subcaption_bad_bool }
+    \tl_if_empty:nF {#2} { \lf_subcaption_next:w \q_mark #2 \q_stop }
+  }
+\cs_new_protected:Npn \lf_subcaption_put:n #1 { \seq_put_right:Nn \l_lf_side_subcaption_seq {#1} }
+\cs_generate_variant:Nn \tl_if_head_is_group_p:n { V }
 
 % #1 command name, #2 files
 \cs_new_protected:Npn \lf_check_subcaption:nn #1#2
   {
     \tl_if_blank:VF \g_lf_subcaption_tl
       {
-        \int_compare:nNnTF { \clist_count:n {#2} } = { 1 }
-          { \msg_warning:nnn { labforge } { subcaption-one } {#1} }
+        \lf_subcaption_parse:
+        \bool_if:NTF \l_lf_subcaption_bad_bool
+          { \msg_error:nnn { labforge } { subcaption-form } {#1} }
           {
-            \int_compare:nNnT { \clist_count:V \g_lf_subcaption_tl } > { \clist_count:n {#2} }
+            \int_compare:nNnTF { \clist_count:n {#2} } = { 1 }
+              { \msg_warning:nnn { labforge } { subcaption-one } {#1} }
               {
-                \msg_warning:nneee { labforge } { subcaption-count } {#1}
-                  { \clist_count:V \g_lf_subcaption_tl } { \clist_count:n {#2} }
+                \int_compare:nNnF { \seq_count:N \l_lf_side_subcaption_seq } = { \clist_count:n {#2} }
+                  {
+                    \msg_warning:nneee { labforge } { subcaption-count } {#1}
+                      { \seq_count:N \l_lf_side_subcaption_seq } { \clist_count:n {#2} }
+                  }
               }
           }
       }
   }
-\cs_generate_variant:Nn \clist_count:n { V }
 
 \cs_new_protected:Npn \lf_place_side:nn #1#2
   {
@@ -2482,7 +2859,7 @@
     \lf_caption_kind:n {#1}
     \lf_block_before:nn { \l_lf_block_space_int } { \l_lf_block_gap_int }
     \seq_set_from_clist:Nn \l_lf_side_files_seq {#2}
-    \seq_set_from_clist:NV \l_lf_side_subcaption_seq \g_lf_subcaption_tl
+    \lf_subcaption_parse:
     \int_set:Nn \l_lf_side_count_int { \seq_count:N \l_lf_side_files_seq }
     \dim_set_eq:NN \l_lf_side_gap_dim \l_lf_sub_figure_gap_dim
     % Each image is set with the width key, or an equal share of the line.
@@ -3253,9 +3630,8 @@
       \hbox_set:Nn \strutbox
         { \tex_vrule:D height 0.7 \l_lf_row_dim depth 0.3 \l_lf_row_dim width \c_zero_dim }
       \cs_set:Npn \\ { \cr \lf_header_if_needed: }
-      \IfFileExists { tables/#1 }
-        { \lf_table_file:n {#1} }
-        { \msg_error:nnn { labforge } { missing-table } {#1} }
+      \lf_resolve:nn { tables } {#1}
+      \exp_args:NV \lf_table_input:n \l_lf_found_tl
       \crcr
       \noalign { \lf_table_rule:n { 0.8pt } }
       \c_group_end_token
@@ -3270,6 +3646,12 @@
 
 \msg_new:nnn { labforge } { missing-table }
   { Table~file~tables/#1~was~not~found. }
+\cs_new_protected:Npn \lf_table_input:n #1
+  {
+    \IfFileExists { tables/#1 }
+      { \lf_table_file:n {#1} }
+      { \msg_error:nnn { labforge } { missing-table } {#1} }
+  }
 
 % Reads a table file, with labtable meaning \tablecolumns for its duration.
 \cs_new_eq:NN \lf_saved_begin:w \begin

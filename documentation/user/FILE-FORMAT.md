@@ -20,11 +20,11 @@ A LabForge report is a folder whose name ends in `.lfg`. macOS shows it as one f
 
 On Windows, the folder also holds `desktop.ini` and a `.lfgproj` file to open it by double click. They are not part of the report.
 
-Names that begin with a dot are hidden unless **View › Show hidden files** is on.
+Names that begin with a dot are hidden unless **View › Show hidden files** is on. `.labforge-files.tex` is one of them: LabForge writes it before each build so that a figure, plot or table file in a subfolder can be named without the folder, and it is not saved in the report file.
 
 ## What cannot be changed
 
-- `main.tex`, `.settings.tex`, `.labforge.cls`, `.latexmkrc`, `.labforge.json` and the folders `graphics/`, `plots/` and `tables/` cannot be renamed or removed in LabForge.
+- `main.tex`, `.settings.tex`, `.labforge-files.tex`, `.labforge.cls`, `.latexmkrc`, `.labforge.json` and the folders `graphics/`, `plots/` and `tables/` cannot be renamed or removed in LabForge.
 - `references.bib` cannot be renamed, because the class reads it by that name.
 - LabForge replaces `.labforge.cls` with its own copy when they differ, on opening and before a build. Do not edit it; set styles in `.settings.tex`.
 
