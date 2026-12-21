@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0
+
+- On forge-shell 2.8.8. Empty generator fields show **None**.
+
+
 ## 2.3.7
 
 - On forge-shell 2.8.6. The table of **Document › Insights…** looks and sorts like every other table.

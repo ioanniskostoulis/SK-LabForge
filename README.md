@@ -5,6 +5,8 @@
 
 # SK LabForge
 
+By Ioannis Kostoulis
+
 Lab reports and theses in LaTeX, without the setup pain.
 
 ## What it does
@@ -16,7 +18,7 @@ Lab reports and theses in LaTeX, without the setup pain.
 - **Plots from data:** draw plots from a spreadsheet range, a function or typed points, and refresh them when the data changes.
 - **One file per report:** keep the text, images, plots, tables and settings together in a `.lfg` report that also builds without LabForge.
 
-## Get it
+## Installation
 
 Download from the [latest release](https://github.com/ioanniskostoulis/SK-LabForge/releases/latest).
 
@@ -27,7 +29,7 @@ Download from the [latest release](https://github.com/ioanniskostoulis/SK-LabFor
 
 To build PDFs, install a TeX distribution: [MacTeX](https://tug.org/mactex/) on macOS or [MiKTeX](https://miktex.org/download) on Windows. LabForge uses its `latexmk`, `biber` and XeLaTeX or LuaLaTeX. Writing and saving work without it.
 
-## First five minutes
+## Getting started
 
 1. Start LabForge and choose **New report**.
 2. Type a heading between `\begin{document}` and `\end{document}`, such as `\mysection{Introduction}`, and a few sentences under it.
@@ -35,7 +37,7 @@ To build PDFs, install a TeX distribution: [MacTeX](https://tug.org/mactex/) on 
 4. Choose **File › Save** and give the report a name.
 5. Choose **Build PDF**, then turn on **Preview PDF** to read the result beside the text.
 
-## Learn more
+## Documentation
 
 - [User guide](documentation/user/USER-GUIDE.md)
 - [Writing guide](documentation/user/WRITING-GUIDE.md): LaTeX for lab reports and theses
@@ -46,7 +48,7 @@ To build PDFs, install a TeX distribution: [MacTeX](https://tug.org/mactex/) on 
 
 ## Credits and licence
 
-LabForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
+LabForge builds on these works, detailed in [NOTICE.md](NOTICE.md):
 
 - [forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell) provides the frame: menus, tabs, panels, Terminal, dialogs and Settings.
 - [CodeMirror](https://codemirror.net/) is the source editor.
