@@ -108,7 +108,7 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
     const group = (title: string, fields: GeneratorField[]): GeneratorGroup => ({ title, fields: fields.map(owned) });
     // A spreadsheet lists Source, Sheet, Range; a plot's custom function or points replace Sheet and Range.
     // Every empty field says what it does when empty, in one word: Auto for what the class or the data decides, None for nothing.
-    const text = (key: string, label: string, tip: string, placeholder = "", disabled = false): GeneratorField => ({ kind: "text", key, label, tip, placeholder, disabled });
+    const text = (key: string, label: string, tip: string, placeholder = "None", disabled = false): GeneratorField => ({ kind: "text", key, label, tip, placeholder, disabled });
     const check = (key: string, label: string, tip: string): GeneratorField => ({ kind: "check", key, label, tip });
     const files = sources();
     const choices: [string, string][] = files.length ? files.map(file => [file, file]) : [["", "No spreadsheets"]];
