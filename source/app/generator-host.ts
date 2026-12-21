@@ -123,7 +123,7 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
       } } } : {}) };
     const names = sheetsOf(source);
     const sheetField: GeneratorField = { kind: "select", key: "sheet", label: "Sheet", tip: "The sheet to read; Auto is the first sheet.",
-      choices: [["", "Auto"], ...names.map(name => [name, name] as [string, string])], disabled: idle || !names.length };
+      choices: [...names.map(name => [name, name] as [string, string]), ["", "Auto"]], disabled: idle || !names.length };
     const range = (tip: string) => text("range", "Range", tip, "", idle);
     const width = text("width", "Width", `A fraction of the column, such as ${numberText(0.8)}, or a length such as ${numberText(8.5)}cm; Auto is the full column.`, "Auto");
     if (kind === "table") return [

@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// Install the local Git hook used by GitHub Desktop and command-line commits.
-import { installVersionHook } from "forge-shell/scripts/version-hook";
+// Delete the local Git hook an earlier version installed, which raised the version on every commit.
+import { removeVersionHook } from "forge-shell/scripts/version-hook";
 
-installVersionHook({ marker: "# LabForge automatic patch version hook" });
+removeVersionHook({ marker: "# LabForge automatic patch version hook" });

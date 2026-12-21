@@ -6,9 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { temporaryFolder } from "./temporary-folder.mjs";
 
 const require = createRequire(import.meta.url);
 const { buildProjectPdf } = require("../../build/engine/index.cjs");
@@ -27,7 +27,7 @@ const cases = {
 };
 
 async function diagnostics(files) {
-  const root = mkdtempSync(join(tmpdir(), "labforge-diagnostics-")), temporary = mkdtempSync(join(tmpdir(), "labforge-diagnostics-tmp-"));
+  const root = temporaryFolder("labforge-diagnostics-"), temporary = temporaryFolder("labforge-diagnostics-tmp-");
   cpSync("tests/tex", root, { recursive: true });
   cpSync("assets/framework/labforge.cls", join(root, ".labforge.cls"));
   cpSync("assets/templates/report/settings.tex", join(root, ".settings.tex"));

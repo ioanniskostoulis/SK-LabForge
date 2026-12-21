@@ -6,7 +6,7 @@ import katex from "katex";
 import "katex/contrib/mhchem";
 import { redo, toggleComment, undo, selectAll } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, StringStream, type StreamParser, codeFolding, foldAll, foldGutter, foldKeymap, foldService, foldable, indentUnit, syntaxHighlighting, unfoldAll } from "@codemirror/language";
-import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus, startCompletion } from "@codemirror/autocomplete";
+import { acceptCompletion, closeBrackets, closeBracketsKeymap, completionStatus } from "@codemirror/autocomplete";
 import { CompletionRegistry, editorCompletion, type CompletionItem, type PlacedCompletion } from "forge-shell/app/editor-completion";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { createEditorCard } from "forge-shell/app/editor-card";
@@ -118,6 +118,12 @@ const environmentNames: readonly [string, string][] = [
   ["quote", "Quotation"], ["quotation", "Long quotation"], ["verbatim", "Verbatim text"],
   ["minipage", "Box with its own width"],
 ];
+/**
+ * The lists that make sense with nothing typed (files, citation keys, labels and keys) open right after the `{` or `[`
+ * that starts them and after each `, ` (the shell's `opensEmpty`); `argument` reads the one the caret is in.
+ */
+const opensArgument = (argument: (before: string) => { typed: string } | null | undefined) => ({ before }: { before: string }) =>
+  /[{\[,\s]$/.test(before) && !inComment(before) && argument(before)?.typed === "";
 const uncomment = (text: string) => text.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
 
 /** Environment names inside `\begin{…}` and `\end{…}`; `\end{` lists the environments still open first. Package names come from the open report. */
@@ -150,7 +156,7 @@ latexCompletions.register({
 
 /** The report's files for `\myfigure`, `\myplot` and `\mytable`, those already listed left out, found anywhere in their name. */
 latexCompletions.register({
-  id: "files", word: /[^,{}\s]*$/, after: /^[^,{}]*/, match: "anywhere",
+  id: "files", word: /[^,{}\s]*$/, after: /^[^,{}]*/, match: "anywhere", opensEmpty: opensArgument(fileArgument),
   items: query => {
     if (inComment(query.before)) return [];
     const file = fileArgument(query.before);
@@ -162,7 +168,7 @@ latexCompletions.register({
 
 /** Keys inside `\cite{…}`, and labels inside `\myref{…}` or `\ref{…}`, found anywhere in the name. */
 latexCompletions.register({
-  id: "names", word: /[^,{}\s]*$/, after: /^[^,{}\s]*/, match: "anywhere",
+  id: "names", word: /[^,{}\s]*$/, after: /^[^,{}\s]*/, match: "anywhere", opensEmpty: opensArgument(nameArgument),
   items: query => {
     if (inComment(query.before) || fileArgument(query.before)) return [];
     const found = nameArgument(query.before);
@@ -174,7 +180,7 @@ latexCompletions.register({
 
 /** Key names, and the values of a key, inside the `[…]` of a framework command. */
 latexCompletions.register({
-  id: "keys", word: /[a-z-]*$/,
+  id: "keys", word: /[a-z-]*$/, opensEmpty: opensArgument(keysContext),
   items: query => {
     const found = keysContext(query.before);
     if (!found) return [];
@@ -190,20 +196,6 @@ latexCompletions.register({
         ? { label: key.name, detail: keyTip(key), ...subcaptionSnippet(query.after), kind: "variable" as const }
         : { label: key.name, detail: keyTip(key), insert: `${key.name}=`, kind: "variable" as const });
   },
-});
-
-/**
- * The shell's completion shows nothing until a letter is typed, so the lists that make sense with nothing typed (files,
- * citation keys, labels and keys) are opened by hand right after the `{` or `[` that starts them and after each `, `.
- */
-export function opensListAfter(before: string): boolean {
-  if (!/[{\[,\s]$/.test(before) || inComment(before)) return false;
-  return fileArgument(before)?.typed === "" || nameArgument(before)?.typed === "" || keysContext(before)?.typed === "";
-}
-const openListsByTyping = EditorView.updateListener.of(update => {
-  if (!update.docChanged || !update.transactions.some(transaction => transaction.isUserEvent("input.type"))) return;
-  const head = update.state.selection.main.head, line = update.state.doc.lineAt(head);
-  if (opensListAfter(line.text.slice(0, head - line.from))) setTimeout(() => startCompletion(update.view), 0);
 });
 
 /** Every available command that extends the typed `\prefix`, from one letter on. */
@@ -508,7 +500,6 @@ export class LatexEditor {
       commandHover,
       texProblemExtensions,
       editorCompletion(latexCompletions),
-      openListsByTyping,
       ...this.finder.extensions(),
       Prec.highest(keymap.of([
         { key: "Tab", run: acceptCompletion },

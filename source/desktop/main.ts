@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, utilityProcess } from "electron";
 import * as fs from "node:fs";
 import * as childProcess from "node:child_process";
 import { readdir, writeFile } from "node:fs/promises";
@@ -32,17 +32,20 @@ import { previewGenerated } from "../engine/generated-preview";
 import { sheetNames } from "../engine/spreadsheets";
 import { presetNames } from "../app/document-class";
 import { isOutsideLink } from "../app/pdf-links";
-import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
-import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
+import { openAppFolders } from "forge-shell/desktop/app-folders";
+import { registerAppDataIpc } from "forge-shell/desktop/app-data";
+import { storageArguments } from "forge-shell/desktop/storage-files";
+import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
 
 /** The development server's address in a development run; a packaged app loads its own files. */
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL : undefined;
-// The settings folder keeps the alias (LabForge), not the legal name Electron would take from package.json.
-pinSettingsFolder(app, forgeApp.identity.name, !!devUrl);
+// The application's folders, under its legal name in the family folder; an unpackaged run keeps its data in the
+// project's build folder, apart from the installed app's (forge-shell app-folders).
+const folders = openAppFolders(app, { name: forgeApp.identity.name, legalName: forgeApp.identity.productName, development: app.isPackaged ? null : path.join(__dirname, "../data") });
 // The file dialogs open where they were last used, and Open recent follows files that were renamed or moved.
-const dialogs = rememberFolders(dialog, { file: path.join(app.getPath("userData"), "dialog-folders.json") });
-const recentFiles = registerRecentFilesIpc(ipcMain, { file: path.join(app.getPath("userData"), "recent-files.json") });
+const dialogs = rememberFolders(dialog, { file: path.join(folders.state, "dialog-folders.json") });
+const recentFiles = registerRecentFilesIpc(ipcMain, { file: path.join(folders.state, "recent-files.json") });
 
 type Session = { id: string; project: ProjectArchive; watcher: fs.FSWatcher | null; watchTimer: NodeJS.Timeout | null; building: boolean; pdfStale: boolean; abort?: AbortController;
   /** The folder is gone from its place and the page was told; its files are then the last ones listed. */
@@ -97,7 +100,7 @@ let commandEditorActive = false;
 
 /* Spelling is the shell's (registerSpelling, below). The words added before it, kept in this file, move once into the
    personal dictionary of the editor preferences (`spell:legacy-words`). */
-const addedWordsFile = () => path.join(app.getPath("userData"), "spelling-words.txt");
+const addedWordsFile = () => path.join(folders.data, "spelling-words.txt");
 function addedWords(): string[] {
   try { return fs.readFileSync(addedWordsFile(), "utf8").split(/\r?\n/).filter(Boolean); } catch { return []; }
 }
@@ -254,7 +257,7 @@ function createWindow(): void {
     ...windowChrome(process.platform),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false,
       // The settings every installed child app shares (forge-shell shared-settings-file).
-      additionalArguments: [sharedSettingsArgument(app.getPath("appData"), !!devUrl)] } });
+      additionalArguments: [sharedSettingsFileArgument(folders.sharedSettings), ...storageArguments(folders)] } });
   splash?.follow(window);
   // This runs before the backslash reaches CodeMirror. The renderer must not
   // synchronously wait for a system source change triggered from its key event.
@@ -295,7 +298,7 @@ function createWindow(): void {
   });
   // Settings opens in a window of its own. Links in the Help dialogs (About, Licenses) and in the PDF preview open with
   // target="_blank": web links go to the default browser, mail links to the mail app, and any other address is refused.
-  installSettingsWindow(window, { platform: process.platform, ipc: ipcMain, screen, boundsFile: path.join(app.getPath("userData"), "settings-window.json"),
+  installSettingsWindow(window, { platform: process.platform, ipc: ipcMain, screen, boundsFile: path.join(folders.state, "settings-window.json"),
     openExternal: url => { if (isOutsideLink(url)) void shell.openExternal(url); } });
   // CI launch check: FORGE_CAPTURE names a PNG to write once the page has loaded and settled.
   const capture = process.env.FORGE_CAPTURE;
@@ -400,6 +403,8 @@ ipcMain.handle("project:write", async (_event, id: string, file: string, content
 ipcMain.handle("project:rename", async (_event, id: string, from: string, to: string) => { const session = await selected(id); renameProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
 ipcMain.handle("project:mkdir", async (_event, id: string, folder: string) => { const session = await selected(id); createProjectFolder(session.project, folder); await notify(session); return snapshot(session); });
 ipcMain.handle("project:copy", async (_event, id: string, from: string, to: string) => { const session = await selected(id); copyProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
+// Settings › General › App data: show the folder, clear the cache, delete everything.
+registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windowState.hasEdited(), quit: () => app.quit() });
 // The colours of the Windows window controls follow the page's appearance.
 // Help › Check for updates… installs a release of the public repository named in forge.config.json.
 if (forgeApp.identity.repository && app.isPackaged) registerUpdater(ipcMain, { repository: forgeApp.identity.repository, executable: process.execPath, platform: process.platform,
@@ -561,7 +566,7 @@ else {
   } });
   app.whenReady().then(() => {
     // The splash, the native menus and the first window start in the appearance kept in Settings › General, not the system's.
-    nativeTheme.themeSource = storedAppearance(app.getPath("appData"), !!devUrl);
+    nativeTheme.themeSource = storedAppearanceIn(folders.sharedSettings);
     splash = openSplash({ BrowserWindow, ipcMain, screen, dark: nativeTheme.shouldUseDarkColors } as unknown as SplashElectron, path.join(__dirname, ".."));
     const launched = process.argv.slice(1).find(isReportArgument);
     pendingFile ||= launched ? reportPath(launched) : null;

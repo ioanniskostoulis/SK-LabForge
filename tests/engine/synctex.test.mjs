@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { temporaryFolder } from "./temporary-folder.mjs";
 
 const require = createRequire(import.meta.url);
 const { buildProjectPdf, parseEdit, parseView, pdfAt, sourceAt } = require("../../build/engine/index.cjs");
@@ -33,7 +33,7 @@ test("synctex view output gives boxes with their top edge", () => {
 
 test("a built report links its lines to the PDF and back", { timeout: 300_000 }, async t => {
   if (!installed) return t.skip("XeLaTeX, latexmk and synctex are not installed");
-  const root = mkdtempSync(join(tmpdir(), "labforge-synctex-")), temporary = mkdtempSync(join(tmpdir(), "labforge-synctex-tmp-"));
+  const root = temporaryFolder("labforge-synctex-"), temporary = temporaryFolder("labforge-synctex-tmp-");
   cpSync("assets/framework/labforge.cls", join(root, ".labforge.cls"));
   cpSync("assets/templates/report/settings.tex", join(root, ".settings.tex"));
   writeFileSync(join(root, ".latexmkrc"), "# LabForge build settings, read by latexmk.\n$pdf_mode = 5;\n$aux_dir = '.build';\n$out_dir = '.';\n");

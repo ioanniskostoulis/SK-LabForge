@@ -5,6 +5,7 @@
 // (inspector), the Plots and Tables panes, its menu actions (run) and its Terminal commands (command). Its menus,
 // Settings rows and commands are defined in app-menus.ts, app-settings.ts and commands.ts.
 import { frameStatus } from "./frame-status";
+import { appStorage } from "forge-shell/app/app-storage";
 import { editorPlaces, followStatusView, type StatusPlaces } from "forge-shell/app/status-bar";
 import { createApp, type ForgeApp, type SaveReason } from "forge-shell/app/create-app";
 import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
@@ -342,7 +343,7 @@ const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, gen
 const appSettingsKey = `${settingsStorageKey(forgeApp)}.app`;
 /** Before the frame kept its own settings, LabForge kept these beside them in `labforge.settings`; they move here once. */
 const legacySettings: Record<string, unknown> = (() => {
-  try { return localStorage.getItem(appSettingsKey) === null ? JSON.parse(localStorage.getItem(settingsStorageKey(forgeApp)) ?? "{}") : {}; } catch { return {}; }
+  try { return appStorage().getItem(appSettingsKey) === null ? JSON.parse(appStorage().getItem(settingsStorageKey(forgeApp)) ?? "{}") : {}; } catch { return {}; }
 })();
 /**
  * The plot colours LabForge kept in its own preferences before the frame kept them; "" when there are none to move. Read
@@ -350,8 +351,8 @@ const legacySettings: Record<string, unknown> = (() => {
  */
 const oldPlotColours: string = (() => {
   try {
-    const own = JSON.parse(localStorage.getItem(appSettingsKey) ?? "{}") as Record<string, unknown>;
-    const frameStored = JSON.parse(localStorage.getItem(settingsStorageKey(forgeApp)) ?? "{}") as Record<string, unknown>;
+    const own = JSON.parse(appStorage().getItem(appSettingsKey) ?? "{}") as Record<string, unknown>;
+    const frameStored = JSON.parse(appStorage().getItem(settingsStorageKey(forgeApp)) ?? "{}") as Record<string, unknown>;
     return typeof own.dataPalette === "string" && frameStored.dataPalette === undefined ? own.dataPalette : "";
   } catch { return ""; /* No storage: the default stays. */ }
 })();
@@ -378,7 +379,7 @@ const prefs = settingsStore.settings;
 const health: HealthTracker = createHealthTracker({ storageKey: `${settingsStorageKey(forgeApp)}.health` });
 // The caret, brackets, highlight, gutter, view, indentation, saving and spelling options of every editor, the shell's (Settings › Editor and Editing, the `editor` command).
 const editorPreferences = createEditorPreferences(editorPreferencesStorageKey(forgeApp));
-try { if (legacyEditor && localStorage.getItem(editorPreferencesStorageKey(forgeApp)) === null) editorPreferences.update(legacyEditor); } catch { /* No storage: the defaults stay. */ }
+try { if (legacyEditor && appStorage().getItem(editorPreferencesStorageKey(forgeApp)) === null) editorPreferences.update(legacyEditor); } catch { /* No storage: the defaults stay. */ }
 /** What the editors are drawn with: the shell's editor preferences and LabForge's own options. */
 const editorSettings = (): EditorSettings => ({ ...editorPreferences.get(), ...prefs.editor });
 // LabForge's own Settings rows (app-settings.ts) read and change these preferences.
@@ -1235,8 +1236,8 @@ function zoomEditor(step: -1 | 0 | 1): void {
 function moveEditorSize(): void {
   const key = `${settingsStorageKey(forgeApp)}.editorsize.moved`;
   try {
-    if (localStorage.getItem(key) !== null) return;
-    localStorage.setItem(key, "1");
+    if (appStorage().getItem(key) !== null) return;
+    appStorage().setItem(key, "1");
   } catch { return; }
   if (prefs.editorFontSize === 14) return;
   const nearest = [...EDITOR_FONT_SIZES].sort((a, b) => Math.abs(a - prefs.editorFontSize) - Math.abs(b - prefs.editorFontSize))[0];
@@ -1773,9 +1774,9 @@ async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
   // The words added to LabForge's own dictionary before the shell's spelling move once into the personal dictionary.
   const movedKey = `${settingsStorageKey(forgeApp)}.spelling.moved`;
   try {
-    if (api.legacyWords && localStorage.getItem(movedKey) === null) {
+    if (api.legacyWords && appStorage().getItem(movedKey) === null) {
       for (const word of await api.legacyWords()) addToDictionary(editorPreferences, word);
-      localStorage.setItem(movedKey, "1");
+      appStorage().setItem(movedKey, "1");
     }
   } catch { /* No storage, or no words file: nothing to move. */ }
   api.onOpened(value => { void include(value); });

@@ -75,14 +75,17 @@ test("citations and files are found anywhere in their name, the earliest match f
 });
 
 test("files are offered by bare name with their folder, and the lists open right after the brace and each comma", async () => {
-  const { setProjectFileNames, opensListAfter } = await import("../../source/app/latex-editor");
+  const { setProjectFileNames, setCitationSource, latexCompletions } = await import("../../source/app/latex-editor");
   setProjectFileNames(["graphics/setup/photo.png", "graphics/a/dup.png", "graphics/b/dup.png", "plots/uv/absorbance.tex"]);
   const figures = completeLatex("\\myfigure{");
   assert.deepEqual(figures?.items.map(item => [item.label, item.detail]), [["a/dup.png", "The name is used in several folders."], ["b/dup.png", "The name is used in several folders."], ["photo.png", "In the folder setup."]]);
   assert.deepEqual(completeLatex("\\myplot{abs")?.items.map(item => item.label), ["absorbance.tex"]);
   assert.deepEqual(completeLatex("\\myfigure{photo.png, ")?.items.map(item => item.label), ["a/dup.png", "b/dup.png"]);
-  for (const before of ["\\myfigure{", "\\myfigure{a.png, ", "\\myfigure{a.png,", "\\myref{", "\\cite{a, ", "\\myfigure["]) assert.ok(opensListAfter(before), before);
-  for (const before of ["\\myfigure{a", "\\myfigure{a.png} ", "% \\myfigure{", "text {", "\\myfigure[caption={a, "]) assert.ok(!opensListAfter(before), before);
+  setCitationSource("@book{smith2020, title={A}}");
+  const typed = (before: string) => latexCompletions.complete(before, before.length, { typing: true, textBefore: () => `\\mysection[label=intro]{A}\n${before}` });
+  for (const before of ["\\myfigure{", "\\myfigure{a.png, ", "\\myfigure{a.png,", "\\myref{", "\\cite{a, ", "\\myfigure["]) assert.ok(typed(before), before);
+  for (const before of ["\\myfigure{a.png} ", "% \\myfigure{", "text {", "\\myfigure[caption={a, "]) assert.equal(typed(before), null, before);
+  setCitationSource(null);
   setProjectFileNames([]);
 });
 

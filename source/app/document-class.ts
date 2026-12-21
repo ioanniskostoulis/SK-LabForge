@@ -7,12 +7,12 @@ export const languages = ["greek", "english"] as const;
 /** The sizes of extarticle, the class that labforge builds on. */
 export const fontSizes = ["8pt", "9pt", "10pt", "11pt", "12pt", "14pt", "17pt", "20pt"] as const;
 
-/** The papers `paper-size` knows by name, width and height in millimetres. */
+/** The papers `paper-size` knows by name, width and height in millimetres, smallest area first. */
 export const paperSizes: readonly { id: string; name: string; width: number; height: number }[] = [
-  { id: "a3", name: "A3", width: 297, height: 420 }, { id: "a4", name: "A4", width: 210, height: 297 },
-  { id: "a5", name: "A5", width: 148, height: 210 }, { id: "a6", name: "A6", width: 105, height: 148 },
-  { id: "b4", name: "B4", width: 250, height: 353 }, { id: "b5", name: "B5", width: 176, height: 250 },
-  { id: "letter", name: "Letter", width: 215.9, height: 279.4 }, { id: "legal", name: "Legal", width: 215.9, height: 355.6 },
+  { id: "a6", name: "A6", width: 105, height: 148 }, { id: "a5", name: "A5", width: 148, height: 210 },
+  { id: "b5", name: "B5", width: 176, height: 250 }, { id: "letter", name: "Letter", width: 215.9, height: 279.4 },
+  { id: "a4", name: "A4", width: 210, height: 297 }, { id: "legal", name: "Legal", width: 215.9, height: 355.6 },
+  { id: "b4", name: "B4", width: 250, height: 353 }, { id: "a3", name: "A3", width: 297, height: 420 },
 ];
 /** The shortest and longest side a custom paper takes in the Inspector, in millimetres. */
 export const paperLimits = { min: 50, max: 2000 } as const;

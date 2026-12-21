@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.7
+
+- On forge-shell 2.8.6. The table of **Document › Insights…** looks and sorts like every other table.
+- A second click on a menu's or panel's button closes it, and a panel also closes when the focus moves elsewhere.
+- LabForge keeps its settings, state and drafts in the SK Forge folder, with the other Forge apps; an older folder is moved once. **Settings › General › App data** shows the folder, clears the cache and deletes the app's data, after asking.
+- Lists of choices follow one order: values by size, a fixed set with the most used first, names from A to Z.
+
 ## 2.3.6
 
 - `place=span-top` and `place=span-bottom` put a figure, plot or table across all columns at the top or foot of a page. Several with the same place stack in order. In a one-column report they work like `top` and `bottom`. Blocks still waiting when the columns end go to the top or foot of that page, or of the next one.

@@ -1,30 +1,22 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-// Document › Insights: the counts of insights.ts in the shell's dialog, with the table of its review dialogs.
+// Document › Insights: the counts of insights.ts in the shell's dialog, with its table.
 import { openDialog } from "forge-shell/app/dialogs";
-import { setTip } from "forge-shell/app/tips";
-import { numberText } from "forge-shell/app/formats";
+import { createTable } from "forge-shell/app/table";
 import { countRows, insightsScope, type Insights, type TextCount } from "./insights";
 
 export function showInsights(insights: Insights): Promise<unknown> {
-  // `to` is the shell's accented column: the text a reader sees is the count to hand in.
-  const columns: { name: string; tip: string; className: string; count: TextCount }[] = [
-    { name: "Text", tip: "An estimate of what a reader sees, without commands, math, comments, references and table cells.", className: "to", count: insights.text },
-    ...(insights.selection ? [{ name: "Selection", tip: "The selected text as a reader sees it.", className: "from", count: insights.selection }] : []),
-    { name: "Source", tip: "Everything typed in the files, with commands and comments.", className: "from", count: insights.source },
+  const columns: { key: string; name: string; tip: string; count: TextCount }[] = [
+    { key: "text", name: "Text", tip: "Text: an estimate of what a reader sees, without commands, math, comments, references and table cells.", count: insights.text },
+    ...(insights.selection ? [{ key: "selection", name: "Selection", tip: "Selection: the selected text as a reader sees it.", count: insights.selection }] : []),
+    { key: "source", name: "Source", tip: "Source: everything typed in the files, with commands and comments.", count: insights.source },
   ];
-  const table = Object.assign(document.createElement("table"), { className: "changes" });
-  const head = table.createTHead().insertRow();
-  head.append(Object.assign(document.createElement("th"), { scope: "col", textContent: "Count" }));
-  for (const column of columns) {
-    const cell = Object.assign(document.createElement("th"), { scope: "col", textContent: column.name });
-    setTip(cell, column.tip);
-    head.append(cell);
-  }
-  const body = table.createTBody();
-  for (const [label, key] of countRows) {
-    const row = body.insertRow();
-    row.append(Object.assign(document.createElement("td"), { className: "label", textContent: label }));
-    for (const column of columns) row.append(Object.assign(document.createElement("td"), { className: column.className, textContent: numberText(column.count[key]) }));
-  }
-  return openDialog({ title: "Insights", detail: insightsScope(insights), body: table, kind: "info", size: "medium", className: "review" }).closed;
+  const table = createTable({
+    label: "Insights", note: "Nothing to count.", visibleRows: countRows.length,
+    columns: [{ key: "count", heading: "Count" }, ...columns.map((column) => ({ key: column.key, heading: column.name, numeric: true }))],
+    rows: countRows.map(([label, key]) => ({ id: key, cells: {
+      count: label,
+      ...Object.fromEntries(columns.map((column) => [column.key, { text: String(column.count[key]), tip: column.tip }])),
+    } })),
+  });
+  return openDialog({ title: "Insights", detail: insightsScope(insights), body: table.element, kind: "info", size: "medium" }).closed;
 }

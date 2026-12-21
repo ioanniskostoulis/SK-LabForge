@@ -75,7 +75,7 @@ export interface InspectorHandlers {
   headings(state: EditorState): readonly EditorHeading[];
 }
 
-const BUILDERS = [["xelatex", "XeLaTeX"], ["lualatex", "LuaLaTeX"]] as const;
+export const BUILDERS = [["xelatex", "XeLaTeX"], ["lualatex", "LuaLaTeX"]] as const;
 const choice = (value: string, label: string, colours: readonly string[] = []) => ({ type: "choice" as const, value, label, colours });
 
 export function inspectorParts(state: InspectorState, handlers: InspectorHandlers): InspectorParts {

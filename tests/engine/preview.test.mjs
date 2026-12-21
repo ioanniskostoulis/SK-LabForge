@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createRequire } from "node:module";
+import { temporaryFolder } from "./temporary-folder.mjs";
 
 const require = createRequire(import.meta.url);
 const preview = require("../../build/engine/index.cjs");
@@ -15,7 +15,7 @@ const env = { ...process.env, ...(texbin ? { PATH: `${texbin}${delimiter}${proce
 const installed = !spawnSync("latexmk", ["-v"], { env }).error && !spawnSync("xelatex", ["--version"], { env }).error;
 
 const main = readFileSync("assets/templates/report/main.tex", "utf8");
-const request = (code, kind = "plot", cacheDir = mkdtempSync(join(tmpdir(), "labforge-preview-"))) =>
+const request = (code, kind = "plot", cacheDir = temporaryFolder("labforge-preview-")) =>
   ({ kind, code, classFile: "assets/framework/labforge.cls", mainTex: main, settings: readFileSync("assets/templates/report/settings.tex", "utf8"), builder: "xelatex", cacheDir });
 
 test("the preview document takes the report's class options without the bibliography", () => {

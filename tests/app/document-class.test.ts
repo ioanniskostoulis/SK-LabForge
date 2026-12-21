@@ -71,7 +71,7 @@ test("paper-size takes a name or a width and a height", () => {
   // The class knows the same names.
   const cases = /\\str_case:VnTF \\l_tmpa_str \{([^\n]*)\}\n/.exec(readFileSync("assets/framework/labforge.cls", "utf8"))![1];
   const names = [...cases.matchAll(/\{(\w+)\}/g)].map(match => match[1]);
-  assert.deepEqual(names, paperSizes.map(paper => paper.id));
+  assert.deepEqual(names.sort(), paperSizes.map(paper => paper.id).sort());
 });
 
 test("a custom paper keeps the unit of each side", () => {

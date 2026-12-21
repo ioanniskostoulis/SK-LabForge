@@ -5,16 +5,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { temporaryFolder } from "./temporary-folder.mjs";
 
 const texbin = ["/Library/TeX/texbin", "/opt/homebrew/bin", "/usr/local/bin"].find(dir => existsSync(join(dir, "latexmk")));
 const env = { ...process.env, ...(texbin ? { PATH: `${texbin}${delimiter}${process.env.PATH ?? ""}` } : {}) };
 const installed = !spawnSync("latexmk", ["-v"], { env }).error && !spawnSync("xelatex", ["--version"], { env }).error;
 
 function build(name) {
-  const folder = mkdtempSync(join(tmpdir(), "labforge-class-"));
+  const folder = temporaryFolder("labforge-class-");
   cpSync("tests/tex", folder, { recursive: true });
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   cpSync("assets/templates/report/settings.tex", join(folder, ".settings.tex"));
@@ -43,7 +43,7 @@ test("bib-style selects numbered, Harvard and APA references", { timeout: 300_00
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   const styles = [["", /\[1\], \[2\]/], [", bib-style=harvard", /\(Zed and Yu, 2020\), \(Adams, 2014\)[\s\S]*Yu/], [", bib-style=apa", /\(Zed & Yu, 2020\), \(Adams, 2014\)[\s\S]*Adams, A\. \(2014\)/]];
   for (const [option, expected] of styles) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-bibliography-"));
+    const folder = temporaryFolder("labforge-bibliography-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe and Yu, Yan}, title={Last}, year={2020}}\n@book{a, author={Adams, Ann}, title={First}, year={2014}}\n");
     writeFileSync(join(folder, "main.tex"), `\\documentclass[bibliography${option}]{.labforge}\n\\begin{document}\n\\cite{z}, \\cite{a}.\n\\mybibliography\n\\end{document}\n`);
@@ -78,7 +78,7 @@ test("each reference style cites and lists as its guide says", { timeout: 600_00
     apa: [/First \(Zed & Yu, 2023\)\. Again \(Zed & Yu, 2023\), then\./, /Named Adams et al\. \(2021\), NameA et al\. \(2022\), and Zed and Yu \(2023\)/, /Page \(Zed & Yu, 2023, p\. 12\)/, /Adams, A\., Brown, B\., & Cole, C\. \(2021\)\. Slow reactions[\s\S]*… NameV, A\. \(2022\)[\s\S]*Zed, Z\./],
   };
   for (const [style, expected] of Object.entries(styles)) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-style-"));
+    const folder = temporaryFolder("labforge-style-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "references.bib"), bib);
     writeFileSync(join(folder, "main.tex"), `\\documentclass[language=english, bibliography, bib-style=${style}]{.labforge}\n\\begin{document}\nFirst \\cite{z}. Again \\cite{z}, then. Both \\cite{z,a}. Range \\cite{z,a,m}.\n\nNamed \\textcite{z,a,m}.\n\nPage \\cite[12]{z}.\n\\mybibliography\n\\end{document}\n`);
@@ -96,7 +96,7 @@ test("each reference style cites and lists as its guide says", { timeout: 600_00
 test("appendices are lettered in the report's language, with their subsections, equations and references", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   for (const [language, word, first, second] of [["english", "Appendix", "A", "B"], ["greek", "Παράρτημα", "Α", "Β"]]) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-appendix-"));
+    const folder = temporaryFolder("labforge-appendix-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=${language}]{.labforge}
 \labforgesetup{number-depth=2}
@@ -123,7 +123,7 @@ test("the bibliography and appendix headings start where the section numbers do,
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   for (const [language, section, references, appendix] of [["english", "Results", "References", "Appendix"], ["english", "RESULTS", "REFERENCES", "APPENDIX"], ["greek", "ΜΕΘΟΔΟΣ", "ΒΙΒΛΙΟΓΡΑΦΙΑ", "ΠΑΡΑΡΤΗΜΑ"]]) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-plain-heading-"));
+    const folder = temporaryFolder("labforge-plain-heading-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
     writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=${language}]{.labforge}
@@ -146,7 +146,7 @@ test("the bibliography and appendix headings start where the section numbers do,
 test("the bibliography and appendix headings are centred when the sections are", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-centred-heading-"));
+  const folder = temporaryFolder("labforge-centred-heading-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=english]{.labforge}
@@ -173,7 +173,7 @@ test("headings start at the margin without section numbers, and every list follo
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   for (const [style, indent, wide] of [["numeric", 50], ["ieee", 50], ["chem-acs", 50], ["chem-rsc", 50], ["ieee", 2, true]]) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-indent-"));
+    const folder = temporaryFolder("labforge-indent-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zed}, title={Last}, year={2020}}\n");
     writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=english, bib-style=${style}]{.labforge}
@@ -199,7 +199,7 @@ test("headings start at the margin without section numbers, and every list follo
 
 test("individual margins and scientific number defaults work in a report", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-units-margins-"));
+  const folder = temporaryFolder("labforge-units-margins-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
 \labforgesetup{margin=1in, margin-left=2in, margin-right=0.7in, margin-top=1.2in, margin-bottom=1.4in}
@@ -219,7 +219,7 @@ test("individual margins and scientific number defaults work in a report", { tim
 
 test("a style added in settings.tex applies its values without changing the class", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-custom-style-"));
+  const folder = temporaryFolder("labforge-custom-style-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, ".settings.tex"), `${readFileSync("assets/templates/report/settings.tex", "utf8")}\n\\labforgepreset{poster}{line-spread=2.0}\n`);
   writeFileSync(join(folder, "main.tex"), "\\documentclass[preset=poster,language=english]{.labforge}\n\\ExplSyntaxOn\\typeout{LABFORGE-SPREAD:\\tl_use:N \\l_lf_spread_tl}\\ExplSyntaxOff\n\\begin{document}Hello.\\end{document}\n");
@@ -285,7 +285,7 @@ ${body}
 \end{document}
 `;
   const run = body => {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-subcaption-"));
+    const folder = temporaryFolder("labforge-subcaption-");
     cpSync("tests/tex/plots", join(folder, "plots"), { recursive: true });
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "main.tex"), wrap(body));
@@ -320,7 +320,7 @@ ${body}
 
 test("side-by-side figures in Greek use Latin letters, work in and across columns, and warn about keys they cannot use", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-side-"));
+  const folder = temporaryFolder("labforge-side-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=greek]{.labforge}
 \begin{document}
@@ -354,7 +354,7 @@ test("side-by-side figures in Greek use Latin letters, work in and across column
 test("a heading after a figure or formula has the same space before it as after text", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-heading-gap-"));
+  const folder = temporaryFolder("labforge-heading-gap-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   cpSync("tests/tex/tables", join(folder, "tables"), { recursive: true });
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
@@ -380,7 +380,7 @@ Textlineabove.
 test("captions align by kind and their line spacing follows the line spread", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-caption-kinds-"));
+  const folder = temporaryFolder("labforge-caption-kinds-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   cpSync("tests/tex/tables", join(folder, "tables"), { recursive: true });
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
@@ -410,7 +410,7 @@ Bodytwo.
 test("a one-line formula or reaction takes one line of the grid", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-math-lines-"));
+  const folder = temporaryFolder("labforge-math-lines-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
 \begin{document}
@@ -439,7 +439,7 @@ test("block-snap off gives figures and plots of any height the same space around
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
   const gaps = snap => {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-fit-"));
+    const folder = temporaryFolder("labforge-fit-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     cpSync("tests/tex/plots", join(folder, "plots"), { recursive: true });
     const blocks = [0.31, 0.37, 0.43, 0.49].map((width, index) => String.raw`Beforetext${index}.
@@ -476,7 +476,7 @@ ${blocks}\end{document}
 test("a heading stays on the page of a block that follows within its first lines", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-keep-heading-"));
+  const folder = temporaryFolder("labforge-keep-heading-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   const filler = "Filler words fill the line of this paragraph so that each one takes several lines of the page and moves what follows down. ";
   const groups = Array.from({ length: 10 }, (_, index) => String.raw`${filler.repeat(3 + index)}
@@ -502,7 +502,7 @@ ${groups}
 test("back-to-back blocks add no blank line, and a table keeps its space under it", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-block-gap-"));
+  const folder = temporaryFolder("labforge-block-gap-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   mkdirSync(join(folder, "tables"));
   writeFileSync(join(folder, "tables", "small.tex"), String.raw`\begin{labtable}{l r}
@@ -538,7 +538,7 @@ Linethree.
 test("a tall formula gets math-gap below, and above only after a line that runs over it", { timeout: 120_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-math-gap-"));
+  const folder = temporaryFolder("labforge-math-gap-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
 \begin{document}
@@ -586,7 +586,7 @@ test("undefined named and ordinary references stay visibly unresolved and warn",
 
 test("table columns take widths in brackets, wrap on the line grid, and natural gaps shrink to fit", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-table-widths-"));
+  const folder = temporaryFolder("labforge-table-widths-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   cpSync("tests/tex/tables", join(folder, "tables"), { recursive: true });
   const head = String.raw`\tablehead{Δείγμα & $m(\ce{Sn})$ (\unit{\gram}) & $m(\ce{Bi})$ (\unit{\gram}) & wt\% Sn & wt\% Bi & at\% Sn & at\% Bi & $T_{\mathrm{liq}}$ & $T_{\mathrm{sol}}$ & $T_{\mathrm{solv}}$}`;
@@ -649,7 +649,7 @@ test("the table of contents lists every heading with the page it is on, in the r
     { language: "english", columns: true, options: "[depth=1]", heading: "Table of Contents", has: [/References/], lacks: [/Inner0x/] },
     { language: "greek", setup: "section-numbers=false", first: "OPENING", heading: "ΠΙΝΑΚΑΣ ΠΕΡΙΕΧΟΜΕΝΩΝ", has: [/Βιβλιογραφία/], lacks: [/I\. OPENING/] },
   ]) {
-    const folder = mkdtempSync(join(tmpdir(), "labforge-contents-"));
+    const folder = temporaryFolder("labforge-contents-");
     cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
     writeFileSync(join(folder, "references.bib"), "@book{z, author={Zed, Zoe}, title={Last}, year={2020}}\n");
     writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[bibliography, language=${language}, paper-size=150mm x 120mm]{.labforge}
@@ -688,7 +688,7 @@ ${columns ? "\\end{multicols}" : ""}
 test("caption-width sets how wide one caption is, and is ignored beside text", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-caption-width-"));
+  const folder = temporaryFolder("labforge-caption-width-");
   cpSync("tests/tex", folder, { recursive: true });
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   const words = Array.from({ length: 40 }, () => "measure").join(" ");
@@ -726,7 +726,7 @@ function words(pdf) {
 }
 // A document of its own beside the specimens' files, built to the end.
 function buildText(text) {
-  const folder = mkdtempSync(join(tmpdir(), "labforge-text-"));
+  const folder = temporaryFolder("labforge-text-");
   cpSync("tests/tex", folder, { recursive: true });
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   writeFileSync(join(folder, "main.tex"), text);
@@ -999,7 +999,7 @@ ${table("Upper", "span-top")}
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 function buildProject(files, body) {
   const engine = createRequire(import.meta.url)("../../build/engine/index.cjs");
-  const folder = mkdtempSync(join(tmpdir(), "labforge-names-"));
+  const folder = temporaryFolder("labforge-names-");
   cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
   cpSync("assets/templates/report/settings.tex", join(folder, ".settings.tex"));
   for (const [path, content] of Object.entries(files)) {

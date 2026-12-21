@@ -6,7 +6,7 @@ The shared rules are in the `documentation/` folder of the pinned `forge-shell` 
 
 | Command | Action |
 |---|---|
-| `npm install` | Installs the dependencies and, through `prepare`, the version hook |
+| `npm install` | Installs the dependencies; `prepare` removes the old version hook |
 | `npm run build` | Builds the renderer, the Electron main process, the preload script and the engine into `build/` |
 | `npm run check` | Typechecks the project |
 | `npm test` | Builds, then runs the engine tests (`tests/engine`) |
@@ -36,7 +36,7 @@ PDF builds need `latexmk`, `biber` and XeLaTeX or LuaLaTeX; on macOS they are se
 
 | Subject | Rule |
 |---|---|
-| Version | `VERSION` is edited by hand. The pre-commit hook copies it to `package.json` and `package-lock.json` when it changed, and otherwise raises the patch version by one. |
+| Version | Raised once, by hand, in the release commit: `VERSION`, `package.json` and `package-lock.json` together. |
 | Changelog | `CHANGELOG.md` holds a `## <VERSION>` section for the current `VERSION`; the release notes are that section. |
 | Workflows | Four workflows in `.github/workflows/`, written by `forge-shell workflows` from the pinned shell and not edited by hand: Build desktop apps (pushes to `main`, version tags, by hand), Build for mac, Build for windows and Clear all. |
 | Files | `SK-LabForge-v<version>.dmg` and `SK-LabForge-v<version>.exe`, titled `SK LabForge <version>`, published to the release `v<version>` after the Linux checks and the builds succeed. |

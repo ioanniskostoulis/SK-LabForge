@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, cpSync, existsSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, rmSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { temporaryFolder } from "./temporary-folder.mjs";
 
 const require = createRequire(import.meta.url);
 const XLSX = require("xlsx");
@@ -14,7 +14,7 @@ const engine = require("../../build/engine/index.cjs");
 const fixtures = resolve("tests/fixtures");
 
 function project() {
-  const root = mkdtempSync(join(tmpdir(), "labforge-generated-"));
+  const root = temporaryFolder("labforge-generated-");
   cpSync(fixtures, join(root, "data"), { recursive: true });
   return root;
 }
@@ -120,7 +120,7 @@ test("a missing data file is reported, and removed markers stop regenerate", () 
 });
 
 test("a spreadsheet beside the report file is read from that folder and found by content", () => {
-  const root = project(), beside = mkdtempSync(join(tmpdir(), "labforge-beside-"));
+  const root = project(), beside = temporaryFolder("labforge-beside-");
   cpSync(join(fixtures, "graph.csv"), join(beside, "measured.csv"));
   assert.deepEqual(engine.listBeside(beside), ["measured.csv"]);
   assert.deepEqual(engine.listBeside(undefined), []);
