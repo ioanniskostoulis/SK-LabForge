@@ -16,7 +16,7 @@ The shared rules are in the `documentation/` folder of the pinned `forge-shell` 
 | `npm run web` | Builds and serves the browser preview on `http://127.0.0.1:4185/`; `PORT` changes the port; rebuilds on change |
 | `npm run dev` | The same watcher with an Electron window |
 | `npm start` | Builds and runs the desktop application |
-| `npm run dist` | Packages the macOS disk image; on Windows, the unpacked application and the SK Forge setup |
+| `npm run dist` | Packages the macOS disk image (DMG), or on Windows the unpacked application and the Windows setup |
 | `npx forge-shell identity` | Draws the app and `.lfg` icons and the wordmark into `build/identity` (also done by every build) |
 | `node scripts/check-release.mjs [--mac\|--win]` | Checks the release source, the pins, the versions and the packaged notices |
 

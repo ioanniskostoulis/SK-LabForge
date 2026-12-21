@@ -44,7 +44,7 @@ To build PDFs, install a TeX distribution: [MacTeX](https://tug.org/mactex/) on 
 - [Keyboard shortcuts](documentation/user/SHORTCUTS.md)
 - [Changelog](CHANGELOG.md)
 
-## Credits and license
+## Credits and licence
 
 LabForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
 

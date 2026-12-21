@@ -1,4 +1,4 @@
-# SK LabForge user guide
+# User guide
 
 LabForge writes LaTeX reports and builds their PDF. What you see in the editor is the code that is built: the tools help you write it and there are no formatting buttons.
 
