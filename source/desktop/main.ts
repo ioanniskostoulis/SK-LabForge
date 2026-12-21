@@ -1,5 +1,5 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell, utilityProcess } from "electron";
 import * as fs from "node:fs";
 import * as childProcess from "node:child_process";
 import { readdir, writeFile } from "node:fs/promises";
@@ -33,7 +33,6 @@ import { sheetNames } from "../engine/spreadsheets";
 import { presetNames } from "../app/document-class";
 import { isOutsideLink } from "../app/pdf-links";
 import { openAppFolders } from "forge-shell/desktop/app-folders";
-import { registerAppDataIpc } from "forge-shell/desktop/app-data";
 import { storageArguments } from "forge-shell/desktop/storage-files";
 import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
@@ -403,8 +402,6 @@ ipcMain.handle("project:write", async (_event, id: string, file: string, content
 ipcMain.handle("project:rename", async (_event, id: string, from: string, to: string) => { const session = await selected(id); renameProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
 ipcMain.handle("project:mkdir", async (_event, id: string, folder: string) => { const session = await selected(id); createProjectFolder(session.project, folder); await notify(session); return snapshot(session); });
 ipcMain.handle("project:copy", async (_event, id: string, from: string, to: string) => { const session = await selected(id); copyProjectFile(session.project, from, to); session.pdfStale ||= fs.existsSync(path.join(session.project.root, "main.pdf")); await notify(session); return snapshot(session); });
-// Settings › General › App data: show the folder, clear the cache, delete everything.
-registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windowState.hasEdited(), quit: () => app.quit() });
 // The colours of the Windows window controls follow the page's appearance.
 // Help › Check for updates… installs a release of the public repository named in forge.config.json.
 if (forgeApp.identity.repository && app.isPackaged) registerUpdater(ipcMain, { repository: forgeApp.identity.repository, executable: process.execPath, platform: process.platform,
