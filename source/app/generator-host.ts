@@ -4,7 +4,7 @@
 // calls of its own, so it is tested apart from the page.
 import { RangeSet, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
-import { CHOICE_RULE, type GeneratorField, type GeneratorGroup, type GeneratorRead, type GeneratorValues } from "forge-shell/app/generator-fields";
+import { type GeneratorField, type GeneratorGroup, type GeneratorRead, type GeneratorValues } from "forge-shell/app/generator-fields";
 import { numberMarks, numberText, type NumberMarks } from "forge-shell/app/formats";
 import type { GeneratorPaneHost } from "forge-shell/app/generator-pane";
 import type { PdfPreview } from "forge-shell/app/preview-stage";
@@ -112,8 +112,10 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
     const check = (key: string, label: string, tip: string): GeneratorField => ({ kind: "check", key, label, tip });
     const files = sources();
     const choices: [string, string][] = files.length ? files.map(file => [file, file]) : [["", "No spreadsheets"]];
-    if (kind === "plot") choices.push([CHOICE_RULE, ""], [customFunction, "Function"], [customPoints, "Points"]);
+    if (kind === "plot") choices.push([customFunction, "Function"], [customPoints, "Points"]);
+    // The spreadsheets by name, then a function or points typed here, a line between them (DEF-203); Other file… comes last.
     const sourceField: GeneratorField = { kind: "select", key: "source", label: "Source", choices,
+      shape: { kind: "names", groups: [{ values: choices.map(([value]) => value).filter(value => value !== customFunction && value !== customPoints) }, { kind: "fixed", values: [customFunction, customPoints] }] },
       tip: kind === "plot" ? "The data to plot: a spreadsheet beside the report file or another one you choose, or a function or points typed here." : "The spreadsheet to read: one beside the report file, or another you choose.",
       ...(app.desktop ? { browse: { label: "Other file…", choose: async () => {
         const project = app.project() ?? "";
@@ -123,7 +125,7 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
       } } } : {}) };
     const names = sheetsOf(source);
     const sheetField: GeneratorField = { kind: "select", key: "sheet", label: "Sheet", tip: "The sheet to read; Auto is the first sheet.",
-      choices: [...names.map(name => [name, name] as [string, string]), ["", "Auto"]], disabled: idle || !names.length };
+      choices: [...names.map(name => [name, name] as [string, string]), ["", "Auto"]], disabled: idle || !names.length, shape: { kind: "own", groups: [{ values: names }] } };
     const range = (tip: string) => text("range", "Range", tip, "", idle);
     const width = text("width", "Width", `A fraction of the column, such as ${numberText(0.8)}, or a length such as ${numberText(8.5)}cm; Auto is the full column.`, "Auto");
     if (kind === "table") return [

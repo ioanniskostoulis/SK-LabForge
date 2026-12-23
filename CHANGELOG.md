@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A plot's **Source** lists the spreadsheets by name, then **Function** and **Points** after a line, with **Other file…** last; **Sheet** lists the sheets in the file's order, then **Auto**.
+
 ## 2.4.0
 
 - On forge-shell 2.8.8. Empty generator fields show **None**.
