@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allFields, numberShown, readNumberValue, type GeneratorNumber } from "forge-shell/app/generator-fields";
 import { setFormats } from "forge-shell/app/formats";
+import { shapedChoices } from "forge-shell/app/select-control";
 import { generatorPaneHost, type GeneratorApp } from "../../source/app/generator-host";
 
 const app = (files: string[]): GeneratorApp => ({
@@ -36,6 +37,20 @@ test("incomplete options throw their sentence, and the rewrite keeps hand edits 
   assert.ok(host.hiddenLine!(fresh.split("\n")[0]));
   const owns = allFields(host.form(values)).find(field => field.key === "xlabel")!.owns;
   assert.deepEqual(owns, ["axis:xlabel"]);
+});
+
+test("every select's shape names only values its list offers, for a table and a plot", () => {
+  for (const kind of ["table", "plot"] as const) for (const files of [[], ["a.xlsx"]]) {
+    const { host } = generatorPaneHost(kind, app(files), () => {});
+    const values = host.defaults();
+    for (const field of allFields(host.form(values))) {
+      if (field.kind !== "select" || !field.shape) continue;
+      const offered = field.choices.map(([value]) => value);
+      const named = [...(field.shape.lead ?? []), ...(field.shape.groups ?? []).flatMap(group => group.values)];
+      shapedChoices(offered.map(value => ({ value, label: value })), field.shape);
+      for (const value of named) assert.ok(offered.includes(value), `${kind} ${field.key}: ${value}`);
+    }
+  }
 });
 
 test("hand-edited code cannot choose a source the report does not have", () => {

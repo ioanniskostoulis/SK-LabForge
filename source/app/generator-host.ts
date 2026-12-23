@@ -114,8 +114,10 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
     const choices: [string, string][] = files.length ? files.map(file => [file, file]) : [["", "No spreadsheets"]];
     if (kind === "plot") choices.push([customFunction, "Function"], [customPoints, "Points"]);
     // The spreadsheets by name, then a function or points typed here, a line between them (DEF-203); Other file… comes last.
+    // Only a plot offers a function or points, and a shape may name only values its list offers.
+    const sheets = { values: choices.map(([value]) => value).filter(value => value !== customFunction && value !== customPoints) };
     const sourceField: GeneratorField = { kind: "select", key: "source", label: "Source", choices,
-      shape: { kind: "names", groups: [{ values: choices.map(([value]) => value).filter(value => value !== customFunction && value !== customPoints) }, { kind: "fixed", values: [customFunction, customPoints] }] },
+      shape: { kind: "names", groups: kind === "plot" ? [sheets, { kind: "fixed", values: [customFunction, customPoints] }] : [sheets] },
       tip: kind === "plot" ? "The data to plot: a spreadsheet beside the report file or another one you choose, or a function or points typed here." : "The spreadsheet to read: one beside the report file, or another you choose.",
       ...(app.desktop ? { browse: { label: "Other file…", choose: async () => {
         const project = app.project() ?? "";
