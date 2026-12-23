@@ -112,3 +112,16 @@ test("a paper side opens in the unit the report keeps", () => {
   assert.deepEqual([side("paper-width").value, side("paper-width").shownIn], [170, "cm"]);
   assert.deepEqual([side("paper-height").value, side("paper-height").shownIn], [250, null]);
 });
+
+test("Builder, Preview PDF and Plot colours are disabled with no report open", () => {
+  const disabled = (state: InspectorState, id: string) => {
+    const item = row(state, id) as Extract<Row, { part: "dropdown" | "check" }>;
+    return "row" in item ? [item.row.disabled, item.spec.disabled] : [item.spec.disabled];
+  };
+  assert.deepEqual(disabled(closed, "builder"), [true, true]);
+  assert.deepEqual(disabled(closed, "preview-pdf"), [true]);
+  assert.deepEqual(disabled(closed, "plot-colours"), [true, true]);
+  assert.deepEqual(disabled(open, "builder"), [false, false]);
+  assert.deepEqual(disabled(open, "preview-pdf"), [false]);
+  assert.deepEqual(disabled(open, "plot-colours"), [false, false]);
+});

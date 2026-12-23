@@ -93,9 +93,9 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
       { label: `Show PDF in ${state.fileManager}`, icon: null, kind: "button", disabled: !state.hasPdf || state.previewOnly, busy: null, row: [1, 1], width: "full",
         tip: state.previewOnly ? `Showing files in ${state.fileManager} needs the LabForge desktop app.` : state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.revealPdf() },
     ] },
-    { id: "builder", part: "dropdown", row: { label: "Builder", width: "fill", disabled: false },
-      spec: { label: "PDF builder", value: state.builder, disabled: false, onChange: value => handlers.setBuilder(value), choices: BUILDERS.map(([value, label]) => choice(value, label)), shape: { kind: "fixed" } } },
-    { id: "preview-pdf", part: "check", spec: { label: "Preview PDF", checked: state.pdfOpen, disabled: false, onChange: checked => handlers.setPdfOpen(checked) } },
+    { id: "builder", part: "dropdown", row: { label: "Builder", width: "fill", disabled: !state.hasReport },
+      spec: { label: "PDF builder", value: state.builder, disabled: !state.hasReport, onChange: value => handlers.setBuilder(value), choices: BUILDERS.map(([value, label]) => choice(value, label)), shape: { kind: "fixed" } } },
+    { id: "preview-pdf", part: "check", spec: { label: "Preview PDF", checked: state.pdfOpen, disabled: !state.hasReport, onChange: checked => handlers.setPdfOpen(checked) } },
   ];
 
   const off = !state.classEditable;
@@ -136,7 +136,7 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
       spec: dropDownOf(PAPER_SIZE, { value: named?.id ?? "custom", disabled: off, tip: "Sets paper-size= in the class line of main.tex.", action: { id: "custom", name: "Custom…" },
         onChange: value => handlers.setClass({ paperSize: value === "custom" ? customPaper(page.width, page.height) : value }) }) },
     ...customRows,
-    { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: false, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
+    { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
       spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.",
         onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)), shape: { kind: "fixed" } } },
     { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Sets bibliography in the class line of main.tex; biber then reads references.bib.",
