@@ -122,12 +122,12 @@
     "splash": {
       "tiles": [
         {
-          "image": "assets/splash/text.png",
+          "image": "assets/splash/text.svg",
           "frame": "none",
           "alt": "A LabForge report section on UV-Vis spectroscopy: a heading, a paragraph with units, the numbered Beer-Lambert formula and the dissociation of KMnO4"
         },
         {
-          "image": "assets/splash/table.png",
+          "image": "assets/splash/table.svg",
           "frame": "none",
           "alt": "A LabForge table: Jominy hardness of Ck45 steel against distance, with the structure at each point"
         }

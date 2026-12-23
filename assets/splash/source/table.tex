@@ -1,0 +1,27 @@
+% Splash tile 2 (196 x 102 bp). Build: ./build.sh
+\documentclass{article}
+\usepackage[paperwidth=196bp,paperheight=102bp,left=7pt,right=7pt,top=5pt,bottom=0pt]{geometry}
+\usepackage{libertinus-otf}
+\usepackage{booktabs,tabularx,xcolor}
+\pagestyle{empty}
+\pagecolor{white}
+\setlength{\parindent}{0pt}
+\setlength{\tabcolsep}{0pt}
+\setlength{\aboverulesep}{0pt}
+\setlength{\belowrulesep}{0pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{document}
+\fontsize{9.4}{12}\selectfont
+\centering
+{\textbf{Table 1:} Jominy test, Ck45 steel}\par\vspace{4pt}
+\begin{tabularx}{\linewidth}{@{}l>{\centering\arraybackslash}X r@{}}
+\toprule
+$d$ (mm) & HRC & Structure \\
+\midrule
+1.5  & 57 & martensite \\
+5.0  & 42 & bainite \\
+9.0  & 28 & pearlite \\
+15.0 & 24 & ferrite \\
+\bottomrule
+\end{tabularx}
+\end{document}
