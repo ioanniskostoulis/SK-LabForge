@@ -1,7 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allFields } from "forge-shell/app/generator-fields";
+import { allFields, numberShown, readNumberValue, type GeneratorNumber } from "forge-shell/app/generator-fields";
 import { setFormats } from "forge-shell/app/formats";
 import { generatorPaneHost, type GeneratorApp } from "../../source/app/generator-host";
 
@@ -54,5 +54,22 @@ test("sizes already typed follow a change of the number format", () => {
     assert.deepEqual([values.width, values.height, values.points], ["8,5cm", "0,5in", "0,0 1.5,2"]);
     setFormats({ numbers: "space-point" }); host.form(values);
     assert.deepEqual([values.width, values.height], ["8.5cm", "0.5in"]);
+  } finally { setFormats({ numbers: "point" }); }
+});
+
+test("Row height is a number field: text is refused, a value is kept within bounds, Auto or empty follows the report, and it is shown in the number format", () => {
+  const { host } = generatorPaneHost("table", app(["a.xlsx"]), () => {});
+  const field = allFields(host.form({ ...host.defaults() })).find(item => item.key === "spread") as GeneratorNumber & { label: string };
+  assert.deepEqual([field.kind, field.min, field.max, field.auto], ["number", 0.5, 4, "Auto"]);
+  assert.ok("problem" in readNumberValue(field, "tall"));
+  assert.equal((readNumberValue(field, "9") as { value: string }).value, "4");
+  assert.equal((readNumberValue(field, "Auto") as { value: string }).value, "");
+  assert.equal((readNumberValue(field, "") as { value: string }).value, "");
+  assert.equal((readNumberValue(field, "1.2") as { value: string }).value, "1.2");
+  assert.equal(numberShown(field, ""), "Auto");
+  try {
+    setFormats({ numbers: "comma" });
+    assert.equal(numberShown(field, "1.2"), "1,2");
+    assert.equal((readNumberValue(field, "1,2") as { value: string }).value, "1.2");
   } finally { setFormats({ numbers: "point" }); }
 });

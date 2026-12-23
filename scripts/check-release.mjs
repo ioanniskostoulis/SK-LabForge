@@ -14,7 +14,7 @@ const legalName = "SK LabForge";
 const releaseStem = "SK-LabForge";
 const shellSpec = JSON.parse(readFileSync("package.json", "utf8")).dependencies?.["forge-shell"];
 // The shell is pinned to one published package (package.json, the lockfile and the installed package agree); its
-// source is offered in writing in About › Licenses, not shipped (documentation/UPDATING.md of the shell, step 3).
+// complete source ships in the app's source folder as forge-shell-source.tar.gz, which the build copies there.
 shellPin();
 const version = readFileSync("VERSION", "utf8").trim();
 assert.equal(JSON.parse(readFileSync("package.json", "utf8")).version, version, "package.json version differs from VERSION");

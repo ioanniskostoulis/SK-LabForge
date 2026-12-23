@@ -22,8 +22,12 @@ export const tableFormDefaults: TableForm = { source: "", sheet: "", range: "A1:
 const number = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const lengthText = String.raw`(?:\d+\.?\d*|\.\d+)\s*(?:cm|mm|in|pt|em)`;
 
-/** The fields that hold one number, typed and shown in the number format of Settings. An expression, a domain and points are code, where a comma separates values, so they keep the decimal point. */
-const sizeFields = ["width", "height", "spread"] as const;
+/**
+ * The text fields that hold one number, typed and shown in the number format of Settings. An expression, a domain and
+ * points are code, where a comma separates values, so they keep the decimal point. Row height (`spread`) is a number
+ * field: the pane keeps its value plain.
+ */
+const sizeFields = ["width", "height"] as const;
 /** Sizes typed in the format `from`, written in the one in use. A text that is no number in `from` is left as typed. */
 export function reformatSizes(values: Record<string, string | boolean>, from: NumberMarks): void {
   for (const key of sizeFields) {
@@ -35,9 +39,10 @@ export function reformatSizes(values: Record<string, string | boolean>, from: Nu
 /** The keys for the `\myplot` or `\mytable` line: width and height (a table's row height is `spread`), or the problem with them. */
 export function sizeKeys(kind: GeneratorKind, form: PlotForm | TableForm): string | { problem: string } {
   const keys: string[] = [];
-  const typed = { width: form.width, height: kind === "plot" ? (form as PlotForm).height : "", spread: kind === "table" ? (form as TableForm).spread : "" };
+  const typed = { width: form.width, height: kind === "plot" ? (form as PlotForm).height : "" };
   for (const key of sizeFields) { const reason = formatReason(typed[key]); if (reason) return { problem: reason }; }
-  const [width, height, spread] = sizeFields.map(key => plainNumber(typed[key])!);
+  const [width, height] = sizeFields.map(key => plainNumber(typed[key])!);
+  const spread = kind === "table" ? (form as TableForm).spread.trim() : "";
   if (width) {
     if (!new RegExp(`^(?:0?\\.\\d+|1(?:\\.0*)?|${lengthText})$`).test(width)) return { problem: `Write the width as a fraction of the column, such as ${numberText(0.8)}, or a length, such as 8cm.` };
     keys.push(`width=${width.replace(/\s+/g, "")}`);

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ownParts, partsProblems } from "forge-shell/app/parts";
+import { PAPER_SIZE } from "forge-shell/app/standard-fields";
 import { fileTreeSpec, filesDefaults } from "../../source/app/file-browser";
 import { bibStyles } from "../../source/app/document-class";
 import { inspectorParts, type InspectorHandlers, type InspectorState } from "../../source/app/inspector-parts";
@@ -98,6 +99,10 @@ test("a custom paper shows its width and height, and takes other units", () => {
   assert.equal(height.onCommit!(250, "cm"), true);
   const size = (find("paper-size") as Extract<Row, { part: "dropdown" }>).spec;
   assert.equal(size.value, "custom");
+  // The shell's Paper size field: the A series, the B series, Letter and Legal, then Custom…, which opens the two size
+  // rows; the shell draws a line between each two parts from the shape.
+  assert.deepEqual(size.choices.map(item => item.type === "choice" ? item.label : "-"), ["A6", "A5", "A4", "A3", "B5", "B4", "Letter", "Legal", "Custom…"]);
+  assert.deepEqual(size.shape, PAPER_SIZE.shape);
   size.onChange("a5");
   assert.deepEqual(set, ["170mm x 250mm", "170mm x 25cm", "a5"]);
 });

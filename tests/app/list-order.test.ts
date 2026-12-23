@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { allFields } from "forge-shell/app/generator-fields";
-import { listOrderProblems, type ListOrderKind, type SelectChoice } from "forge-shell/app/select-control";
+import { listOrderProblems, shapedChoices, type ListOrderKind, type SelectChoice } from "forge-shell/app/select-control";
+import { PAPER_SIZE } from "forge-shell/app/standard-fields";
 import { bibStyles, fontSizes, languages, paperSizes } from "../../source/app/document-class";
 import { generatorPaneHost, type GeneratorApp } from "../../source/app/generator-host";
 import { BUILDERS } from "../../source/app/inspector-parts";
@@ -14,12 +15,18 @@ const words = (list: readonly (string | number)[]): SelectChoice[] => list.map(v
 const area = (id: string): number => { const paper = paperSizes.find(item => item.id === id)!; return paper.width * paper.height; };
 
 const LISTS: Readonly<Record<string, readonly [ListOrderKind, readonly SelectChoice[], ((value: string) => number)?]>> = {
-  "paper size": ["natural", words(paperSizes.map(paper => paper.id)), area],
   "font size": ["natural", words(fontSizes), value => Number(value.replace("pt", ""))],
   "PDF builder": ["fixed", words(BUILDERS.map(([value]) => value))],
   "language": ["fixed", words(languages)],
   "reference style": ["fixed", words(bibStyles.map(style => style.id))],
 };
+
+test("paper sizes are the shell's Paper size field, a series at a time, A, B, then Letter and Legal, each smallest first", () => {
+  const lines = shapedChoices(PAPER_SIZE.options.map(option => ({ value: option.id, label: option.name })), PAPER_SIZE.shape);
+  const series = lines.map(item => item.separator ? "-" : item.value).join(" ").split(" - ").map(group => group.split(" "));
+  assert.deepEqual(series, [["a6", "a5", "a4", "a3"], ["b5", "b4"], ["letter", "legal"]]);
+  for (const group of series) assert.deepEqual(listOrderProblems("natural", words(group), { numeric: area }), [], group.join(" "));
+});
 
 test("every list LabForge defines is in the order of its kind", () => {
   for (const [name, [kind, choices, numeric]] of Object.entries(LISTS)) assert.deepEqual(listOrderProblems(kind, choices, { numeric }), [], name);

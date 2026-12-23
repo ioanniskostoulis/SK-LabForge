@@ -17,7 +17,8 @@ const settingsPages = () => definedPages(SETTINGS, {
   subscribe: () => () => {},
   general: { settings: { appearance: "dark", showInspector: true, inspectorSide: "right", showBottomPanel: true, autosave: "off", smoothFieldCaret: true, dataPalette: "black" }, update: () => {}, dataPalette: plotPaletteRow },
   terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() },
-  editor: createEditorPreferences(), health: null,
+  editor: createEditorPreferences(), health: null, figures: null,
+  export: { value: () => "ask", set: () => {}, default: "ask", figure: null },
   updates: { info: appInfo(PROFILE.identity, { logo: "", version: "0.0.0" }), storageKey: `${PROFILE.identity.id}.updates.preferences`, platform: null, install: null, prepare: null, onProgress: null, request: null },
 });
 

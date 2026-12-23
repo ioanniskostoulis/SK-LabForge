@@ -3,12 +3,14 @@
 // Outline. Pure: it reads a plain `state` and calls `handlers`; main.ts builds both from its own state. Every row is a
 // shell part.
 import type { InspectorParts, RowPart } from "forge-shell/app/parts";
-import { DOCUMENT_HEADING, NO_FILES } from "forge-shell/app/inspector-presets";
+import { DOCUMENT_HEADING } from "forge-shell/app/inspector-presets";
 import type { FileTreeSpec } from "forge-shell/app/controls";
 import type { TreeFile } from "forge-shell/app/file-tree";
 import type { EditorState } from "@codemirror/state";
 import type { EditorHeading } from "forge-shell/app/editor-outline";
 import { numberText } from "forge-shell/app/formats";
+import type { ChoiceShape } from "forge-shell/app/select-control";
+import { PAPER_SIZE, dropDownOf } from "forge-shell/app/standard-fields";
 import { customPaper, fontSizes, lengthInMm, paperDimensions, paperLimits, paperSide, paperSizes, type PaperSide } from "./document-class";
 
 /** What the Inspector shows now. */
@@ -92,16 +94,16 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
         tip: state.previewOnly ? `Showing files in ${state.fileManager} needs the LabForge desktop app.` : state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.revealPdf() },
     ] },
     { id: "builder", part: "dropdown", row: { label: "Builder", width: "fill", disabled: false },
-      spec: { label: "PDF builder", value: state.builder, disabled: false, onChange: value => handlers.setBuilder(value), choices: BUILDERS.map(([value, label]) => choice(value, label)) } },
+      spec: { label: "PDF builder", value: state.builder, disabled: false, onChange: value => handlers.setBuilder(value), choices: BUILDERS.map(([value, label]) => choice(value, label)), shape: { kind: "fixed" } } },
     { id: "preview-pdf", part: "check", spec: { label: "Preview PDF", checked: state.pdfOpen, disabled: false, onChange: checked => handlers.setPdfOpen(checked) } },
   ];
 
   const off = !state.classEditable;
   const noReferences = off || !state.bibliography;
   const styleTip = !off && noReferences ? "Turn on Bibliography first." : "Sets bib-style= in the class line of main.tex: how references are cited and listed.";
-  const classRow = (id: string, label: string, tip: string, value: string, choices: readonly (readonly [string, string])[], change: (value: string) => void): RowPart =>
+  const classRow = (id: string, label: string, tip: string, value: string, choices: readonly (readonly [string, string])[], shape: ChoiceShape, change: (value: string) => void): RowPart =>
     ({ id, part: "dropdown", row: { label, width: "fill", disabled: off, tip },
-      spec: { label, value, disabled: off, tip, onChange: change, choices: choices.filter(([value]) => value !== "-").map(([value, text]) => choice(value, text)) } });
+      spec: { label, value, disabled: off, tip, onChange: change, choices: choices.map(([value, text]) => choice(value, text)), shape } });
 
   // A paper the class knows by name, or Custom with its width and height in two rows of their own.
   const named = paperSizes.find(paper => paper.id === state.paperSize.trim().toLowerCase());
@@ -125,20 +127,23 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
     { id: "name", part: "value", spec: { label: "Name", type: "text", value: state.projectName, unit: null, editable: state.hasReport ? "rename" : "no", step: null,
       width: state.hasReport ? "fill" : null, disabled: !state.hasReport, tip: null,
       onCommit: state.hasReport ? value => handlers.rename(String(value)) : null } },
-    classRow("preset", "Preset", "Sets preset= in the class line of main.tex.", state.preset, state.presetChoices, value => handlers.setClass({ preset: value })),
-    classRow("language", "Language", "Sets language= in the class line of main.tex.", state.language, [["greek", "Greek"], ["english", "English"]], value => handlers.setClass({ language: value })),
-    classRow("fontsize", "Font size", "Sets fontsize= in the class line of main.tex.", state.fontsize, fontSizes.map(size => [size, size.replace("pt", " pt")] as const), value => handlers.setClass({ fontsize: value })),
-    classRow("paper-size", "Paper size", "Sets paper-size= in the class line of main.tex.", named?.id ?? "custom", [...paperSizes.map(paper => [paper.id, paper.name] as const), ["custom", "Custom"]],
-      value => handlers.setClass({ paperSize: value === "custom" ? customPaper(page.width, page.height) : value })),
+    classRow("preset", "Preset", "Sets preset= in the class line of main.tex.", state.preset, state.presetChoices, { kind: "fixed" }, value => handlers.setClass({ preset: value })),
+    classRow("language", "Language", "Sets language= in the class line of main.tex.", state.language, [["greek", "Greek"], ["english", "English"]], { kind: "fixed" }, value => handlers.setClass({ language: value })),
+    classRow("fontsize", "Font size", "Sets fontsize= in the class line of main.tex.", state.fontsize, fontSizes.map(size => [size, size.replace("pt", " pt")] as const),
+      { kind: "natural", numeric: size => Number(size.replace("pt", "")) }, value => handlers.setClass({ fontsize: value })),
+    // The shell's Paper size field, with Custom… last, which opens the two size rows.
+    { id: "paper-size", part: "dropdown", row: { label: PAPER_SIZE.label, width: "fill", disabled: off, tip: "Sets paper-size= in the class line of main.tex." },
+      spec: dropDownOf(PAPER_SIZE, { value: named?.id ?? "custom", disabled: off, tip: "Sets paper-size= in the class line of main.tex.", action: { id: "custom", name: "Custom…" },
+        onChange: value => handlers.setClass({ paperSize: value === "custom" ? customPaper(page.width, page.height) : value }) }) },
     ...customRows,
     { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: false, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
       spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.",
-        onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)) } },
+        onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)), shape: { kind: "fixed" } } },
     { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Sets bibliography in the class line of main.tex; biber then reads references.bib.",
       onChange: checked => handlers.setClass({ bibliography: checked }) } },
     { id: "bib-style", part: "dropdown", row: { label: "Reference style", width: "fill", disabled: noReferences, tip: styleTip },
       spec: { label: "Reference style", value: state.bibStyle, disabled: noReferences, tip: styleTip, onChange: value => handlers.setClass({ bibStyle: value }),
-        choices: state.bibStyles.map(style => choice(style.id, style.name)) } },
+        choices: state.bibStyles.map(style => choice(style.id, style.name)), shape: { kind: "fixed" } } },
   ];
 
   const tree = handlers.fileTree();
@@ -151,12 +156,12 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
     // The same preference as Settings › Files, View › Show hidden files and `files hidden on|off`; under the buttons, above the tree.
     { id: "show-hidden", part: "check", spec: { label: "Show hidden files", checked: state.showHidden, disabled: !state.hasReport, tip: "Lists dot files such as .settings.tex and .labforge.cls.",
       onChange: checked => handlers.setShowHidden(checked) } },
-    { id: "file-tree", part: "tree", files: tree.files, spec: tree.spec, empty: NO_FILES },
+    { id: "file-tree", part: "tree", files: tree.files, spec: tree.spec, noun: "files" },
   ];
 
   // The headings of main.tex; the part's extension (app.inspectorPart("outline")) keeps the list current in the editor.
   const outlineRows: RowPart[] = [
-    { id: "outline", part: "outline", spec: { headings: handlers.headings, empty: "No sections." } },
+    { id: "outline", part: "outline", spec: { headings: handlers.headings, noun: "sections" } },
   ];
 
   return {

@@ -36,14 +36,49 @@ import type { EditorPreferences } from "forge-shell/app/editor-preferences";
 import { escaped, sourceRegions } from "./source-reader";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 
+// =====================================================================================================================
+// GIVEN VALUES                                                                               @anchor latex-editor.given
+// =====================================================================================================================
+/** Commands that set up or define things (the preamble) are coloured as keywords; `\` and `&`, which lay out lines and cells, are too. */
+const SETUP_COMMAND = /^\\(?:documentclass|usepackage|input|labforgesetup|(?:re)?newcommand|providecommand|def|(?:Re|Provide)?NewDocumentCommand|DeclareMathOperator|DeclareSIUnit|(?:re)?newenvironment|NewDocumentEnvironment)\*?$/;
+/** The environments `\begin{` offers in every report, with their descriptions. */
+const ENVIRONMENT_NAMES: readonly [string, string][] = [
+  ["document", "Report body"], ["itemize", "Bulleted list"], ["enumerate", "Numbered list"],
+  ["description", "Description list"], ["figure", "Figure float"], ["table", "Table float"],
+  ["tabular", "Table rows"], ["equation", "Displayed equation"], ["center", "Centred text"],
+  ["flushleft", "Left-aligned text"], ["flushright", "Right-aligned text"],
+  ["quote", "Quotation"], ["quotation", "Long quotation"], ["verbatim", "Verbatim text"],
+  ["minipage", "Box with its own width"],
+];
+/** The environments amsmath adds to the list when the report loads it. */
+const AMSMATH_ENVIRONMENTS = ["equation*", "align", "align*", "aligned", "alignedat", "gather", "gather*", "multline", "multline*", "split", "cases", "matrix", "pmatrix", "bmatrix"];
+/** The sectioning commands that fold, by level: a heading folds up to the next one of its level or above. */
+const HEADING_LEVELS: Record<string, number> = { part: 0, chapter: 1, section: 2, mysection: 2, myappendix: 2, subsection: 3, mysubsection: 3, subsubsection: 4, mysubsubsection: 4, paragraph: 5 };
+/** A line that starts with a sectioning command. */
+const HEADING_PATTERN = /^\s*\\(part|chapter|section|subsection|subsubsection|mysection|myappendix|mysubsection|mysubsubsection|paragraph)\*?(?![a-zA-Z@])/;
+/** How long a command rests under the pointer before its card opens. */
+const COMMAND_HOVER_DELAY_MS = 350;
+/** How long editing pauses before main.tex is checked for source problems. */
+const SOURCE_CHECK_DELAY_MS = 180;
+/** How long typing or the caret pauses before the math at the caret is previewed. */
+const MATH_PREVIEW_DELAY_MS = 300;
+/** How far before and after the caret the math preview looks for the expression, in characters. */
+const MATH_SCAN_CHARS = 8192;
+/** The math preview's place: its gap beside the caret and below the line, the margin it keeps from the editor's and window's edges, and its narrowest width, in px. */
+const MATH_PREVIEW_SIDE_GAP_PX = 12;
+const MATH_PREVIEW_LINE_GAP_PX = 10;
+const MATH_PREVIEW_MARGIN_PX = 8;
+const MATH_PREVIEW_MIN_WIDTH_PX = 160;
+
+// =====================================================================================================================
+// LATEX LANGUAGE                                                                          @anchor latex-editor.language
+// The tokens the editor colours, the language CodeMirror parses with them, and the same runs for the welcome sketch.
+// =====================================================================================================================
 /** Highlight tags for the LaTeX token kinds; app.css colours them through the `syntax-*` classes. */
 const latexTags = { command: Tag.define(), keyword: Tag.define(), environment: Tag.define(), comment: Tag.define(), math: Tag.define(), brace: Tag.define() };
 type TokenKind = keyof typeof latexTags;
 /** 0: ordinary text; 1: after \begin or \end, expecting "{"; 2: inside the environment name; 3: expecting the closing "}". */
 type LatexState = { environment: 0 | 1 | 2 | 3 };
-
-/** Commands that set up or define things (the preamble) are coloured as keywords; `\` and `&`, which lay out lines and cells, are too. */
-const setupCommand = /^\\(?:documentclass|usepackage|input|labforgesetup|(?:re)?newcommand|providecommand|def|(?:Re|Provide)?NewDocumentCommand|DeclareMathOperator|DeclareSIUnit|(?:re)?newenvironment|NewDocumentEnvironment)\*?$/;
 
 /** The LaTeX tokens the editor colours: commands, \begin/\end environment names, comments, math delimiters and braces. */
 const latexParser: StreamParser<LatexState> = {
@@ -57,7 +92,7 @@ const latexParser: StreamParser<LatexState> = {
     state.environment = 0;
     if (stream.match(/^\\(?:begin|end)(?=\{)/)) { state.environment = 1; return "command"; }
     const command = stream.match(/^\\[a-zA-Z@]+\*?/) as RegExpMatchArray | null;
-    if (command) return setupCommand.test(command[0]) ? "keyword" : "command";
+    if (command) return SETUP_COMMAND.test(command[0]) ? "keyword" : "command";
     if (stream.match(/^\\\\/)) return "keyword";
     if (stream.match(/^\\./)) return null;
     if (stream.eat("&")) return "keyword";
@@ -70,6 +105,7 @@ const latexParser: StreamParser<LatexState> = {
   tokenTable: latexTags,
   languageData: { commentTokens: { line: "%" }, closeBrackets: { brackets: ["(", "[", "{", "$"] } },
 };
+/** LaTeX as CodeMirror parses it, for main.tex, the files beside it and the Plots and Tables code. */
 export const latexLanguage = StreamLanguage.define<LatexState>(latexParser);
 
 /** One line cut into runs by the editor's own tokenizer, each with its token kind (`null` for plain text); the welcome page colours its sketch with it. */
@@ -85,8 +121,13 @@ export function latexRuns(line: string): { text: string; kind: TokenKind | null 
   return runs;
 }
 
+/** The token kinds as the `syntax-*` classes app.css colours. */
 export const latexHighlight = HighlightStyle.define((Object.keys(latexTags) as TokenKind[]).map(kind => ({ tag: latexTags[kind], class: `syntax-${kind}` })));
 
+// =====================================================================================================================
+// COMPLETION                                                                            @anchor latex-editor.completion
+// What the editor offers as you type: environment names, files, citation keys and labels, keys and commands.
+// =====================================================================================================================
 /** Where the caret goes in an inserted command: inside its first `{}` or `[]`, or after it when it has none. */
 function snippetItem(snippet: string, detail: string): CompletionItem {
   const stops = [snippet.indexOf("{"), snippet.indexOf("[")].filter(index => index >= 0);
@@ -110,14 +151,6 @@ export function setCitationSource(bib: string | null): void { citationEntries = 
  */
 export const latexCompletions = new CompletionRegistry();
 
-const environmentNames: readonly [string, string][] = [
-  ["document", "Report body"], ["itemize", "Bulleted list"], ["enumerate", "Numbered list"],
-  ["description", "Description list"], ["figure", "Figure float"], ["table", "Table float"],
-  ["tabular", "Table rows"], ["equation", "Displayed equation"], ["center", "Centered text"],
-  ["flushleft", "Left-aligned text"], ["flushright", "Right-aligned text"],
-  ["quote", "Quotation"], ["quotation", "Long quotation"], ["verbatim", "Verbatim text"],
-  ["minipage", "Box with its own width"],
-];
 /**
  * The lists that make sense with nothing typed (files, citation keys, labels and keys) open right after the `{` or `[`
  * that starts them and after each `, ` (the shell's `opensEmpty`); `argument` reads the one the caret is in.
@@ -132,9 +165,9 @@ latexCompletions.register({
   items: query => {
     if (inComment(query.before)) return [];
     const found = /\\(begin|end)\{([a-zA-Z*@]*)$/.exec(query.before)!;
-    const names = new Map(environmentNames);
+    const names = new Map(ENVIRONMENT_NAMES);
     const packages = getReportPackages().names;
-    if (packages.has("amsmath")) for (const name of ["equation*", "align", "align*", "aligned", "alignedat", "gather", "gather*", "multline", "multline*", "split", "cases", "matrix", "pmatrix", "bmatrix"]) names.set(name, "Mathematics environment (amsmath)");
+    if (packages.has("amsmath")) for (const name of AMSMATH_ENVIRONMENTS) names.set(name, "Mathematics environment (amsmath)");
     if (packages.has("multicol")) names.set("multicols", "Text in columns (multicol)");
     if (packages.has("pgfplots")) { names.set("tikzpicture", "TikZ drawing"); names.set("axis", "Plot axes (pgfplots)"); }
     const source = query.textBefore();
@@ -231,124 +264,22 @@ export function completeLatex(text: string, position = text.length): { from: num
   return latexCompletions.complete(text.slice(lineStart, position), position, { after: text.slice(position, lineEnd < 0 ? text.length : lineEnd), textBefore: () => text.slice(0, position) });
 }
 
-/** The hover card for a command, drawn by the shell: syntax, description, where it comes from, keys and an example. */
-export function commandTooltip(command: FrameworkCommand): HTMLElement {
-  // A standard or custom command also says where it comes from.
-  const source = (command as { package?: string }).package;
-  return createEditorCard({ syntax: command.syntax, description: command.description, source: source ? `From ${source}.` : null,
-    keys: commandKeys(command).map(key => ({ name: key.name, description: keyTip(key) })), example: command.example || null });
-}
-
-const commandHover = hoverTooltip((view, position) => {
-  const line = view.state.doc.lineAt(position);
-  const found = commandAt(line.text, position - line.from);
-  if (!found) return null;
-  return { pos: line.from + found.from, end: line.from + found.to, above: true, create: () => ({ dom: commandTooltip(found.command) }) };
-}, { hoverTime: 350 });
-
-/* Source and build problems mark the exact text with a quiet tint and straight underline; hover explains it. */
-
-/*
- * The editor preferences are the shell's (editorPreferenceExtension): caret, brackets, highlight, gutter, view and text,
- * and its spell check with the desktop's English and Greek dictionaries. LabForge gives only where the prose is: the text
- * of the document body outside commands, keys, references, paths and math (spell-check.ts). main.ts connects the store
- * and the desktop's spelling once, before any editor is made.
- */
-let preferenceHost: { preferences: EditorPreferences; speller: Speller | null } | null = null;
-export function connectEditorPreferences(preferences: EditorPreferences, speller: Speller | null): void {
-  preferenceHost = { preferences, speller };
-}
-const latexProse = (state: EditorState) => proseRanges(state.doc.toString(), state.field(sourceRegions, false) ?? undefined);
-/**
- * The shell's editor preferences for a LaTeX editor, redrawn as they change. main.tex's minimap is LabForge's, which marks
- * the problems (diagnosticMinimap), so `ownMinimap` leaves the shell's out there; the other editors take the shell's.
- */
-export function latexPreferences(ownMinimap = false): Extension {
-  if (!preferenceHost) return [];
-  const { preferences, speller } = preferenceHost;
-  const withoutMinimap: EditorPreferences = ownMinimap ? { get: () => ({ ...preferences.get(), minimap: false }), update: change => preferences.update(change), subscribe: listener => preferences.subscribe(listener) } : preferences;
-  // Placed before the editor's own handlers, so the spelling menu on a misspelt word comes before the workspace menu.
-  // `shell-editor` takes the shell's styles for the preferences (caret, gutter, active line, brackets, guides).
-  return [sourceRegions, EditorView.editorAttributes.of({ class: "shell-editor" }), editorPreferenceExtension(withoutMinimap, { spelling: speller, prose: latexProse })];
-}
-const setSourceProblems = StateEffect.define<TexProblem[]>();
-const setBuildProblems = StateEffect.define<TexProblem[]>();
-/** The problems found in the source and by the last build; the shell draws them (showProblems), the minimap marks their lines. */
-type ProblemState = { source: TexProblem[]; build: TexProblem[] };
-const problemState = (source: TexProblem[], build: TexProblem[]): ProblemState => ({ source, build });
-const texProblems = StateField.define<ProblemState>({
-  create: () => problemState([], []),
-  update: (value, tr) => {
-    let source = tr.docChanged ? [] : value.source;
-    let build = tr.docChanged ? [] : value.build;
-    for (const effect of tr.effects) {
-      if (effect.is(setSourceProblems)) source = effect.value;
-      if (effect.is(setBuildProblems)) build = effect.value;
-    }
-    return source === value.source && build === value.build ? value : problemState(source, build);
-  },
-});
-function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[] {
-  return checkTex(text, {
-    isKnownCommand: name => !!findFrameworkCommand(name),
-    isLatexCommand: name => texCommandNames.has(name) || !!findFrameworkCommand(name),
-    suggestFrom: () => texCommandNames,
-    commandKeys: name => frameworkCommands.find(command => command.name === name)?.keys,
-    keyValues: (key, command) => frameworkKey(command, key)?.values,
-    acceptedValues: (key, command) => frameworkKey(command, key)?.accepted,
-    commandArgument: name => name === "input" ? "file" : /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
-    projectFiles,
-  });
-}
-/** main.tex's problems as the shell shows them: underlined in the editor, with the shell's tooltip on hover. */
-export function sourceProblems(doc: Text, problems: readonly TexProblem[]): SourceProblem[] {
-  return problems.filter(problem => problem.to > problem.from && problem.from < doc.length).map(problem => {
-    const line = doc.lineAt(problem.from);
-    return { file: "main.tex", line: line.number, column: problem.from - line.from + 1, endColumn: Math.min(problem.to, line.to) - line.from + 1, kind: problem.warning ? "warning" as const : "error" as const, text: problem.message };
-  });
-}
-export const texProblemExtensions: Extension = [texProblems];
-
-/** Build errors only mark a token when TeX supplied one and it occurs on the reported line. */
-export function locateBuildProblem(text: string, issue: BuildDiagnostic): TexProblem | null {
-  if (!issue.line || !issue.token || !/^(?:\.\/)?main\.tex$/.test(issue.file ?? "")) return null;
-  const lines = text.split("\n");
-  if (issue.line < 1 || issue.line > lines.length) return null;
-  const line = lines[issue.line - 1];
-  const index = line.lastIndexOf(issue.token);
-  if (index < 0) return null;
-  const from = lines.slice(0, issue.line - 1).reduce((sum, part) => sum + part.length + 1, 0) + index;
-  return { from, to: from + issue.token.length, message: issue.message };
-}
-
-function diagnosticMinimap(): Extension {
-  return showMinimap.compute([texProblems], state => {
-    const problems = state.field(texProblems);
-    const color = getComputedStyle(document.body).getPropertyValue("--error").trim();
-    const gutter: Record<number, string> = {};
-    for (const problem of [...problems.source, ...problems.build]) gutter[state.doc.lineAt(problem.from).number] = color;
-    return { create: () => ({ dom: document.createElement("div") }), displayText: "blocks", showOverlay: "always", gutters: [gutter] };
-  });
-}
-
-/* Folding: sectioning commands and environments. */
-
-const headingLevels: Record<string, number> = { part: 0, chapter: 1, section: 2, mysection: 2, myappendix: 2, subsection: 3, mysubsection: 3, subsubsection: 4, mysubsubsection: 4, paragraph: 5 };
-const headingPattern = /^\s*\\(part|chapter|section|subsection|subsubsection|mysection|myappendix|mysubsection|mysubsubsection|paragraph)\*?(?![a-zA-Z@])/;
-const rulePattern = /^\s*%\s*={8,}\s*$/;
-
+// =====================================================================================================================
+// FOLDING, ENTER AND BRACKETS                                                              @anchor latex-editor.folding
+// Pure steps on the text: what folds, what Enter writes after \begin or between brackets, and bracket depths.
+// =====================================================================================================================
 /** A foldable region that starts on the line beginning at `lineStart`, or `null`. */
 export function latexFoldRange(state: EditorState, lineStart: number): { from: number; to: number } | null {
   const doc = state.doc;
   const line = doc.lineAt(lineStart);
-  const heading = headingPattern.exec(line.text);
+  const heading = HEADING_PATTERN.exec(line.text);
   if (heading) {
-    const level = headingLevels[heading[1]];
+    const level = HEADING_LEVELS[heading[1]];
     let last = line.number;
     for (let number = line.number + 1; number <= doc.lines; number++) {
       const text = doc.line(number).text;
-      const next = headingPattern.exec(text);
-      if ((next && headingLevels[next[1]] <= level) || /^\s*\\end\{document\}/.test(text)) break;
+      const next = HEADING_PATTERN.exec(text);
+      if ((next && HEADING_LEVELS[next[1]] <= level) || /^\s*\\end\{document\}/.test(text)) break;
       last = number;
     }
     while (last > line.number && !doc.line(last).text.trim()) last--;
@@ -439,8 +370,117 @@ export function bracketDepths(text: string, from: number, to: number): [number, 
   return out;
 }
 
-/* Find and replace. */
+// =====================================================================================================================
+// HOVER, PREFERENCES AND PROBLEMS                                                         @anchor latex-editor.problems
+// The command card on hover, the shell's editor preferences, and the source and build problems with their minimap.
+// =====================================================================================================================
+/** The hover card for a command, drawn by the shell: syntax, description, where it comes from, keys and an example. */
+export function commandTooltip(command: FrameworkCommand): HTMLElement {
+  // A standard or custom command also says where it comes from.
+  const source = (command as { package?: string }).package;
+  return createEditorCard({ syntax: command.syntax, description: command.description, source: source ? `From ${source}.` : null,
+    keys: commandKeys(command).map(key => ({ name: key.name, description: keyTip(key) })), example: command.example || null });
+}
 
+const commandHover = hoverTooltip((view, position) => {
+  const line = view.state.doc.lineAt(position);
+  const found = commandAt(line.text, position - line.from);
+  if (!found) return null;
+  return { pos: line.from + found.from, end: line.from + found.to, above: true, create: () => ({ dom: commandTooltip(found.command) }) };
+}, { hoverTime: COMMAND_HOVER_DELAY_MS });
+
+/* Source and build problems mark the exact text with a quiet tint and straight underline; hover explains it. */
+
+/*
+ * The editor preferences are the shell's (editorPreferenceExtension): caret, brackets, highlight, gutter, view and text,
+ * and its spell check with the desktop's English and Greek dictionaries. LabForge gives only where the prose is: the text
+ * of the document body outside commands, keys, references, paths and math (spell-check.ts). main.ts connects the store
+ * and the desktop's spelling once, before any editor is made.
+ */
+let preferenceHost: { preferences: EditorPreferences; speller: Speller | null } | null = null;
+/** Connect the shell's preference store and the desktop's spelling that every LaTeX editor reads. */
+export function connectEditorPreferences(preferences: EditorPreferences, speller: Speller | null): void {
+  preferenceHost = { preferences, speller };
+}
+const latexProse = (state: EditorState) => proseRanges(state.doc.toString(), state.field(sourceRegions, false) ?? undefined);
+/**
+ * The shell's editor preferences for a LaTeX editor, redrawn as they change. main.tex's minimap is LabForge's, which marks
+ * the problems (diagnosticMinimap), so `ownMinimap` leaves the shell's out there; the other editors take the shell's.
+ */
+export function latexPreferences(ownMinimap = false): Extension {
+  if (!preferenceHost) return [];
+  const { preferences, speller } = preferenceHost;
+  const withoutMinimap: EditorPreferences = ownMinimap ? { get: () => ({ ...preferences.get(), minimap: false }), update: change => preferences.update(change), subscribe: listener => preferences.subscribe(listener) } : preferences;
+  // Placed before the editor's own handlers, so the spelling menu on a misspelt word comes before the workspace menu.
+  // `shell-editor` takes the shell's styles for the preferences (caret, gutter, active line, brackets, guides).
+  return [sourceRegions, EditorView.editorAttributes.of({ class: "shell-editor" }), editorPreferenceExtension(withoutMinimap, { spelling: speller, prose: latexProse })];
+}
+const setSourceProblems = StateEffect.define<TexProblem[]>();
+const setBuildProblems = StateEffect.define<TexProblem[]>();
+/** The problems found in the source and by the last build; the shell draws them (showProblems), the minimap marks their lines. */
+type ProblemState = { source: TexProblem[]; build: TexProblem[] };
+const problemState = (source: TexProblem[], build: TexProblem[]): ProblemState => ({ source, build });
+const texProblems = StateField.define<ProblemState>({
+  create: () => problemState([], []),
+  update: (value, tr) => {
+    let source = tr.docChanged ? [] : value.source;
+    let build = tr.docChanged ? [] : value.build;
+    for (const effect of tr.effects) {
+      if (effect.is(setSourceProblems)) source = effect.value;
+      if (effect.is(setBuildProblems)) build = effect.value;
+    }
+    return source === value.source && build === value.build ? value : problemState(source, build);
+  },
+});
+function problemsOf(text: string, projectFiles: readonly string[]): TexProblem[] {
+  return checkTex(text, {
+    isKnownCommand: name => !!findFrameworkCommand(name),
+    isLatexCommand: name => texCommandNames.has(name) || !!findFrameworkCommand(name),
+    suggestFrom: () => texCommandNames,
+    commandKeys: name => frameworkCommands.find(command => command.name === name)?.keys,
+    keyValues: (key, command) => frameworkKey(command, key)?.values,
+    acceptedValues: (key, command) => frameworkKey(command, key)?.accepted,
+    commandArgument: name => name === "input" ? "file" : /\{<([^>]+)>[^}]*\}/.exec(frameworkCommands.find(command => command.name === name)?.syntax ?? "")?.[1],
+    projectFiles,
+  });
+}
+/** main.tex's problems as the shell shows them: underlined in the editor, with the shell's tooltip on hover. */
+export function sourceProblems(doc: Text, problems: readonly TexProblem[]): SourceProblem[] {
+  return problems.filter(problem => problem.to > problem.from && problem.from < doc.length).map(problem => {
+    const line = doc.lineAt(problem.from);
+    return { file: "main.tex", line: line.number, column: problem.from - line.from + 1, endColumn: Math.min(problem.to, line.to) - line.from + 1, kind: problem.warning ? "warning" as const : "error" as const, text: problem.message };
+  });
+}
+/** The state field that holds main.tex's source and build problems. */
+export const texProblemExtensions: Extension = [texProblems];
+
+/** Build errors only mark a token when TeX supplied one and it occurs on the reported line. */
+export function locateBuildProblem(text: string, issue: BuildDiagnostic): TexProblem | null {
+  if (!issue.line || !issue.token || !/^(?:\.\/)?main\.tex$/.test(issue.file ?? "")) return null;
+  const lines = text.split("\n");
+  if (issue.line < 1 || issue.line > lines.length) return null;
+  const line = lines[issue.line - 1];
+  const index = line.lastIndexOf(issue.token);
+  if (index < 0) return null;
+  const from = lines.slice(0, issue.line - 1).reduce((sum, part) => sum + part.length + 1, 0) + index;
+  return { from, to: from + issue.token.length, message: issue.message };
+}
+
+function diagnosticMinimap(): Extension {
+  return showMinimap.compute([texProblems], state => {
+    const problems = state.field(texProblems);
+    const color = getComputedStyle(document.body).getPropertyValue("--error").trim();
+    const gutter: Record<number, string> = {};
+    for (const problem of [...problems.source, ...problems.build]) gutter[state.doc.lineAt(problem.from).number] = color;
+    return { create: () => ({ dom: document.createElement("div") }), displayText: "blocks", showOverlay: "always", gutters: [gutter] };
+  });
+}
+
+// =====================================================================================================================
+// RESULT                                                                                    @anchor latex-editor.result
+// The editor main.ts drives: its options and the LatexEditor class.
+// =====================================================================================================================
+/** What main.ts gives a LatexEditor: where it goes, the Find bar, its settings and the handlers it calls. */
 export interface LatexEditorOptions {
   parent: HTMLElement;
   findBar: FindBar;
@@ -618,14 +658,14 @@ export class LatexEditor {
       if (this.view.state.doc !== doc) return;
       const problems = problemsOf(doc.toString(), this.projectFiles);
       if (this.view.state.doc === doc) { this.view.dispatch({ effects: setSourceProblems.of(problems) }); this.drawProblems(); }
-    }, 180);
+    }, SOURCE_CHECK_DELAY_MS);
   }
 
   /** Render just the expression at the cursor after typing pauses. This never runs TeX or builds a PDF. */
   private scheduleMathPreview(): void {
     this.hideMathPreview();
     if (!this.settings.mathPreview) return;
-    this.mathTimer = window.setTimeout(() => { this.mathTimer = undefined; this.showMathPreview(); }, 300);
+    this.mathTimer = window.setTimeout(() => { this.mathTimer = undefined; this.showMathPreview(); }, MATH_PREVIEW_DELAY_MS);
   }
 
   private hideMathPreview(): void {
@@ -639,7 +679,7 @@ export class LatexEditor {
     if (!this.settings.mathPreview || !this.view.hasFocus || !this.view.state.selection.main.empty) return;
     const cursor = this.view.state.selection.main.head;
     const doc = this.view.state.doc;
-    const from = Math.max(0, cursor - 8192), to = Math.min(doc.length, cursor + 8192);
+    const from = Math.max(0, cursor - MATH_SCAN_CHARS), to = Math.min(doc.length, cursor + MATH_SCAN_CHARS);
     const range = mathAtCursor(this.view.state.sliceDoc(from, to), cursor - from);
     if (!range?.tex.trim()) return;
     const coordinates = this.view.coordsAtPos(cursor), bounds = this.view.scrollDOM.getBoundingClientRect();
@@ -660,14 +700,14 @@ export class LatexEditor {
       content.classList.add("math-preview-unavailable");
     }
     document.body.append(popup);
-    popup.style.maxWidth = `${Math.max(160, Math.min(tokenPx("--editor-card-width"), bounds.width - 16))}px`;
+    popup.style.maxWidth = `${Math.max(MATH_PREVIEW_MIN_WIDTH_PX, Math.min(tokenPx("--editor-card-width"), bounds.width - 2 * MATH_PREVIEW_MARGIN_PX))}px`;
     const width = popup.offsetWidth, height = popup.offsetHeight;
-    let left = coordinates.right + 12, top = coordinates.top;
-    if (left + width > bounds.right - 8) left = coordinates.left - width - 12;
-    if (left < bounds.left + 8) { left = bounds.left + 8; top = coordinates.bottom + 10; }
-    if (top + height > window.innerHeight - 8) top = Math.max(8, coordinates.top - height - 10);
-    popup.style.left = `${Math.max(8, left)}px`;
-    popup.style.top = `${Math.max(8, top)}px`;
+    let left = coordinates.right + MATH_PREVIEW_SIDE_GAP_PX, top = coordinates.top;
+    if (left + width > bounds.right - MATH_PREVIEW_MARGIN_PX) left = coordinates.left - width - MATH_PREVIEW_SIDE_GAP_PX;
+    if (left < bounds.left + MATH_PREVIEW_MARGIN_PX) { left = bounds.left + MATH_PREVIEW_MARGIN_PX; top = coordinates.bottom + MATH_PREVIEW_LINE_GAP_PX; }
+    if (top + height > window.innerHeight - MATH_PREVIEW_MARGIN_PX) top = Math.max(MATH_PREVIEW_MARGIN_PX, coordinates.top - height - MATH_PREVIEW_LINE_GAP_PX);
+    popup.style.left = `${Math.max(MATH_PREVIEW_MARGIN_PX, left)}px`;
+    popup.style.top = `${Math.max(MATH_PREVIEW_MARGIN_PX, top)}px`;
     this.mathPopup = popup;
   }
 
@@ -746,7 +786,6 @@ export class LatexEditor {
 
   /** Re-measure after the editor's font size or container changes. */
   refresh(): void { this.view.requestMeasure(); }
-
 
   /* Find and replace bar, shown as CodeMirror's search panel. */
 

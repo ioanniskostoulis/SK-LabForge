@@ -26,7 +26,7 @@ The shared rules are in the `documentation/` folder of the pinned `forge-shell` 
 
 ## Browser preview
 
-The preview runs the renderer, styles and shell components of the desktop application. It has no file access. `browserAdapter()` in `source/app/main.ts` answers instead: a new report is a temporary sample, and Save, Build, Open, Show in Finder, the plot and table commands and the data files of Plots and Tables answer that they need the desktop application. Builds, previews, PDF output and archive behaviour are checked in the desktop application. Appending `?tex-missing` to the address shows the warning for missing TeX tools.
+The preview runs the renderer, styles and shell components of the desktop application. It has no file access. `browserAdapter()` in `source/app/report-api.ts` answers instead: a new report is a temporary sample, and Save, Build, Open, Show in Finder, the plot and table commands and the data files of Plots and Tables answer that they need the desktop application. Builds, previews, PDF output and archive behaviour are checked in the desktop application. Appending `?tex-missing` to the address shows the warning for missing TeX tools.
 
 ## TeX
 

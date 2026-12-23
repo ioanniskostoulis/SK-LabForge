@@ -89,8 +89,8 @@ test("a table's row height goes into the include line as spread, and must be a s
   assert.equal(sizeKeys("table", { ...tableFormDefaults, spread: "1.2" }), "spread=1.2");
   assert.equal(sizeKeys("table", { ...tableFormDefaults, width: "0.8", spread: " 1.50 " }), "width=0.8, spread=1.5");
   assert.equal(sizeKeys("table", tableFormDefaults), "");
-  for (const bad of ["tall", "0.2", "9"]) assert.match((sizeKeys("table", { ...tableFormDefaults, spread: bad }) as { problem: string }).problem, /row height/);
-  assert.match((sizeKeys("table", { ...tableFormDefaults, spread: "1,2" }) as { problem: string }).problem, /chosen format/);
+  // Row height is a number field: its value is plain, so a comma is no decimal mark here.
+  for (const bad of ["tall", "0.2", "9", "1,2"]) assert.match((sizeKeys("table", { ...tableFormDefaults, spread: bad }) as { problem: string }).problem, /row height/);
   // A plot has no row height.
   assert.equal(sizeKeys("plot", { ...plotFormDefaults }), "");
 });
@@ -99,7 +99,7 @@ test("sizes are typed in the chosen number format, and the code keeps the decima
   setFormats({ numbers: "comma" });
   try {
     assert.equal(sizeKeys("plot", { ...plotFormDefaults, width: "8,5cm", height: "6,25 cm" }), "width=8.5cm, height=6.25cm");
-    assert.equal(sizeKeys("table", { ...tableFormDefaults, width: "0,8", spread: "1,2" }), "width=0.8, spread=1.2");
+    assert.equal(sizeKeys("table", { ...tableFormDefaults, width: "0,8", spread: "1.2" }), "width=0.8, spread=1.2");
     for (const form of [{ width: "8.5cm" }, { height: "6.5cm" }]) assert.match((sizeKeys("plot", { ...plotFormDefaults, ...form }) as { problem: string }).problem, /^Enter the number in the chosen format, such as 12345,67 /);
     assert.match((sizeKeys("table", { ...tableFormDefaults, spread: "9" }) as { problem: string }).problem, /between 0,5 and 4, such as 1,2\./);
     // Expressions, domains and points are code: the comma separates values there.

@@ -128,7 +128,7 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
     const width = text("width", "Width", `A fraction of the column, such as ${numberText(0.8)}, or a length such as ${numberText(8.5)}cm; Auto is the full column.`, "Auto");
     if (kind === "table") return [
       group("Data", [sourceField, sheetField, range("The cells to read, such as A1:C10.")]),
-      group("Size", [width, text("spread", "Row height", `The line spread of the rows, such as ${numberText(1.2)}; Auto follows the report.`, "Auto")]),
+      group("Size", [width, { kind: "number", key: "spread", label: "Row height", tip: `The line spread of the rows, such as ${numberText(1.2)}; Auto follows the report.`, min: 0.5, max: 4, auto: "Auto" }]),
       group("Format", [text("align", "Alignment", "One letter per column, l, c or r, each with an optional width such as c[2]; Auto follows the data file.", "Auto"),
         check("header", "Header row", "The first row of the range is the table header."),
         check("smart", "Smart formatting", "Writes formulas, units and symbols as TeX, such as H2O as \\ce{H2O}.")]),

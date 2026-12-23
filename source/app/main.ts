@@ -8,175 +8,78 @@ import { frameStatus } from "./frame-status";
 import { appStorage } from "forge-shell/app/app-storage";
 import { editorPlaces, followStatusView, type StatusPlaces } from "forge-shell/app/status-bar";
 import { createApp, type ForgeApp, type SaveReason } from "forge-shell/app/create-app";
-import type { ForgeDesktopBridge } from "forge-shell/desktop/bridge";
 import { ConditionWatch, ProblemLocation, ProblemReporter, type MessageKind } from "forge-shell/app/messages";
-import type { ConsoleResult } from "forge-shell/app/terminal";
 import { createSettingsStore } from "forge-shell/app/settings";
 import { inspectorParts, type InspectorHandlers, type InspectorState } from "./inspector-parts";
 import { showContextMenu, type MenuEntry } from "forge-shell/app/context-menu";
 import { workspaceMenu } from "forge-shell/app/properties";
-import { setTip, tipOf } from "forge-shell/app/tips";
-import { runSharedCommand } from "forge-shell/app/shared-commands";
+import { setTip } from "forge-shell/app/tips";
 import { editorTarget } from "forge-shell/app/editor-target";
 import { createSplitter } from "forge-shell/app/splitter";
 import { askExternalChange, externalAction } from "forge-shell/app/external-change";
-import { bibStyles, classDefaults, classLineChange, fontSizes, paperSizes, withStartOptions, type StartOptions, presetNames, readClassOptions, reportLanguage, type ClassOptions } from "./document-class";
+import { bibStyles, classDefaults, classLineChange, fontSizes, paperSizes, readClassOptions, reportLanguage, type ClassOptions } from "./document-class";
 import { collectShortcuts, shortcutText, type MenuNode } from "forge-shell/app/menus";
 import { menuBarMenus } from "forge-shell/app/menu-bar";
 import { newEntryName, renameWhenDrawn } from "forge-shell/app/file-tree";
 import { askToApply, askToSave } from "forge-shell/app/dialogs";
 import { exportFiles, type ExportBridge } from "forge-shell/app/export-files";
+import { OVERWRITE_CHOICES, type OverwriteChoice } from "forge-shell/app/export-plan";
 import type { ExportFormat } from "forge-shell/app/export-plan";
 import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { dataPaletteIdOf } from "forge-shell/app/colour-palettes";
 import { createFlyoutGroup } from "forge-shell/app/tool-flyout";
-import { customTools, figureTools, insertFamilies, noCustomTool, searchCommands, type InsertTool } from "./insert-tools";
-import { commandDefinition, commandProblem, parseCustomCommands } from "./tex-commands";
-import { addToPreamble, plainMainTex, withPlotColors } from "../engine/preamble";
-import { findFrameworkCommand, getCustomCommands, latexHelp, setCustomCommands, setReportPackageSource } from "./framework-commands";
+import { figureTools, insertFamilies, searchCommands } from "./insert-tools";
+import { bibliographyPath, customFlyout, flyoutTool, insertWiring, isPlain } from "./insert-wiring";
+import { getCustomCommands } from "./framework-commands";
 import { editorPreferencesStorageKey, settingsStorageKey } from "forge-shell/app/profile";
-import { EDITOR_FONT_SIZES, EDITOR_PREFERENCE_DEFAULTS, addToDictionary, createEditorPreferences, editorPreferenceCommand, lineEndingOf, textForSave, type EditorPreferenceValues } from "forge-shell/app/editor-preferences";
+import { EDITOR_FONT_SIZES, EDITOR_PREFERENCE_DEFAULTS, addToDictionary, createEditorPreferences, lineEndingOf, textForSave, type EditorPreferenceValues } from "forge-shell/app/editor-preferences";
 import type { Draft } from "forge-shell/app/saving";
-import { hasUnsavedWork, untitledName } from "forge-shell/app/documents";
-import { createHealthTracker, healthCommand, type HealthTracker } from "forge-shell/app/health";
+import { hasUnsavedWork } from "forge-shell/app/documents";
+import { createHealthTracker, type HealthTracker } from "forge-shell/app/health";
 import { ABOUT_SECTIONS, INCLUDED_WORKS, showWritingHelper } from "./about";
-import { countLabel, countRows, insightsScope, reportInsights, type Insights } from "./insights";
+import { reportInsights, type Insights } from "./insights";
 import { showInsights } from "./insights-dialog";
 import { PdfViewer } from "./pdf-viewer";
-import type { PdfViewState } from "forge-shell/app/preview-stage";
-import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings, type ProjectFile } from "./file-browser";
-import { LatexEditor, bracketDepths, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences, latexRuns, setCitationSource } from "./latex-editor";
+import { filesDefaults, fileTreeSpec, restoreFilesSettings, type FilesSettings } from "./file-browser";
+import { LatexEditor, connectEditorPreferences, latexHighlight, latexLanguage, latexPreferences } from "./latex-editor";
 import { existingFilePath } from "../engine/file-index";
 import { indexSource, referenceProblems, targetAt, type CodeTarget, type SourceIndex } from "./source-index";
 import { stateHeadings } from "./outline";
 import { applyFindTips, createFindBar, type FindBar } from "forge-shell/app/find-bar";
-import { latexEditorDefaults, latexOptionCommand, latexToggles, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
-import type { EditorState, Extension } from "@codemirror/state";
+import { latexEditorDefaults, legacyEditorPreferences, restoreEditorSettings, type EditorSettings, type LatexEditorOptions } from "./editor-settings";
+import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { redo as redoSupporting, selectAll as selectAllSupporting, undo as undoSupporting } from "@codemirror/commands";
 import { SupportingViews, type SupportingView } from "./supporting-views";
 import { supportingTextFile } from "./supporting-file-rules";
-import { tableColumns, type GeneratorSettings } from "../engine/generators";
-import type { BuildDiagnostic } from "../engine/tex-diagnostics";
 import { onFormatChange } from "forge-shell/app/formats";
 import { GeneratorPane } from "forge-shell/app/generator-pane";
 import { codeShare, optionsShare, restoreShare } from "forge-shell/app/generator-layout";
 import { syntaxHighlighting } from "@codemirror/language";
-import { generatorPaneHost, type GeneratorApp, type GeneratorPaneParts, type PreviewResult } from "./generator-host";
+import { generatorPaneHost, type GeneratorApp, type GeneratorPaneParts } from "./generator-host";
 import { pdfPages } from "./generator-pdf";
 import { includeLine } from "./generator-form";
 import { isDataSpreadsheet } from "../engine/project-paths";
-import { smartOn } from "../engine/smart-formatting";
-import { findGenerated, listingComment, plotColorChoices, plotDefaults, plotPaletteRow, plotFromArguments, readPlotDefaults, setPlotDefault, tableFromArguments, type GeneratedListing } from "./generator-commands";
-import { ACTIONS, APP_COMMANDS, ITEMS, PROFILE, SHARED, WORKSPACE, catalog, generatorCommands, generatorTerminal } from "./commands";
+import { plotColorChoices, plotPaletteRow, readPlotDefaults, setPlotDefault } from "./generator-commands";
+import { ACTIONS, ITEMS, PROFILE, SHARED, WORKSPACE, catalog } from "./commands";
 import { MENU_BAR, menuState } from "./app-menus";
 import { SETTINGS, settingsHost } from "./app-settings";
+import { reportApi, type ProjectBuilder, type ProjectView, type Snapshot } from "./report-api";
+import { terminalCommands } from "./terminal-commands";
+import { sizeWelcome, trackWelcomeBox, welcomeSketch } from "./welcome-sketch";
 
+// =====================================================================================================================
+// GIVEN VALUES                                                                                       @anchor main.given
+// =====================================================================================================================
 /** The profile as the shell's storage keys and the report code read it. */
 const forgeApp = PROFILE;
 
 declare const __FORGE_VERSION__: string;
 declare const __LABFORGE_LOGO__: string;
-declare const __LABFORGE_WELCOME__: string;
 /** The Stage's markup (public/center.html): the editor, its find tile and the PDF preview. */
 declare const __LABFORGE_CENTER__: string;
 
-type ProjectBuilder = "xelatex" | "pdflatex" | "lualatex";
-type Snapshot = { id: string; name: string; projectName: string; builder: ProjectBuilder; archive: string | null; files: ProjectFile[]; inputs: string[]; presets: string[]; hasPdf: boolean; building: boolean; pdfStale: boolean; staleGenerated?: string[] };
-type ProjectView = Snapshot & { path: string | null; dirty: boolean; text: string; revision: number; pdfBuiltRevision: number; /** What main.tex held when LabForge last read or wrote it. */ diskText: string; /** What main.tex held when the report was first read; it never follows later writes, so an untitled report built or saved to its scratch folder still has work. */ startText: string; asking: boolean; loaded: boolean; editorState: EditorState | null; pdfOpen: boolean; pdfWidth: number; pdfView: PdfViewState | null; pdfBuildState: "idle" | "succeeded" | "failed"; buildProblem: string };
-type Api = {
-  platform: string; preview?: boolean;
-  listOpen(): Promise<Snapshot[]>; create(options?: { plotColors?: string; plain?: boolean } & StartOptions): Promise<Snapshot | null>; open(): Promise<string[]>; activate(id: string): Promise<Snapshot>;
-  /** Whether a path is an older ZIP report that needs the in-page conversion choice. */
-  isLegacyArchive?(file: string): Promise<boolean>;
-  /** Open a report by its path after the in-page legacy conversion choice. Desktop only. */
-  openPath?(file: string, convertLegacy?: boolean): Promise<Snapshot | null>;
-  onOpenRequest?(callback: (file: string) => void): void;
-  /** The path on disk of a file dropped on the window (Electron's `webUtils`). Desktop only. */
-  pathForFile?(file: File): string;
-  exportZipBytes?(id: string): Promise<Uint8Array>;
-  /** Before a save: true when the report is in its place, its new state when the person showed where it is, null when it is missing. Desktop only. */
-  locate?(id: string, ask: boolean): Promise<Snapshot | true | null>;
-  save(id: string): Promise<Snapshot | null>; saveAs(id: string): Promise<Snapshot | null>; configure(id: string, patch: { name?: string; builder?: ProjectBuilder }): Promise<Snapshot>; close(id: string): Promise<boolean>; files(id: string): Promise<ProjectFile[]>;
-  read(id: string, file: string): Promise<string>; write(id: string, file: string, content: string): Promise<Snapshot>;
-  copyText(text: string): Promise<void>;
-  /** The words of LabForge's dictionary before the shell's spelling, moved once into the editor preferences. Desktop only. */
-  legacyWords?(): Promise<string[]>;
-  commandInputSource(action: "begin" | "restore"): boolean;
-  commandInputContext(active: boolean): void;
-  rename(id: string, from: string, to: string): Promise<Snapshot>; add(id: string, folder: string): Promise<Snapshot>;
-  mkdir(id: string, folder: string): Promise<Snapshot>; copy(id: string, from: string, to: string): Promise<Snapshot>;
-  addDropped(id: string, folder: string, files: File[]): Promise<Snapshot>;
-  /** SyncTeX: the source line at a point of the PDF, and the boxes a line was set in. Desktop only. */
-  sourceAt?(id: string, page: number, x: number, y: number): Promise<{ file: string; line: number } | null>;
-  pdfAt?(id: string, file: string, line: number): Promise<{ page: number; left: number; top: number; width: number; height: number }[]>;
-  external(id: string, file: string): Promise<void>; reveal(id: string, file: string): Promise<void>; trash(id: string, file: string): Promise<Snapshot>; contents(id: string): Promise<void>; pdf(id: string): Promise<string | null>; build(id: string): Promise<{ success: boolean; summary: string; hasPdf: boolean; stale: boolean; diagnostics: string[]; issues: BuildDiagnostic[]; cancelled?: boolean }>; cancelBuild(id: string): Promise<boolean>; checkTex(builder: ProjectBuilder): Promise<{ ok: boolean; missing: string[]; message: string; url: string }>; openLink(url: string): Promise<void>;
-  onOpened(callback: (project: Snapshot) => void): void; onChanged(callback: (project: Snapshot) => void): void;
-  onError(callback: (id: string, error: string) => void): void;
-  generated(id: string, kind: "plot" | "table"): Promise<GeneratedListing[]>; regenerate(id: string, files: string[]): Promise<{ file: string; changed?: boolean; error?: string }[]>;
-  previewGenerated(id: string, kind: "plot" | "table", code: string, keys?: string): Promise<PreviewResult>;
-  pickSpreadsheet(id: string): Promise<string | null>; sheets(id: string, source: string): Promise<string[]>; generatedCode(id: string, settings: GeneratorSettings): Promise<string>;
-  saveGenerated(id: string, kind: "plot" | "table", code: string, source?: string): Promise<string>;
-  createGenerated(id: string, settings: GeneratorSettings): Promise<string>; rewriteGenerated(id: string, file: string, settings: GeneratorSettings): Promise<void>;
-};
-declare global { interface Window { labforge?: Api; forge?: ForgeDesktopBridge } }
-
-function browserAdapter(): Api {
-  const sample = new Map<string, { snapshot: Snapshot; text: string; others: Map<string, string> }>();
-  const make = async (plotColors?: string, start: StartOptions = {}): Promise<Snapshot> => {
-    const id = crypto.randomUUID();
-    const name = untitledName([...sample.values()].map(item => item.snapshot));
-    const response = await fetch("report-main.tex");
-    if (!response.ok) throw new Error("The LabForge TeX template is unavailable.");
-    const tex = withStartOptions(withPlotColors(await response.text(), plotColors), start);
-    const settingsResponse = await fetch("report-settings.tex");
-    if (!settingsResponse.ok) throw new Error("The LabForge styles template is unavailable.");
-    const settings = await settingsResponse.text();
-    const [classResponse, bibliographyResponse] = await Promise.all([fetch("report-class.cls"), fetch("report-references.bib")]);
-    if (!classResponse.ok || !bibliographyResponse.ok) throw new Error("The LabForge report files are unavailable.");
-    const reportClass = await classResponse.text();
-    const bibliography = await bibliographyResponse.text();
-    const metadata = JSON.stringify({ name, builder: "xelatex" }, null, 2) + "\n";
-    const latexmk = "# LabForge build settings, read by latexmk.\n$pdf_mode = 5;\n$aux_dir = '.build';\n$out_dir = '.';\n";
-    const snapshot: Snapshot = { id, name, projectName: name, builder: "xelatex", archive: null, inputs: [], files: [{ path: ".labforge.json", kind: "other", size: metadata.length, hidden: true }, { path: ".latexmkrc", kind: "other", size: latexmk.length, hidden: true }, { path: ".labforge.cls", kind: "text", size: reportClass.length, hidden: true }, { path: "main.tex", kind: "tex", size: tex.length }, { path: ".settings.tex", kind: "tex", size: settings.length, hidden: true }, ...["graphics", "plots", "tables"].map(folder => ({ path: folder, kind: "folder" as const, size: 0 })), { path: "references.bib", kind: "text", size: bibliography.length }], presets: presetNames(settings), hasPdf: false, building: false, pdfStale: false };
-    sample.set(id, { snapshot, text: tex, others: new Map([[".settings.tex", settings], [".labforge.cls", reportClass], [".labforge.json", metadata], [".latexmkrc", latexmk], ["references.bib", bibliography]]) });
-    return snapshot;
-  };
-  const makePlain = async (): Promise<Snapshot> => {
-    const id = crypto.randomUUID(), name = untitledName([...sample.values()].map(item => item.snapshot));
-    const metadata = JSON.stringify({ name, builder: "xelatex" }, null, 2) + "\n";
-    const snapshot: Snapshot = { id, name, projectName: name, builder: "xelatex", archive: null, inputs: [], files: [{ path: ".labforge.json", kind: "other", size: metadata.length, hidden: true }, { path: "main.tex", kind: "tex", size: plainMainTex.length }], presets: ["default"], hasPdf: false, building: false, pdfStale: false };
-    sample.set(id, { snapshot, text: plainMainTex, others: new Map([[".labforge.json", metadata]]) });
-    return snapshot;
-  };
-  const unavailable = () => { throw new Error("This action needs the LabForge desktop app."); };
-  return { platform: navigator.platform.includes("Mac") ? "darwin" : "browser", preview: true,
-    async listOpen() { return []; }, async create(options) { return options?.plain ? makePlain() : make(options?.plotColors, options); }, async open() { return []; },
-    async activate(id) { return sample.get(id)!.snapshot; }, async save() { return unavailable(); }, async saveAs() { return unavailable(); },
-    async configure(id, patch) {
-      const item = sample.get(id)!;
-      const snapshot = item.snapshot;
-      if (patch.name) snapshot.projectName = snapshot.name = patch.name;
-      if (patch.builder) snapshot.builder = patch.builder;
-      item.others.set(".labforge.json", JSON.stringify({ name: snapshot.name, builder: snapshot.builder }, null, 2) + "\n");
-      return snapshot;
-    },
-    async close(id) { return sample.delete(id); }, async files(id) { return sample.get(id)!.snapshot.files; },
-    async read(id, file) { const item = sample.get(id)!; if (file === "main.tex") return item.text; const text = item.others.get(file); if (text === undefined) throw new Error(`${file} is not in this report.`); return text; },
-    async copyText(text) { await navigator.clipboard.writeText(text); },
-    commandInputSource() { return false; },
-    commandInputContext() {},
-    async write(id, file, text) {
-      const item = sample.get(id)!;
-      if (file === "main.tex") item.text = text;
-      else { item.others.set(file, text); if (!item.snapshot.files.some(entry => entry.path === file)) item.snapshot.files = [...item.snapshot.files, { path: file, kind: "tex", size: text.length }]; else item.snapshot.files = item.snapshot.files.map(entry => entry.path === file ? { ...entry, size: text.length } : entry); if (file === ".settings.tex") item.snapshot.presets = presetNames(text); }
-      return item.snapshot;
-    },
-    async rename() { return unavailable(); }, async mkdir() { return unavailable(); }, async copy() { return unavailable(); }, async add() { return unavailable(); }, async addDropped() { return unavailable(); }, async external() { return unavailable(); }, async reveal() { return unavailable(); }, async trash() { return unavailable(); }, async contents() { return unavailable(); },
-    async pdf() { return null; }, async build() { return unavailable(); }, async cancelBuild() { return false; }, async checkTex() { return new URLSearchParams(location.search).has("tex-missing") ? { ok: false, missing: ["latexmk", "xelatex", "biber"], message: "TeX is not fully installed (missing: latexmk, xelatex, biber), so PDFs cannot be built. Editing and saving still work. Install a TeX distribution from https://tug.org/mactex/, restart LabForge, then build again. The smaller BasicTeX also works, with latexmk and biber added through tlmgr.", url: "https://tug.org/mactex/" } : { ok: true, missing: [], message: "", url: "" }; }, async openLink() {},
-    async generated() { return []; }, async regenerate() { return unavailable(); }, async previewGenerated() { return unavailable(); }, async pickSpreadsheet() { return null; }, async sheets() { return []; }, async generatedCode() { return unavailable(); }, async saveGenerated() { return unavailable(); }, async createGenerated() { return unavailable(); }, async rewriteGenerated() { return unavailable(); }, onOpened() {}, onChanged() {}, onError() {} };
-}
-const api = window.labforge ?? browserAdapter();
+const api = reportApi();
 /** Menus, tips and the Shortcuts dialog name the keys of this platform (the browser preview on a Mac counts as macOS). */
 const isMac = api.platform === "darwin";
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -207,12 +110,19 @@ const pending = new Map<string, ProjectView>();
 let reporter: ProblemReporter | undefined;
 /** Build problems at a line of a file, logged once each while they stay (the shell's diagnostics bridge). */
 const problemReporter = (): ProblemReporter => reporter ??= new ProblemReporter(app!.messages);
-/** The menus as the frame draws them now, for the context menus, the find tips and the editor's reserved keys. */
-function menuNodes(hasDocument = !!active): MenuNode[] {
-  const frame = app?.store.settings;
-  return menuBarMenus(MENU_BAR, { hasDocument, hasSelection: false, appearance: frame?.appearance ?? "dark", showInspector: frame?.showInspector ?? true,
-    showBottomPanel: frame?.showBottomPanel ?? true, desktop: !api.preview, nativeAppMenu: false, mac: isMac });
-}
+/** How long the caret rests before the PDF follows its line (View › PDF follows cursor). */
+const PDF_FOLLOW_DELAY_MS = 350;
+/** How long a sentence stays in the status bar. */
+const STATUS_SHOWN_MS = 4000;
+/** The PDF column's width when a report opens, in per cent of the Stage. */
+const PDF_WIDTH_PERCENT = 48;
+/** The text sizes LabForge kept itself before the shell's Font size (moveEditorSize). */
+const LEGACY_FONT_SIZE_MIN_PX = 10, LEGACY_FONT_SIZE_MAX_PX = 24;
+// =====================================================================================================================
+// NAVIGATION IN THE CODE AND THE PDF                                                       @anchor main.code-navigation
+// Outline, block form, ⌘-click in the code and on the PDF, label renaming, reference check, PDF following,
+// and Messages lines that open a file at a line.
+// =====================================================================================================================
 /** Put the caret at a column of a line (from 1, kept within the file), scroll it to the middle and flash the line, with the shell's editor target. */
 function landOn(view: EditorView, line: number, column = 1): void {
   const target = editorTarget(view), at = Math.max(1, Math.min(line, target.lineCount()));
@@ -237,7 +147,6 @@ async function jumpFromPdf(page: number, x: number, y: number): Promise<void> {
   }
   if (pdfBehind(project)) updateStatus("The PDF is older than the text, so the line may be off. Build PDF to update it.", "info");
 }
-// ---- Navigation in the code: outline, block form, ⌘-click, label renaming, reference check, PDF following ----
 
 let indexCache: { text: string; index: SourceIndex } | null = null;
 /** The active report's main.tex read for navigation, kept until the text changes. */
@@ -314,7 +223,7 @@ function scheduleFollow(): void {
     void api.pdfAt!(project.id, "main.tex", line).then(boxes => {
       if (project === active && boxes.length) pdfViewer.follow(boxes[0].page, boxes[0].left, boxes[0].top, boxes[0].width, boxes[0].height);
     }).catch(() => {});
-  }, 350);
+  }, PDF_FOLLOW_DELAY_MS);
 }
 
 /** Document › Show in PDF: outline where the cursor's line was set in the PDF. */
@@ -336,10 +245,23 @@ async function showInPdf(): Promise<void> {
   pdfViewer.reveal(page, left, top, right - left, bottom - top);
   if (pdfBehind(project)) updateStatus("The PDF is older than the text, so the place may be off. Build PDF to update it.", "info");
 }
+/** Messages lines `file:line` (build problems, reference findings) open the file at the line. */
+async function openLocation(location: ProblemLocation): Promise<void> {
+  const project = active;
+  if (!project) return;
+  if (location.file === "main.tex") { landOn(editor.view, location.line); return; }
+  try { await openSupportingFile(project, location.file); } catch (error) { report(`Could not open ${location.file}: ${problemText(error)}`, "error", project); return; }
+  const file = supportingViews.find(project.id, location.file);
+  if (file) landOn(file.view, location.line);
+}
 
+// =====================================================================================================================
+// PREFERENCES AND THE SETTINGS STORE                                                           @anchor main.preferences
+// LabForge's own preferences beside the frame's, the shell's editor preferences, and the Settings rows that read them.
+// =====================================================================================================================
 /** LabForge's own preferences, apart from the frame's (appearance, panels, Terminal, autosave: `labforge.settings`, kept by createApp). */
-type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; pdfFollow: boolean; buildOnSave: boolean; bibStyle: string; paperSize: string };
-const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, pdfFollow: false, buildOnSave: false, bibStyle: classDefaults.bibStyle, paperSize: classDefaults.paperSize };
+type Preferences = { generatorOptionsShare: number; generatorCodeShare: number; editorFontSize: number; editor: LatexEditorOptions; files: FilesSettings; pdfFollow: boolean; buildOnSave: boolean; bibStyle: string; paperSize: string; exportExists: OverwriteChoice };
+const defaults: Preferences = { generatorOptionsShare: optionsShare.initial, generatorCodeShare: codeShare.initial, editorFontSize: 14, editor: latexEditorDefaults, files: filesDefaults, pdfFollow: false, buildOnSave: false, bibStyle: classDefaults.bibStyle, paperSize: classDefaults.paperSize, exportExists: "ask" };
 const appSettingsKey = `${settingsStorageKey(forgeApp)}.app`;
 /** Before the frame kept its own settings, LabForge kept these beside them in `labforge.settings`; they move here once. */
 const legacySettings: Record<string, unknown> = (() => {
@@ -363,7 +285,7 @@ const settingsStore = createSettingsStore<Preferences>(appSettingsKey, defaults,
   const validNumber = (value: unknown, min: number, max: number, fallback: number): number =>
     typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
   return {
-    editorFontSize: validNumber(stored.editorFontSize, 10, 24, defaults.editorFontSize),
+    editorFontSize: validNumber(stored.editorFontSize, LEGACY_FONT_SIZE_MIN_PX, LEGACY_FONT_SIZE_MAX_PX, defaults.editorFontSize),
     // The shared options in `editor` (and the earlier top-level `editorWrap`) belong to the shell's editor preferences now.
     editor: (legacyEditor = legacyEditorPreferences(stored.editor, stored.editorWrap), restoreEditorSettings(stored.editor)),
     files: restoreFilesSettings(stored.files),
@@ -371,6 +293,7 @@ const settingsStore = createSettingsStore<Preferences>(appSettingsKey, defaults,
     buildOnSave: stored.buildOnSave === true,
     bibStyle: bibStyles.some(style => style.id === stored.bibStyle) ? stored.bibStyle as string : defaults.bibStyle,
     paperSize: paperSizes.some(paper => paper.id === stored.paperSize) ? stored.paperSize as string : defaults.paperSize,
+    exportExists: OVERWRITE_CHOICES.includes(stored.exportExists as OverwriteChoice) ? stored.exportExists as OverwriteChoice : defaults.exportExists,
     generatorOptionsShare: restoreShare(stored.generatorOptionsShare, optionsShare),
     generatorCodeShare: restoreShare(stored.generatorCodeShare, codeShare),
   };
@@ -393,6 +316,21 @@ settingsHost.paperSize = () => prefs.paperSize;
 settingsHost.setPaperSize = size => updatePrefs({ paperSize: size });
 // Spell check is the shell's, through the desktop bridge; set before the first editor is made.
 connectEditorPreferences(editorPreferences, window.forge?.spelling ?? null);
+function updatePrefs(patch: Partial<Preferences>): void {
+  settingsStore.updateSettings(patch);
+  refreshMenu();
+}
+
+// =====================================================================================================================
+// MENUS AND THE STATUS BAR                                                                    @anchor main.menus-status
+// The menus as context-menu entries, the menu toggles, Messages lines and the status bar's places.
+// =====================================================================================================================
+/** The menus as the frame draws them now, for the context menus, the find tips and the editor's reserved keys. */
+function menuNodes(hasDocument = !!active): MenuNode[] {
+  const frame = app?.store.settings;
+  return menuBarMenus(MENU_BAR, { hasDocument, hasSelection: false, appearance: frame?.appearance ?? "dark", showInspector: frame?.showInspector ?? true,
+    showBottomPanel: frame?.showBottomPanel ?? true, desktop: !api.preview, nativeAppMenu: false, mac: isMac });
+}
 /** A menu bar item as a context-menu entry, with its label, key and check mark; null when the menus lack it or it is off. */
 function menuEntry(id: string): MenuEntry | null {
   const find = (nodes: readonly MenuNode[]): MenuNode | undefined => {
@@ -423,17 +361,12 @@ function projectProperties(): void {
   if (app && !app.store.settings.showInspector) app.store.updateSettings({ showInspector: true });
   app?.revealInspector("project");
 }
-function updatePrefs(patch: Partial<Preferences>): void {
-  settingsStore.updateSettings(patch);
-  refreshMenu();
-}
 /** LabForge's toggles in the menus (app-menus.ts) read `menuState`; the frame then draws the menus, tabs and status again. */
 function refreshMenu(): void {
   Object.assign(menuState, { wrap: editorSettings().wrap, showHidden: prefs.files.showHidden, pdfFollow: prefs.pdfFollow, buildOnSave: prefs.buildOnSave, pdfOpen: !!active?.pdfOpen });
   app?.refresh();
   syncOutline();
 }
-
 /** A line in Messages, for every report (the frame keeps one log), and the same sentence in the status bar for a while. */
 function report(text: string, kind: MessageKind = "info", _target: ProjectView | null = active): void {
   app?.messages.add(kind, text);
@@ -480,35 +413,28 @@ function updateStatus(detail = "", kind: MessageKind = "info"): void {
   if (statusTimer) clearTimeout(statusTimer);
   statusDetail = detail; statusKind = kind;
   renderStatus();
-  if (detail) statusTimer = window.setTimeout(() => updateStatus(), 4000);
+  if (detail) statusTimer = window.setTimeout(() => updateStatus(), STATUS_SHOWN_MS);
 }
-/** Messages lines `file:line` (build problems, reference findings) open the file at the line. */
-async function openLocation(location: ProblemLocation): Promise<void> {
-  const project = active;
-  if (!project) return;
-  if (location.file === "main.tex") { landOn(editor.view, location.line); return; }
-  try { await openSupportingFile(project, location.file); } catch (error) { report(`Could not open ${location.file}: ${problemText(error)}`, "error", project); return; }
-  const file = supportingViews.find(project.id, location.file);
-  if (file) landOn(file.view, location.line);
+
+/** The message of an error, without the prefix Electron adds to errors from the desktop side. */
+function problemText(error: unknown): string {
+  const text = String(error).replace(/^Error: Error invoking remote method '[^']+': /, "").replace(/^Error: /, "");
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
+
+// =====================================================================================================================
+// REPORT VIEWS, TABS AND SUPPORTING FILES                                                     @anchor main.report-views
+// A report's snapshot as a tab, and the files beside main.tex: open, save, close and outside changes.
+// =====================================================================================================================
 function wrapSnapshot(value: Snapshot): ProjectView {
-  return { ...value, path: value.archive, dirty: false, text: "", revision: 0, pdfBuiltRevision: 0, diskText: "", startText: "", asking: false, loaded: false, editorState: null, pdfOpen: false, pdfWidth: 48, pdfView: null, pdfBuildState: "idle", buildProblem: "" };
-}
-function renderPdfBuildState(project: ProjectView | null = active): void {
-  const indicator = $("pdf-build-state");
-  const text = !project?.pdfOpen ? "" : project.building ? "Building…" : project.pdfBuildState === "failed"
-    ? project.hasPdf ? "Build failed. Showing last preview." : "Build failed."
-    : project.pdfStale || project.revision !== project.pdfBuiltRevision && project.hasPdf ? "Preview out of date."
-    : project.pdfBuildState === "succeeded" ? "Build succeeded." : "";
-  indicator.textContent = text;
-  indicator.hidden = !text;
+  return { ...value, path: value.archive, dirty: false, text: "", revision: 0, pdfBuiltRevision: 0, diskText: "", startText: "", asking: false, loaded: false, editorState: null, pdfOpen: false, pdfWidth: PDF_WIDTH_PERCENT, pdfView: null, pdfBuildState: "idle", buildProblem: "" };
 }
 function updateSnapshot(value: Snapshot): ProjectView {
   const project = projects().find(item => item.id === value.id) ?? pending.get(value.id) ?? wrapSnapshot(value);
   if (!projects().includes(project)) pending.set(value.id, project);
   Object.assign(project, value);
   project.path = value.archive;
-  if (project === active) { editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path)); refreshCitations(); refreshMenu(); if (figureTools(project.files).map(item => item.id).join("\n") !== figuresShown) { buildInsertFamilies(); setInsertEnabled(true); } renderTree(); renderTabs(); updateStatus(); renderPdfBuildState(); refreshPaneSources(); }
+  if (project === active) { editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path)); insert.refreshCitations(); refreshMenu(); insert.refreshFigures(); renderTree(); renderTabs(); updateStatus(); renderPdfBuildState(); refreshPaneSources(); }
   return project;
 }
 /**
@@ -600,6 +526,11 @@ async function checkSupportingExternal(project: ProjectView): Promise<void> {
     report(`${file.path} was updated from outside LabForge.`, "info", project);
   }
 }
+
+// =====================================================================================================================
+// WORKSPACE AND GENERATOR PANES                                                                  @anchor main.workspace
+// The writing workspace shown or hidden, and the Plots and Tables panes following the active report.
+// =====================================================================================================================
 function setWorkspace(): void {
   const open = !!active;
   $("writing-workspace").hidden = !open;
@@ -608,7 +539,7 @@ function setWorkspace(): void {
   if (paneProject !== (active?.id ?? null)) showPaneProject(active?.id ?? null);
   if (!open) renderTree();
   supportingViews.showProject(active?.id ?? null, active?.pdfOpen ?? false, active ? writingLanguage(active) : "el");
-  buildInsertFamilies(); setInsertEnabled(open);
+  insert.buildInsertFamilies(); insert.setInsertEnabled(open);
   renderTabs(); updateStatus(); refreshMenu();
 }
 /** Spreadsheets beside the report file, then those still kept in data/ by older reports. */
@@ -632,6 +563,42 @@ function refreshPaneSources(): void {
     item.pane.refresh();
   }
 }
+
+/** What the Plots and Tables panes need from the app: the active report's data files, its desktop calls and Messages. */
+function generatorApp(): GeneratorApp {
+  const share = (key: "generatorOptionsShare" | "generatorCodeShare", value: number) => { settingsStore.updateSettings({ [key]: value }); for (const { pane } of generatorPanes) pane.applyLayout(); };
+  return {
+    desktop: !api.preview,
+    project: () => active?.id ?? null,
+    dataFiles,
+    pickSource: () => active ? api.pickSpreadsheet(active.id) : Promise.resolve(null),
+    sheets: source => active ? api.sheets(active.id, source) : Promise.resolve([]),
+    code: settings => api.generatedCode(active!.id, settings),
+    build: (kind, code, keys) => api.previewGenerated(active!.id, kind, code, keys),
+    pages: pdfPages,
+    save: async (kind, code, source, keys) => {
+      const project = active!;
+      try {
+        const file = await api.saveGenerated(project.id, kind, code, source);
+        report(`Saved ${file}. Write ${includeLine(kind, file.slice(kind.length + 2), keys)} in main.tex to show it.`, "info", project);
+      } catch (error) { report(`Could not save the ${kind}: ${problemText(error)}`, "error", project); }
+    },
+    problem: text => report(text, "error"),
+    tabSize: () => editorSettings().tabSize,
+    language: [latexLanguage, syntaxHighlighting(latexHighlight)],
+    // The Code tile follows the centre editor's options, text size included.
+    editorOptions: latexPreferences(),
+    shares: {
+      optionsShare: () => prefs.generatorOptionsShare, saveOptionsShare: value => share("generatorOptionsShare", value),
+      codeShare: () => prefs.generatorCodeShare, saveCodeShare: value => share("generatorCodeShare", value),
+    },
+  };
+}
+
+// =====================================================================================================================
+// REPORT LIFECYCLE                                                                        @anchor main.report-lifecycle
+// Activate, include, create, restore, open, save and close a report.
+// =====================================================================================================================
 /** The frame shows a report and then loads it (documents.show); this waits for that load. */
 let showing: Promise<void> = Promise.resolve();
 async function bringToFront(project: ProjectView): Promise<void> {
@@ -658,8 +625,8 @@ async function showReport(project: ProjectView): Promise<void> {
   editor.setProjectFiles(project.files.filter(file => file.kind !== "folder").map(file => file.path));
   app?.selectPane("terminal");
   setWorkspace(); renderTree(); await loadPdf();
-  rebuildCustomCommands(true);
-  refreshCitations();
+  insert.rebuildCustomCommands(true);
+  insert.refreshCitations();
   await checkExternal(project);
 }
 /** Compare main.tex on disk with the editor after a change outside the editor: import it, or ask when the editor has unsaved edits. */
@@ -853,11 +820,39 @@ async function close(project = active, ask = true): Promise<boolean> {
   app?.removeDocument(project);
   return true;
 }
+
+/** Open the report at `file`, from File › Open recent or a drop on the window. A recent report that is gone leaves the list. */
+async function openReportAt(file: string, recent = false): Promise<boolean> {
+  if (!api.openPath) return false;
+  try {
+    let convertLegacy = false;
+    if (await api.isLegacyArchive?.(file)) {
+      const apply = await askToApply("Convert this older ZIP report?", ["LabForge will convert it to a package and keep the original ZIP beside it."],
+        [["Format", "ZIP archive", "Package folder"]]);
+      if (!apply) return false;
+      convertLegacy = true;
+    }
+    const value = await api.openPath(file, convertLegacy);
+    if (!value) return false;
+    const only = projects().length === 1 ? projects()[0] : null;
+    if (only && !only.archive && !only.dirty && only.id !== value.id) await close(only);
+    await include(value);
+    return true;
+  } catch (error) {
+    report(problemText(error), "error");
+    return false;
+  }
+}
+
+// =====================================================================================================================
+// EDITING AND FIND                                                                                 @anchor main.editing
+// Edits to main.tex, the view Find acts on, and undo, redo and the clipboard.
+// =====================================================================================================================
 function editorChanged(text: string): void {
   if (!active) return;
   active.text = text;
   active.revision++;
-  scheduleCustomMain();
+  insert.scheduleCustomMain();
   if (importing) return;
   // Edits stay dirty until Save, Build PDF or an enabled autosave writes them; closing or quitting asks first.
   active.dirty = true;
@@ -901,6 +896,11 @@ function editAction(id: "undo" | "redo" | "cut" | "copy" | "paste"): void {
   else if (id === "redo") editor.redo();
   else document.execCommand(id);
 }
+
+// =====================================================================================================================
+// CLASS OPTIONS, PLOT COLOURS AND THE INSPECTOR                                                  @anchor main.inspector
+// The class line and plot colours, what the Inspector shows and what its handlers do.
+// =====================================================================================================================
 /** What the Inspector shows of the class line and the plot colours, as last drawn: the Inspector is drawn again when it changes. */
 let shownClass = "";
 function classState() {
@@ -1053,6 +1053,20 @@ function setFilesSettings(patch: Partial<FilesSettings>): void {
   updatePrefs({ files: { ...prefs.files, ...patch } });
   renderTree();
 }
+
+// =====================================================================================================================
+// PDF VIEW AND BUILD                                                                             @anchor main.pdf-build
+// The build state line, the side column, the PDF preview and Build PDF.
+// =====================================================================================================================
+function renderPdfBuildState(project: ProjectView | null = active): void {
+  const indicator = $("pdf-build-state");
+  const text = !project?.pdfOpen ? "" : project.building ? "Building…" : project.pdfBuildState === "failed"
+    ? project.hasPdf ? "Build failed. Showing last preview." : "Build failed."
+    : project.pdfStale || project.revision !== project.pdfBuiltRevision && project.hasPdf ? "Preview out of date."
+    : project.pdfBuildState === "succeeded" ? "Build succeeded." : "";
+  indicator.textContent = text;
+  indicator.hidden = !text;
+}
 /** The side column takes the active report's share; with no side view open, main.tex takes the whole width. */
 function placeSideColumn(): void { sideSplitter.setShare(active && !$("pdf-side").hidden ? 1 - active.pdfWidth / 100 : 1); }
 async function loadPdf(): Promise<void> {
@@ -1072,7 +1086,7 @@ async function loadPdf(): Promise<void> {
     await pdfViewer.open(bytes, project.pdfView, view => { project.pdfView = view; });
   } catch (error) { report(`Could not preview the PDF: ${problemText(error)}`, "error", project); }
 }
-/** Build the active report's PDF; returns the result as a sentence for the Terminal. */
+/** Cancel the active report's running build; returns the result as a sentence for the Terminal. */
 async function cancelBuild(): Promise<string> {
   if (!active?.building) return "No build is running.";
   const stopped = await api.cancelBuild(active.id);
@@ -1120,108 +1134,20 @@ async function buildPdf(signal?: AbortSignal): Promise<string> {
     if (project === active) { renderPdfBuildState(project); renderStatus(); }
   }
 }
-/** The tool search's field, disabled with the insert tools while no report is open. */
-function setupInsertTools(): void {
-  insertSearch = $("toolstrip").querySelector<HTMLInputElement>("#toolstrip-search input") ?? undefined;
-  buildInsertFamilies();
-  setInsertEnabled(false);
-}
-let insertSearch: HTMLInputElement | undefined;
-let insertTools = new Map<string, InsertTool>();
-let figuresShown = "";
-/** The commands the report defines in main.tex, offered by completion, hover, Terminal and the toolbar's Custom commands menu. */
-let customShown = "";
-/** The report's .bib file: references.bib, or data/references.bib in older reports. */
-function bibliographyPath(project: ProjectView): string | undefined {
-  return ["references.bib", "data/references.bib"].find(path => project.files.some(file => file.path === path));
-}
-let citationsShown = "";
-/** Gives `\cite{` the keys of the report's .bib file; an open .bib view is read as typed, a closed one when its size changes. */
-function refreshCitations(): void {
-  const project = active, path = project && bibliographyPath(project);
-  if (!project || !path) { citationsShown = ""; setCitationSource(null); return; }
-  const open = supportingViews.find(project.id, path);
-  if (open) { citationsShown = ""; setCitationSource(open.view.state.doc.toString()); return; }
-  const signature = `${project.id}:${path}:${project.files.find(file => file.path === path)!.size}`;
-  if (signature === citationsShown) return;
-  citationsShown = signature;
-  void api.read(project.id, path).then(text => { if (active === project) setCitationSource(text); }).catch(() => { citationsShown = ""; setCitationSource(null); });
-}
-function rebuildCustomCommands(force = false): void {
-  const project = active;
-  setReportPackageSource(project?.text ?? "\\documentclass{.labforge}");
-  const commands = project ? parseCustomCommands(project.text) : [];
-  const signature = `${isPlain(project) ? "plain" : ""}|${commands.map(command => `${command.name}:${command.snippet}`).join("|")}`;
-  setCustomCommands(commands);
-  if (!force && signature === customShown) return;
-  customShown = signature;
-  buildInsertFamilies(); setInsertEnabled(!!project);
-}
-let customMainTimer: number | undefined;
-/** Read the commands main.tex defines a moment after the text stops changing. */
-function scheduleCustomMain(): void {
-  if (customMainTimer) clearTimeout(customMainTimer);
-  customMainTimer = window.setTimeout(() => rebuildCustomCommands(), 180);
-}
-/** Write a new command at the end of the preamble of main.tex, as one undoable edit. Returns the reason it cannot, or null. */
-async function addCustomCommand(name: string, args: string, body: string, description: string): Promise<string | null> {
-  const project = active;
-  if (!project) return catalog.noDocumentMessage;
-  const problem = commandProblem(name, args, body, word => !!findFrameworkCommand(word));
-  if (problem) return problem;
-  const added = addToPreamble(editor.text, commandDefinition(name, Number(args), body, description));
-  if (!added) return "main.tex has no \\documentclass{.labforge} line. Add one to define commands.";
-  editor.applyText(added.text, added.at);
-  rebuildCustomCommands();
-  await saveText(project);
-  report(`Added \\${name} to the preamble of main.tex.`, "info", project);
-  return null;
-}
-/** A report command as a flyout tool: it writes once at the cursor (an action, never in use). */
-const flyoutTool = (item: InsertTool) => ({ id: item.id, icon: item.icon, label: item.label, iconWidth: null, shortcut: null, disabled: false, use: "action" as const, active: false });
-/** The Custom commands family; setInsertEnabled greys it out while the report has none. */
-const customFlyout = (tools: readonly InsertTool[]) => (tools.length ? tools : [noCustomTool]).map(flyoutTool);
-/** The tools of every family, for insertById; Figures follows the report's files and Custom commands its preamble. */
-function buildInsertFamilies(): void {
-  const files = active?.files ?? [];
-  figuresShown = figureTools(files).map(item => item.id).join("\n");
-  insertTools = new Map();
-  for (const family of insertFamilies) {
-    const tools = family.id === "insert-figures" ? figureTools(files) : family.tools;
-    for (const item of tools) insertTools.set(item.id, item);
-    if (family.id === "insert-figures") app?.toolbar.setFamilyTools(family.id, tools.map(flyoutTool));
-  }
-  const custom = customTools(getCustomCommands());
-  for (const item of custom) insertTools.set(item.id, item);
-  app?.toolbar.setFamilyTools("insert-custom", customFlyout(custom));
-}
-function insertById(id: string): void {
-  if (!active) return;
-  const standard = id.startsWith("std:") ? standardSnippet(id.slice(4)) : undefined;
-  const item = insertTools.get(id);
-  const snippet = standard ?? item?.snippet;
-  if (snippet) editor.insertCommand(snippet);
-}
-const standardSnippet = (name: string): string | undefined => findFrameworkCommand(name)?.snippet;
-/** A report whose main.tex has no LabForge class line: plain LaTeX, where LabForge's own commands cannot work. */
-const isPlain = (project: ProjectView | null): boolean => !!project && !readClassOptions(project.text);
-/** The tips the insert families had before a plain file took them. */
-const familyTips = new Map<string, string>();
-/** The insert families need an open report that uses the LabForge class; over a plain file their tip says so. The search works in both. */
-function setInsertEnabled(open: boolean): void {
-  const plain = open && isPlain(active);
-  for (const id of [...insertFamilies.map(family => family.id), "insert-custom"]) {
-    const empty = open && id === "insert-custom" && !getCustomCommands().length;
-    app?.toolbar.setEnabled(id, open && !plain && !empty);
-    const button = $("toolstrip").querySelector<HTMLElement>(`[data-tool="${id}"]`);
-    if (!button) continue;
-    if (plain || empty) {
-      if (!familyTips.has(id)) familyTips.set(id, tipOf(button) ?? "");
-      setTip(button, plain ? "Needs the LabForge class: \\documentclass{.labforge} in main.tex." : "No custom commands yet. Define one with \\newcommand in the preamble of main.tex.");
-    } else if (familyTips.has(id)) { setTip(button, familyTips.get(id)!); familyTips.delete(id); }
-  }
-  if (insertSearch) insertSearch.disabled = !open;
-}
+
+// =====================================================================================================================
+// INSERT TOOLS AND CUSTOM COMMANDS                                                           @anchor main.insert-tools
+// The toolbar's report commands, Figures, Custom commands and citation keys (insert-wiring.ts), given the frame's state.
+// =====================================================================================================================
+const insert = insertWiring({
+  active: () => active, app: () => app, editor: () => editor, supportingViews: () => supportingViews, toolstrip: () => $("toolstrip"),
+  read: (id, path) => api.read(id, path), saveText: project => saveText(project), report: (text, kind, project) => report(text, kind, project),
+});
+
+// =====================================================================================================================
+// EDITOR SIZE AND SETTINGS                                                                 @anchor main.editor-settings
+// View › Zoom, the move of LabForge's old text size, and the editor options split between the shell's store and LabForge's.
+// =====================================================================================================================
 /**
  * View › Zoom in, Zoom out and Actual size step Settings › Editor › Font size, which every editor follows (the LaTeX
  * editor, the files beside it and the Plots and Tables code), in this window and in the other Forge apps.
@@ -1257,6 +1183,11 @@ function configureEditors(): void {
   editor.refresh();
   refreshMenu();
 }
+
+// =====================================================================================================================
+// MENU ACTIONS                                                                                @anchor main.menu-actions
+// The focus commands follow, Show in Finder, Export as ZIP and LabForge's own menu actions (runAction).
+// =====================================================================================================================
 /** The element that last had focus, for commands chosen from a menu that takes the focus away. */
 let lastFocus: Element | null = null;
 document.addEventListener("focusin", event => { if (event.target instanceof Element && event.target !== document.body) lastFocus = event.target; });
@@ -1272,7 +1203,7 @@ async function exportZip(): Promise<void> {
   const project = active;
   if (!project) return;
   if (!api.exportZipBytes || !app?.desktop) { report("Exporting needs the LabForge desktop app.", "warning"); return; }
-  const result = await exportFiles({ bridge: app.desktop as unknown as ExportBridge, formats: [ZIP], overwrite: "ask", protectedPaths: () => [] },
+  const result = await exportFiles({ bridge: app.desktop as unknown as ExportBridge, formats: [ZIP], overwrite: prefs.exportExists, protectedPaths: () => [] },
     [{ name: project.name, format: ZIP, bytes: () => api.exportZipBytes!(project.id) }]);
   if (result?.written[0]) report(`Exported ${result.written[0]}.`, "info", project);
 }
@@ -1288,7 +1219,7 @@ function runAction(id: string): boolean {
   };
   const report_ = active;
   // A report command chosen on the toolbar.
-  if (insertTools.has(id) || id.startsWith("custom:") || id.startsWith("std:")) { insertById(id); return true; }
+  if (insert.isInsert(id)) { insert.insertById(id); return true; }
   switch (id) {
     case "file.new-plain": return work(createPlain);
     case "file.show-contents": return work(() => report_ && api.contents(report_.id));
@@ -1343,335 +1274,23 @@ function selectAll(): void {
   }
 }
 
-/** Open the report at `file`, from File › Open recent or a drop on the window. A recent report that is gone leaves the list. */
-async function openReportAt(file: string, recent = false): Promise<boolean> {
-  if (!api.openPath) return false;
-  try {
-    let convertLegacy = false;
-    if (await api.isLegacyArchive?.(file)) {
-      const apply = await askToApply("Convert this older ZIP report?", ["LabForge will convert it to a package and keep the original ZIP beside it."],
-        [["Format", "ZIP archive", "Package folder"]]);
-      if (!apply) return false;
-      convertLegacy = true;
-    }
-    const value = await api.openPath(file, convertLegacy);
-    if (!value) return false;
-    const only = projects().length === 1 ? projects()[0] : null;
-    if (only && !only.archive && !only.dirty && only.id !== value.id) await close(only);
-    await include(value);
-    return true;
-  } catch (error) {
-    report(problemText(error), "error");
-    return false;
-  }
-}
-/** LabForge's own commands by name, as defined in commands.ts. */
-const OWN_COMMANDS = new Map(APP_COMMANDS.map(command => [command.definition.name, command.definition]));
-/**
- * The Terminal commands the frame leaves to LabForge, after their arguments were checked: goto, find and replace in the
- * focused file, the shell's `editor` preferences, and LabForge's own. Null leaves a command to the shell.
- */
-async function appCommand(verb: string, arg: string, signal?: AbortSignal): Promise<ConsoleResult | null> {
-  const args = arg ? arg.split(/\s+/) : [];
-  if (verb === "goto" || verb === "find" || verb === "replace") {
-    // goto, find and replace work in the focused supporting file, or else in main.tex.
-    return runSharedCommand(verb, arg, {
-      run: action => { runAction(action); }, actions: ACTIONS, hasDocument: !!active, noun: forgeApp.document.noun,
-      productName: forgeApp.identity.name, version: __FORGE_VERSION__,
-      editor: () => active ? editorTarget(supportingViews.focused()?.view ?? editor.view) : null,
-    });
-  }
-  if (verb === "editor") return editorPreferenceCommand(arg ? `editor ${arg}` : "editor", editorPreferences);
-  const own = OWN_COMMANDS.get(verb);
-  if (!own) return null;
-  if (own.document && !active) return { lines: [catalog.noDocumentMessage] };
-  if (verb === "health") return healthCommand(arg, health);
-  if (latexToggles.some(item => item.name === verb)) {
-    const result = latexOptionCommand(verb, args, prefs.editor);
-    if (!result) return null;
-    if (result.patch?.commandLanguage && (api.preview || !["darwin", "win32"].includes(api.platform))) return { lines: ["English input for LaTeX commands needs the LabForge desktop app on macOS or Windows."] };
-    if (result.patch) setEditorSettings(result.patch);
-    return { lines: result.lines };
-  }
-  if ((verb === "files" && args[0] === "hidden") || verb === "hidden") {
-    if (verb === "files") args.shift();
-    if (!args.length) return { lines: [`Hidden files are ${prefs.files.showHidden ? "shown" : "hidden"}.`] };
-    const show = args[0] === "on";
-    if (prefs.files.showHidden === show) return { lines: [`Hidden files are already ${show ? "shown" : "hidden"}.`] };
-    setFilesSettings({ showHidden: show }); return { lines: [show ? "Hidden files shown." : "Hidden files hidden."] };
-  }
-  if (verb === "tabs") {
-    const open = projects();
-    return { lines: open.length ? open.map((project, index) => ({ type: "numbered" as const, number: index + 1, label: project.name, comment: [project === active ? "active" : "", project.dirty ? "unsaved" : ""].filter(Boolean).join(", ") })) : [`No ${forgeApp.document.tabs.noun} tabs open.`] };
-  }
-  if (verb === "helper") { if (app) showWritingHelper(app.info); return { lines: ["Showing the writing helper."] }; }
-  if (!active) return { lines: [catalog.noDocumentMessage] };
-  if (verb === "latex" && args[0] === "new") {
-    const added = await addCustomCommand(args[1], args[2], args.slice(3).join(" "), "");
-    return { lines: [added ?? `Added \\${args[1]} to the preamble of main.tex.`] };
-  }
-  if (verb === "latex") {
-    if (arg === "packages") setReportPackageSource(active.text);
-    const lines = latexHelp(arg);
-    return { lines: lines ?? [`Unknown report command: ${arg}. Type latex to list them.`] };
-  }
-  if (verb === "tab") {
-    const target = projects()[Number(arg) - 1];
-    if (!target) return { lines: [`There is no report ${arg}. Type tabs to list them.`] };
-    await bringToFront(target);
-    return { lines: [`Switched to ${target.name}.`] };
-  }
-  if (verb === "pdf" && args[0] === "follow") {
-    if (args[1]) { updatePrefs({ pdfFollow: args[1] === "on" }); followed = 0; scheduleFollow(); }
-    return { lines: [`PDF follows cursor is ${prefs.pdfFollow ? "on" : "off"}.`] };
-  }
-  if (verb === "pdf") { active.pdfOpen = true; renderTree(); await loadPdf(); return { lines: ["Showing PDF preview."] }; }
-  if (verb === "build" && args[0] === "save") {
-    if (args[1]) updatePrefs({ buildOnSave: args[1] === "on" });
-    return { lines: [`Build on save is ${prefs.buildOnSave ? "on" : "off"}.`] };
-  }
-  if (verb === "build") {
-    if (api.preview) return { lines: ["Building needs the LabForge desktop app."] };
-    return { lines: [await buildPdf(signal)] };
-  }
-  if (verb === "cancel") {
-    if (api.preview) return { lines: ["Building needs the LabForge desktop app."] };
-    return { lines: [await cancelBuild()] };
-  }
-  if (verb === "finder") {
-    const manager = api.platform === "win32" ? "File Explorer" : "Finder";
-    if (api.preview) return { lines: [`Showing files in ${manager} needs the LabForge desktop app.`] };
-    if (!arg) { await api.contents(active.id); return { lines: [`Showing the report in ${manager}.`] }; }
-    const open = ["main.tex", ...supportingViews.files(active.id).map(file => file.path)];
-    const paths = arg.toLowerCase() === "all" ? open : [arg];
-    const missing = paths.find(path => !active!.files.some(file => file.path === path && file.kind !== "folder"));
-    if (missing) return { lines: [`There is no file ${missing}. Type files to list them.`] };
-    revealFiles(paths);
-    return { lines: [`Showing ${paths.length === 1 ? paths[0] : `${paths.length} files`} in ${manager}.`] };
-  }
-  if (verb === "files") {
-    const visible = active.files.filter(file => file.kind !== "folder" && (prefs.files.showHidden || !file.hidden));
-    return { lines: visible.length ? visible.map((file, index) => ({ type: "numbered" as const, number: index + 1, label: file.path, comment: file.kind })) : ["No files."] };
-  }
-  if (verb === "preset" || verb === "language" || verb === "bibliography") return classCommand(verb, arg);
-  if (verb === "plots" || verb === "tables") {
-    try { return await generatorCommand(verb, args); }
-    catch (error) { return { lines: [problemText(error)] }; }
-  }
-  if (verb === "plot" || verb === "table") {
-    // The shell's itemCommand makes list and remove; the report's files are read first, since its items are synchronous.
-    try { generatorTerminal.items[verb] = await api.generated(active.id, verb); }
-    catch (error) { return { lines: [problemText(error)] }; }
-    return generatorCommands[verb].run(arg);
-  }
-  if (verb === "insights") {
-    const insights = await readInsights(active);
-    return { lines: [...countRows.map(([label, key]) => ({ type: "entry" as const, label,
-      comment: [`${countLabel(insights.text[key])} in the text`, ...(insights.selection ? [`${countLabel(insights.selection[key])} selected`] : []), `${countLabel(insights.source[key])} in the source`].join(", ") })),
-      { type: "note" as const, text: insightsScope(insights) }] };
-  }
-  if (verb === "status") {
-    const count = active.files.filter(file => file.kind !== "folder" && !file.hidden).length;
-    return { lines: [`${active.name}: ${count} ${count === 1 ? "file" : "files"}${active.dirty ? ", unsaved changes" : ""}.`] };
-  }
-  return null;
-}
+// =====================================================================================================================
+// TERMINAL COMMANDS                                                                     @anchor main.terminal-commands
+// LabForge's Terminal commands and the plot and table steps (terminal-commands.ts), given the frame's state.
+// =====================================================================================================================
+const terminal = terminalCommands({
+  api, editorPreferences, health,
+  active: () => active, projects, app: () => app, editor: () => editor, supportingViews: () => supportingViews, prefs: () => prefs,
+  updatePrefs, restartFollow: () => { followed = 0; scheduleFollow(); }, setEditorSettings, setFilesSettings, setClassOptions,
+  runAction: id => { runAction(id); }, bringToFront, renderTree, loadPdf, buildPdf, cancelBuild, revealFiles, readInsights,
+  saveText: project => saveText(project), updateSnapshot, addCustomCommand: (...args) => insert.addCustomCommand(...args), problemText,
+});
 
-/** What the Plots and Tables panes need from the app: the active report's data files, its desktop calls and Messages. */
-function generatorApp(): GeneratorApp {
-  const share = (key: "generatorOptionsShare" | "generatorCodeShare", value: number) => { settingsStore.updateSettings({ [key]: value }); for (const { pane } of generatorPanes) pane.applyLayout(); };
-  return {
-    desktop: !api.preview,
-    project: () => active?.id ?? null,
-    dataFiles,
-    pickSource: () => active ? api.pickSpreadsheet(active.id) : Promise.resolve(null),
-    sheets: source => active ? api.sheets(active.id, source) : Promise.resolve([]),
-    code: settings => api.generatedCode(active!.id, settings),
-    build: (kind, code, keys) => api.previewGenerated(active!.id, kind, code, keys),
-    pages: pdfPages,
-    save: async (kind, code, source, keys) => {
-      const project = active!;
-      try {
-        const file = await api.saveGenerated(project.id, kind, code, source);
-        report(`Saved ${file}. Write ${includeLine(kind, file.slice(kind.length + 2), keys)} in main.tex to show it.`, "info", project);
-      } catch (error) { report(`Could not save the ${kind}: ${problemText(error)}`, "error", project); }
-    },
-    problem: text => report(text, "error"),
-    tabSize: () => editorSettings().tabSize,
-    language: [latexLanguage, syntaxHighlighting(latexHighlight)],
-    // The Code tile follows the centre editor's options, text size included.
-    editorOptions: latexPreferences(),
-    shares: {
-      optionsShare: () => prefs.generatorOptionsShare, saveOptionsShare: value => share("generatorOptionsShare", value),
-      codeShare: () => prefs.generatorCodeShare, saveCodeShare: value => share("generatorCodeShare", value),
-    },
-  };
-}
-/** The message of an error, without the prefix Electron adds to errors from the desktop side. */
-function problemText(error: unknown): string {
-  const text = String(error).replace(/^Error: Error invoking remote method '[^']+': /, "").replace(/^Error: /, "");
-  return /[.!?]$/.test(text) ? text : `${text}.`;
-}
-/** `plots`, `tables`, `plot …` and `table …`: listings, new plots and tables, regenerate, removal, plot defaults and table format. */
-async function generatorCommand(verb: "plots" | "tables" | "plot" | "table", args: string[]): Promise<ConsoleResult> {
-  const project = active!;
-  const kind = verb.startsWith("plot") ? "plot" : "table";
-  const folder = `${kind}s`;
-  const items = await api.generated(project.id, kind);
-  if (verb === "plots" || verb === "tables") {
-    if (!items.length) return { lines: [`No ${folder} yet. Add one with ${kind} add.`] };
-    return { lines: items.map((item, index) => ({ type: "numbered" as const, number: index + 1, label: item.file, comment: listingComment(item) })) };
-  }
-  if (api.preview) return { lines: [`${kind === "plot" ? "Plots" : "Tables"} need the LabForge desktop app.`] };
-  const [action, target, ...rest] = args;
-  if (action === "add") {
-    const settings = kind === "plot" ? plotFromArguments(args.slice(1)) : tableFromArguments(args.slice(1));
-    if (typeof settings === "string") return { lines: [settings] };
-    const file = await api.createGenerated(project.id, settings);
-    const name = file.slice(folder.length + 1);
-    return { lines: [`Saved ${file}. Write ${includeLine(kind, name, "")} in main.tex to show it.`] };
-  }
-  if (kind === "plot" && action === "defaults") {
-    const values = readPlotDefaults(editor.text, await api.read(project.id, ".settings.tex"));
-    return { lines: plotDefaults.map(item => { const value = values.get(item.key)!; return { type: "entry" as const, label: item.key, comment: value.custom ? `${value.value}, report override` : value.value }; }) };
-  }
-  if (kind === "plot" && action === "default") {
-    if (!target) return { lines: [`Plot defaults: ${plotDefaults.map(item => item.key).join(", ")}. Type plot defaults to see their values.`] };
-    const spec = plotDefaults.find(item => item.key === target.replace(/^plot-/, ""));
-    if (!spec) return { lines: [`Unknown plot default: ${target}. Type plot defaults to list them.`] };
-    const current = readPlotDefaults(editor.text, await api.read(project.id, ".settings.tex")).get(spec.key)!;
-    if (!rest.length) return { lines: [`plot-${spec.key} is ${current.value}${current.custom ? " (report override)" : " (class default)"}.`] };
-    const value = rest.join(" ");
-    if (!spec.pattern.test(value)) return { lines: [`plot-${spec.key} takes ${spec.hint}.`] };
-    if (current.custom && current.value === value) return { lines: [`plot-${spec.key} is already ${value}.`] };
-    const next = setPlotDefault(editor.text, spec.key, value);
-    if (next === null) return { lines: ["main.tex has no \\documentclass{.labforge} line. Add one to set plot defaults."] };
-    // The default is written into the preamble of main.tex as one undoable edit, and saved so the previews read it.
-    editor.applyText(next);
-    await saveText(project);
-    return { lines: [`plot-${spec.key} set to ${value} in the preamble of main.tex.`] };
-  }
-  if (action === "regenerate" && target === "all") {
-    const files = items.filter(item => item.settings).map(item => item.file);
-    if (!files.length) return { lines: [`No ${folder} to regenerate: none has LabForge settings.`] };
-    return { lines: regenerateLines(await api.regenerate(project.id, files)) };
-  }
-  const item = findGenerated(items, target ?? "");
-  if (!item) return { lines: [`No ${kind} ${target}. Type ${folder} to list them.`] };
-  if (action === "open") { await api.external(project.id, item.file); return { lines: [`Opened ${item.file}.`] }; }
-  if (action === "regenerate") return { lines: regenerateLines(await api.regenerate(project.id, [item.file])) };
-  // header, align and smart: tables written by LabForge only.
-  const settings = item.settings;
-  if (!settings || settings.kind !== "table") return { lines: [`${item.file} has no LabForge settings line, so its format cannot be changed here. Edit the file instead.`] };
-  const value = rest[0];
-  if (action === "header" || action === "smart") {
-    const current = action === "header" ? settings.header : smartOn(settings.smart);
-    const name = action === "header" ? "Header row" : "Smart formatting";
-    if (!value) return { lines: [`${name} is ${current ? "on" : "off"} for ${item.file}.`] };
-    if ((value === "on") === current) return { lines: [`${name} is already ${value} for ${item.file}.`] };
-    const next: GeneratorSettings = action === "header" ? { ...settings, header: value === "on" } : { ...settings, smart: value === "on" };
-    await api.rewriteGenerated(project.id, item.file, next);
-    return { lines: [`${name} turned ${value} for ${item.file}; the table was written again from its settings.`] };
-  }
-  const text = await api.read(project.id, item.file);
-  const written = tableColumns(/\\(?:begin\{labtable\}|tablecolumns)\{([^{}]*)\}/.exec(text)?.[1] ?? "") ?? [];
-  const columns = rest.join(" ");
-  if (!columns) return { lines: [`Columns of ${item.file} are ${written.join(" ") || "unknown"}${settings.columns ? "" : " (automatic)"}.`] };
-  const wanted = columns === "auto" ? [] : tableColumns(columns) ?? [];
-  if (columns !== "auto" && wanted.length !== written.length) return { lines: [`${item.file} has ${written.length} columns; give ${written.length} letters, such as ${"lcr".repeat(written.length).slice(0, written.length)}, each with an optional width such as c[2].`] };
-  const next: GeneratorSettings = { ...settings };
-  if (columns === "auto") delete next.columns; else next.columns = wanted.join(" ");
-  await api.rewriteGenerated(project.id, item.file, next);
-  return { lines: [columns === "auto" ? `Columns of ${item.file} follow the data file again.` : `Columns of ${item.file} set to ${next.columns}.`] };
-}
-generatorTerminal.remove = async item => {
-  const project = active!;
-  if (api.preview) return `Plots and tables need the LabForge desktop app.`;
-  const file = item.file;
-  updateSnapshot(await api.trash(project.id, file));
-  return `Moved ${file} to the ${api.platform === "win32" ? "Recycle Bin" : "Trash"}.`;
-};
-generatorTerminal.extra = async (kind, words) => {
-  try { return await generatorCommand(kind, words); }
-  catch (error) { return { lines: [problemText(error)] }; }
-};
-function regenerateLines(results: { file: string; changed?: boolean; error?: string }[]): string[] {
-  return results.map(result => result.error ? `${result.file} was not regenerated: ${problemText(result.error)}` : result.changed ? `${result.file} regenerated.` : `${result.file} is already current.`);
-}
-/** `preset`, `language` and `bibliography` show or set an option of the class line of main.tex. */
-function classCommand(verb: "preset" | "language" | "bibliography", arg: string): ConsoleResult {
-  const options = readClassOptions(editor.text);
-  if (!options) return { lines: ["main.tex has no \\documentclass{.labforge} line. Add one to use this command."] };
-  const name = verb[0].toUpperCase() + verb.slice(1);
-  const current = verb === "bibliography" ? (options.bibliography ? "on" : "off") : options[verb];
-  if (!arg) return { lines: [`${name} is ${current}.`] };
-  if (verb === "preset" && !active?.presets.includes(arg)) return { lines: [`Preset ${arg} is not defined in .settings.tex. Add a \\labforgepreset{${arg}}{...} block there first.`] };
-  if (arg === current) return { lines: [`${name} is already ${arg}.`] };
-  setClassOptions(verb === "bibliography" ? { bibliography: arg === "on" } : { [verb]: arg });
-  return { lines: [`${name} set to ${arg}.`] };
-}
-/**
- * The welcome page's backdrop: the text of `assets/welcome.tex`, laid out and coloured exactly as the editor draws it (same gutter, text size,
- * bracket colours), so opening a report changes nothing but the fade. Faded out behind the actions.
- */
-function welcomeSketch(): HTMLElement {
-  const lines = __LABFORGE_WELCOME__.replace(/\r\n/g, "\n").trimEnd().split("\n");
-  const whole = lines.join("\n");
-  const depths = new Map(bracketDepths(whole, 0, whole.length));
-  const backdrop = document.createElement("div");
-  backdrop.className = "empty-backdrop"; backdrop.setAttribute("aria-hidden", "true");
-  const sketch = document.createElement("div");
-  sketch.className = "empty-sketch";
-  let offset = 0;
-  const brackets = editorPreferences.get();
-  lines.forEach((text, index) => {
-    const row = document.createElement("div");
-    const number = document.createElement("span"); number.className = "empty-sketch-number"; number.textContent = String(index + 1);
-    row.append(number);
-    // One class list per character (token colour, bracket colour), joined into runs of equal classes.
-    const classes: string[] = [];
-    for (const run of latexRuns(text)) for (let i = 0; i < run.text.length; i++) classes.push(run.kind ? `syntax-${run.kind}` : "");
-    for (let i = 0; i < text.length; i++) {
-      const depth = depths.get(offset + i);
-      if (depth === undefined) continue;
-      classes[i] = [brackets.bracketColours ? `cm-bracket-${depth % 3 + 1}` : "", brackets.dimBrackets ? `cm-bracket-dim-${Math.min(depth, 5) + 1}` : "", classes[i]].filter(Boolean).join(" ");
-    }
-    for (let i = 0; i < text.length;) {
-      let j = i; while (j < text.length && classes[j] === classes[i]) j++;
-      if (!classes[i]) row.append(text.slice(i, j));
-      else { const span = document.createElement("span"); span.className = classes[i]; span.textContent = text.slice(i, j); row.append(span); }
-      i = j;
-    }
-    offset += text.length + 1;
-    sketch.append(row);
-  });
-  backdrop.append(sketch);
-  return backdrop;
-}
-/** Gives the backdrop the editor's stored text size and line height, as every editor sets them on itself. */
-function sizeWelcome(): void {
-  const { fontSize, lineHeight } = editorPreferences.get();
-  const sketch = document.querySelector<HTMLElement>(".empty-sketch");
-  sketch?.style.setProperty("--editor-size", `${fontSize}px`);
-  sketch?.style.setProperty("--editor-leading", String(lineHeight));
-}
-/** Tells the backdrop where the welcome title, buttons and hint are (`--welcome-box-*`, in px from its top left), so its fade is measured from them and not from the page. */
-function trackWelcomeBox(welcome: HTMLElement, backdrop: HTMLElement): void {
-  const measure = (): void => {
-    const area = backdrop.getBoundingClientRect();
-    const boxes = [...welcome.children].filter(child => child !== backdrop).map(child => child.getBoundingClientRect()).filter(box => box.width && box.height);
-    if (!area.width || !boxes.length) return;
-    const left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right));
-    const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom));
-    const set = (name: string, value: number) => backdrop.style.setProperty(name, `${Math.round(value)}px`);
-    set("--welcome-box-width", right - left); set("--welcome-box-height", bottom - top);
-    set("--welcome-box-x", (left + right) / 2 - area.left); set("--welcome-box-y", (top + bottom) / 2 - area.top);
-  };
-  const observer = new ResizeObserver(measure);
-  observer.observe(backdrop);
-  for (const child of welcome.children) if (child !== backdrop) observer.observe(child);
-  measure();
-}
+// =====================================================================================================================
+// RESULT                                                                                            @anchor main.result
+// The Stage mounted, the frame created with LabForge's documents, panes, menus and Settings, and the boot that loads
+// the open reports.
+// =====================================================================================================================
 /** The Stage: main.tex in the LaTeX editor, the files beside it, and the PDF preview, drawn once into the frame's element. */
 function mountStage(host: HTMLElement): void {
   host.innerHTML = __LABFORGE_CENTER__;
@@ -1688,7 +1307,7 @@ function mountStage(host: HTMLElement): void {
     onInput: share => { if (active) active.pdfWidth = (1 - share) * 100; } });
   setTip(sideSplitter.divider, "Sets the width of the side views.");
   supportingViews = new SupportingViews(sideSplitter.divider, placeSideColumn,
-    file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); }, renderStatus);
+    file => { if (active) { renderTabs(); if (file.path === bibliographyPath(active)) insert.refreshCitations(); } }, file => { void closeSupportingView(file); }, file => { revealFiles([file.path]); }, renderStatus);
   editor = new LatexEditor({
     parent: $("editor-surface"),
     // Menu accelerators reach the frame's handler, so the editor does not bind them (CodeMirror binds Mod-i, for one).
@@ -1741,14 +1360,17 @@ app = createApp<ProjectView>(PROFILE, {
   // Select all is LabForge's own: it follows the focus (selectAll), in the drawn menus, the page's keys and the macOS menu.
   // Undo and Redo on the application (outside a field and the editors) act on the report's editor: off with none open.
   menuState: () => ({ hasSelection: false, claim: ["edit.selectAll"], enabled: id => id === "edit.undo" || id === "edit.redo" ? !!active : undefined }),
-  command: (verb, arg, signal) => appCommand(verb, arg, signal),
+  command: (verb, arg, signal) => terminal.appCommand(verb, arg, signal),
   // The report command families and Custom commands, after the shell's tools; Figures and Custom commands follow the
   // report (setFamilyTools). Choosing one writes it at the cursor (run).
   toolbar: { groups: [[...insertFamilies.map(family => ({ type: "group" as const, id: family.id, label: family.label, tools: (family.id === "insert-figures" ? figureTools([]) : family.tools).map(flyoutTool) })),
     { type: "group" as const, id: "insert-custom", label: "Custom commands", tools: customFlyout([]) }]],
-    search: { name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands()).map(hit => ({ id: hit.id, label: hit.label, category: hit.category })), onSelect: id => insertById(id) } },
+    search: { name: "commands", search: query => searchCommands(query, active?.files ?? [], getCustomCommands()).map(hit => ({ id: hit.id, label: hit.label, category: hit.category })), onSelect: id => insert.insertById(id) } },
   status: () => frameStatus({ report: active, message: statusDetail, kind: statusKind, readouts: active ? statusPlaces() : {} }),
-  settingsHosts: { editor: editorPreferences, health },
+  // Settings › Export: If the file exists for Export as ZIP; a report is not a figure (figure: null), and its plots take the
+  // class's fonts in TeX, so General has no Figures section (figures: null).
+  settingsHosts: { editor: editorPreferences, health, figures: null,
+    export: { value: () => prefs.exportExists, set: exportExists => settingsStore.updateSettings({ exportExists }), default: defaults.exportExists, figure: null } },
   // Settings › General › Plot colours: Black for print, then the shell's sets (frame setting dataPalette).
   dataPalette: plotPaletteRow,
   openProblem: location => { void openLocation(location); },
@@ -1761,13 +1383,13 @@ async function boot(frame: ForgeApp<ProjectView>): Promise<void> {
   window.addEventListener("unload", () => health.dispose(), { once: true });
   // The welcome page's backdrop: the LaTeX of assets/welcome.tex as the editor draws it.
   const welcome = $("empty-state");
-  if (welcome) { const backdrop = welcomeSketch(); welcome.prepend(backdrop); trackWelcomeBox(welcome, backdrop); }
-  setupInsertTools();
+  if (welcome) { const backdrop = welcomeSketch(editorPreferences); welcome.prepend(backdrop); trackWelcomeBox(welcome, backdrop); }
+  insert.setup();
   moveEditorSize();
-  sizeWelcome();
+  sizeWelcome(editorPreferences);
   refreshMenu();
   editorPreferences.subscribe(configureEditors);
-  editorPreferences.subscribe(sizeWelcome);
+  editorPreferences.subscribe(() => sizeWelcome(editorPreferences));
   frame.store.onSettingsChange(() => editor.refreshDiagnosticColors());
   // Plot colours chosen before the frame kept them move once into the frame's settings.
   if (oldPlotColours) frame.store.updateSettings({ dataPalette: oldPlotColours });

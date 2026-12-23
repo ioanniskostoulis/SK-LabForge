@@ -8,7 +8,7 @@ This document records the work of others that LabForge copies, adapts, bundles o
 
 | Work | Licence | Use | Location |
 |---|---|---|---|
-| [sk-forge-shell](https://github.com/ioanniskostoulis/sk-forge-shell) by Ioannis Kostoulis | GPL-2.0-or-later | Frame, menus, Terminal, Messages, dialogs, inspector widgets, desktop helpers, build and release scripts | `source/forge-shell-<version>.tgz`, bundled into `build/app/app.js`; `vendor/forge-shell` in the release source |
+| [sk-forge-shell](https://github.com/ioanniskostoulis/sk-forge-shell) by Ioannis Kostoulis | GPL-2.0-or-later | Frame, menus, Terminal, Messages, dialogs, inspector widgets, desktop helpers, build and release scripts | Pinned in `package.json`, bundled into `build/app/app.js`; its complete source ships as `forge-shell-source.tar.gz` in the application's source folder |
 | [CodeMirror 6](https://codemirror.net/) by Marijn Haverbeke and others, with Lezer, style-mod, w3c-keyname and crelt | MIT | The LaTeX source editor | `source/app/latex-editor.ts`, `source/app/editor-settings.ts` |
 | [@replit/codemirror-minimap](https://github.com/replit/codemirror-minimap) by Brady Madden (Replit) | MIT, as declared in its package metadata; the package ships no licence file | The optional editor minimap | `source/app/latex-editor.ts` |
 | [KaTeX](https://katex.org/) by Khan Academy and contributors | MIT | Local math preview while editing, including its mhchem extension | `source/app/latex-editor.ts`, `source/app/math-preview.ts` |
@@ -37,4 +37,4 @@ XeLaTeX, LuaLaTeX, biber, latexmk and the LaTeX packages that the class loads ar
 
 ## Source
 
-The source tree is included in the packaged application under `Resources/source`. The public repository is <https://github.com/ioanniskostoulis/SK-LabForge>.
+The source tree is included in the packaged application under `Resources/source`, with the shell's complete source beside it as `forge-shell-source.tar.gz`. The public repository is <https://github.com/ioanniskostoulis/SK-LabForge>.

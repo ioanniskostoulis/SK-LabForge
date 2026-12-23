@@ -23,16 +23,13 @@
     "plural": "report projects",
     "extension": "lfg",
     "containsMultipleFiles": true,
-    "welcome": {
-      "title": "No report open",
-      "newLabel": "New report",
-      "openLabel": "Open…",
-      "detail": "Create or open a self-contained .lfg project"
-    },
     "tabs": {
       "noun": "report project",
       "newTitle": "New report",
       "closeTitle": "Close report"
+    },
+    "welcome": {
+      "noun": "report"
     }
   },
   "theme": {
@@ -133,5 +130,13 @@
         }
       ]
     }
+  },
+  "wording": {
+    "names": [
+      "center",
+      "color",
+      "colors",
+      "itemize"
+    ]
   }
 }
