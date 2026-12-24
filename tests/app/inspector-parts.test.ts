@@ -75,7 +75,7 @@ test("the class rows carry their tips and follow the class line", () => {
   assert.equal(preset.row.tip, preset.spec.tip);
   assert.equal(preset.spec.disabled, false);
   assert.equal((row(closed, "language") as Extract<Row, { part: "dropdown" }>).spec.disabled, true);
-  assert.equal((row(open, "bibliography") as Extract<Row, { part: "check" }>).spec.tip?.startsWith("Sets bibliography"), true);
+  assert.equal((row(open, "bibliography") as Extract<Row, { part: "check" }>).spec.tip?.startsWith("Whether main.tex loads a bibliography"), true);
 });
 
 test("Reference style needs Bibliography", () => {

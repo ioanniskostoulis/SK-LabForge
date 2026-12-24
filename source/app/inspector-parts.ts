@@ -110,7 +110,7 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   const page = paperDimensions(state.paperSize) ?? { width: paperSide(210), height: paperSide(297) };
   const side = (id: string, label: string, value: PaperSide, size: (next: PaperSide) => string): RowPart => ({ id, part: "value", spec: {
     label, type: "number+unit", value: value.mm, unit: "mm", shownIn: value.unit, editable: off ? "no" : "step", step: off ? null : 1, width: off ? null : "fill", disabled: off,
-    tip: `Type millimetres, or another unit such as 17cm or ${numberText(6.5)}in.`, parse: lengthInMm,
+    tip: `A length, which may be written in a unit other than the one shown.`, parse: lengthInMm,
     onCommit: off ? null : (next, unit) => {
       const length = Number(next);
       if (!(length >= paperLimits.min && length <= paperLimits.max)) return `Invalid paper size. Enter ${paperLimits.min} to ${paperLimits.max} mm.`;
@@ -136,10 +136,10 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
       spec: dropDownOf(PAPER_SIZE, { value: named?.id ?? "custom", disabled: off, tip: "Sets paper-size= in the class line of main.tex.", action: { id: "custom", name: "Custom…" },
         onChange: value => handlers.setClass({ paperSize: value === "custom" ? customPaper(page.width, page.height) : value }) }) },
     ...customRows,
-    { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn." },
-      spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "Sets plot-colors in the preamble of main.tex: black line styles, or a palette's colours in turn.",
+    { id: "plot-colours", part: "dropdown", row: { label: "Plot colours", width: "fill", disabled: off, tip: "The plot-colors option of main.tex, black line styles or a palette in turn." },
+      spec: { label: "Plot colours", value: state.plotColours, disabled: off, tip: "The plot-colors option of main.tex, black line styles or a palette in turn.",
         onChange: value => { if (value !== state.plotColours) handlers.setPlotColours(value); }, choices: state.plotChoices.map(item => choice(item.value, item.label, item.colours)), shape: { kind: "fixed" } } },
-    { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Sets bibliography in the class line of main.tex; biber then reads references.bib.",
+    { id: "bibliography", part: "check", spec: { label: "Bibliography", checked: state.bibliography, disabled: off, tip: "Whether main.tex loads a bibliography, which biber reads from references.bib.",
       onChange: checked => handlers.setClass({ bibliography: checked }) } },
     { id: "bib-style", part: "dropdown", row: { label: "Reference style", width: "fill", disabled: noReferences, tip: styleTip },
       spec: { label: "Reference style", value: state.bibStyle, disabled: noReferences, tip: styleTip, onChange: value => handlers.setClass({ bibStyle: value }),
@@ -154,7 +154,7 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
       { label: "Add files…", icon: null, kind: "button", disabled: !state.hasReport, busy: null, row: [3, 3], width: "full", tip: state.hasReport ? "Copies files into the report." : "Open a report first.", onClick: () => handlers.addFiles() },
     ] },
     // The same preference as Settings › Files, View › Show hidden files and `files hidden on|off`; under the buttons, above the tree.
-    { id: "show-hidden", part: "check", spec: { label: "Show hidden files", checked: state.showHidden, disabled: !state.hasReport, tip: "Lists dot files such as .settings.tex and .labforge.cls.",
+    { id: "show-hidden", part: "check", spec: { label: "Show hidden files", checked: state.showHidden, disabled: !state.hasReport, tip: "Whether the hidden file set is shown. It holds files such as .labforge.cls.",
       onChange: checked => handlers.setShowHidden(checked) } },
     { id: "file-tree", part: "tree", files: tree.files, spec: tree.spec, noun: "files" },
   ];

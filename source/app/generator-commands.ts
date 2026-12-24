@@ -27,7 +27,7 @@ export const plotColorChoices: readonly { id: string; name: string; swatches: re
 /** Settings › General › Data colours: the plot colours a new report starts with; each report then keeps its own. */
 export const plotPaletteRow: DataPaletteRowOptions = {
   label: "Plot colours",
-  tip: "The plot colours a new report starts with. Each report keeps its own, in Builder › Plot colours.",
+  tip: "The plot colours of a new report. Each report keeps its own in the Builder.",
   kinds: ["set"],
   extraChoices: [blackLines],
   default: "black",

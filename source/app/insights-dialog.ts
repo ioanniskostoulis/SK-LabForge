@@ -6,9 +6,9 @@ import { countRows, insightsScope, type Insights, type TextCount } from "./insig
 
 export function showInsights(insights: Insights): Promise<unknown> {
   const columns: { key: string; name: string; tip: string; count: TextCount }[] = [
-    { key: "text", name: "Text", tip: "Text: an estimate of what a reader sees, without commands, math, comments, references and table cells.", count: insights.text },
-    ...(insights.selection ? [{ key: "selection", name: "Selection", tip: "Selection: the selected text as a reader sees it.", count: insights.selection }] : []),
-    { key: "source", name: "Source", tip: "Source: everything typed in the files, with commands and comments.", count: insights.source },
+    { key: "text", name: "Text", tip: "The visible text, without commands, math, comments, references or table cells.", count: insights.text },
+    ...(insights.selection ? [{ key: "selection", name: "Selection", tip: "The selected text as a reader sees it.", count: insights.selection }] : []),
+    { key: "source", name: "Source", tip: "Everything typed in the files, with commands and comments.", count: insights.source },
   ];
   const table = createTable({
     label: "Insights", note: "Nothing to count.", visibleRows: countRows.length,

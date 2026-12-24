@@ -22,7 +22,7 @@ export const editorDefaults: EditorSettings = { ...EDITOR_PREFERENCE_DEFAULTS, .
 /** LabForge's options offered in View › Editor, Settings › Editing and as Terminal commands of their own (`mathpreview on`). */
 export const latexToggles: readonly { key: Exclude<LatexToggle, "summaries">; name: string; label: string; tip: string }[] = [
   { key: "mathPreview", name: "mathpreview", label: "Math preview", tip: "Show the formula under the caret, typeset, while the caret is inside it." },
-  { key: "commandLanguage", name: "commandlanguage", label: "English input for LaTeX commands", tip: "Type a command's name with the English keyboard, then return to the keyboard you were using." },
+  { key: "commandLanguage", name: "commandlanguage", label: "English input for LaTeX commands", tip: "Command names are typed in English, then the previous keyboard is restored." },
 ];
 
 /** Overlay stored values on the defaults; a missing or invalid value keeps its default. */

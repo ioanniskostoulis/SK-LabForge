@@ -154,7 +154,7 @@ export function fileTreeSpec(files: readonly ProjectFile[], host: FileAreaHost):
       return [
         { label: "Insert in editor", action: () => host.insert(insertion) },
         { label: "Copy insertion command", action: () => copy(insertion, `Copied the insertion command for ${file.path}.`) },
-        { label: "Copy reference", title: "Works after insertion with a caption. Use the value of label= instead if you changed the default label.", action: () => copy(reference, `Copied the default reference for ${file.path}.`) },
+        { label: "Copy reference", title: "It works once inserted with a caption. A changed label replaces the default one.", action: () => copy(reference, `Copied the default reference for ${file.path}.`) },
         { label: "Copy TeX source", action: () => copy(host.readText(file.path).then(copyableSource), `Copied the TeX source of ${file.path}.`) },
       ];
     },
