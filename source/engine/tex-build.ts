@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { spawn } from "node:child_process";
 import { usesLabForgeClass, writeFileIndex, type ProjectArchive, type ProjectBuilder } from "./project-archive";
 import { buildFailureSummary, locateWarnings, parseBuildDiagnostics, type BuildDiagnostic } from "./tex-diagnostics";
+import { buildCopyFolder, isSyncedFolder, isWriteTrouble, mirrorReport } from "./build-folder";
 
 export type TexBuildResult = { success: boolean; hasPdf: boolean; stale: boolean; summary: string; diagnostics: string[]; issues: BuildDiagnostic[]; cancelled?: boolean };
 
@@ -63,27 +64,53 @@ export async function runLatexmk(cwd: string, builder: ProjectBuilder, file: str
   });
 }
 
+/**
+ * Builds main.pdf. A report in a synced folder (build-folder.ts) builds in a copy in its scratch folder, and only main.pdf
+ * comes back; so does one whose own folder would not let TeX write, from then on while it is open.
+ */
 export async function buildProjectPdf(project: ProjectArchive, builder: ProjectBuilder, onOutput: (output: string) => void = () => {}, signal?: AbortSignal): Promise<TexBuildResult> {
   // Bare names of files in subfolders: the class reads this index, so it is written before every build.
   if (usesLabForgeClass(project)) writeFileIndex(project);
-  const pdf = path.join(project.root, "main.pdf");
+  const shown = ({ output: _output, ...result }: TexBuildResult & { output: string }): TexBuildResult => result;
+  if (project.buildAside || isSyncedFolder(project.root)) return shown(await buildIn(project, builder, onOutput, signal, true));
+  const inPlace = await buildIn(project, builder, onOutput, signal, false);
+  if (inPlace.success || inPlace.cancelled || !isWriteTrouble(inPlace.output)) return shown(inPlace);
+  project.buildAside = true;
+  return shown(await buildIn(project, builder, onOutput, signal, true));
+}
+
+async function buildIn(project: ProjectArchive, builder: ProjectBuilder, onOutput: (output: string) => void, signal: AbortSignal | undefined, aside: boolean): Promise<TexBuildResult & { output: string }> {
+  const folder = aside ? buildCopyFolder(project.temporary) : project.root;
+  const pdf = path.join(project.root, "main.pdf"), built = path.join(folder, "main.pdf");
   const previous = path.join(project.temporary, "last-good.pdf");
   const hadPdf = fs.existsSync(pdf);
-  if (hadPdf) fs.copyFileSync(pdf, previous);
+  if (aside) mirrorReport(project.root, folder);
+  else if (hadPdf) fs.copyFileSync(pdf, previous);
   else fs.rmSync(previous, { force: true });
 
-  const { code, error, output, cancelled } = await runLatexmk(project.root, builder, "main.tex", onOutput, 120_000, signal, true, usesLabForgeClass(project) ? [] : plainFolders);
-  const success = !cancelled && !error && code === 0 && fs.existsSync(pdf);
+  const run = await runLatexmk(folder, builder, "main.tex", onOutput, 120_000, signal, true, usesLabForgeClass(project) ? [] : plainFolders);
+  const { code, cancelled } = run;
+  let { error } = run;
+  let success = !cancelled && !error && code === 0 && fs.existsSync(built);
   // A run stopped half way leaves truncated intermediates that make the next build fail, so the next one starts clean.
-  if (cancelled) fs.rmSync(path.join(project.root, ".build"), { recursive: true, force: true });
-  if (!success) {
+  if (cancelled) fs.rmSync(path.join(folder, ".build"), { recursive: true, force: true });
+  if (aside) {
+    // The report keeps its last good PDF until this one is whole; a failed PDF in the copy is not reused.
+    if (success) {
+      try { fs.copyFileSync(built, pdf); }
+      catch (cause) { success = false; error = `The PDF was built but could not be written to the report: ${(cause as Error).message}`; }
+    } else fs.rmSync(built, { force: true });
+  } else if (!success) {
     if (hadPdf && fs.existsSync(previous)) fs.copyFileSync(previous, pdf);
     else fs.rmSync(pdf, { force: true });
   }
+  // TeX names files by the folder it ran in; in the copy, those are the report's own files.
+  const ownPaths = (text: string) => aside ? [fs.realpathSync.native(folder), folder].reduce((all, from) => all.split(from).join(project.root), text) : text;
+  const output = ownPaths(run.output);
   let log = "";
-  try { log = fs.readFileSync(path.join(project.root, ".build", "main.log"), "utf8"); } catch { /* No log when TeX did not start. */ }
+  try { log = ownPaths(fs.readFileSync(path.join(folder, ".build", "main.log"), "utf8")); } catch { /* No log when TeX did not start. */ }
   const issues = cancelled ? [] : locateWarnings(parseBuildDiagnostics(output), log, output);
   const diagnostics = issues.map(issue => `${issue.file && issue.line ? `${issue.file}:${issue.line}: ` : ""}${issue.message}`);
   const summary = success ? "PDF built." : cancelled ? "Build cancelled." : error ?? buildFailureSummary(issues, code);
-  return { success, hasPdf: fs.existsSync(pdf), stale: !success && hadPdf, summary, diagnostics, issues, ...(cancelled ? { cancelled: true } : {}) };
+  return { success, hasPdf: fs.existsSync(pdf), stale: !success && hadPdf, summary, diagnostics, issues, output, ...(cancelled ? { cancelled: true } : {}) };
 }

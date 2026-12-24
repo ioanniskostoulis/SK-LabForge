@@ -23,6 +23,7 @@ import { rememberFolders } from "forge-shell/desktop/dialog-folders";
 import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import { relocateProject, addProjectFile, closeProjectArchive, copyProjectFile, createProjectFolder, createUntitledProject, createPlainProject, addMissingClass, migrateProjectDotFiles, migrateProjectStyles, refreshProjectClass, usesLabForgeClass, writeFileIndex, listProjectFiles, openProjectArchive, isLegacyArchive, convertLegacyArchive, exportProjectZipBytes, readProjectSettings, readProjectText, removableProjectPath, renameProjectFile, resolveProjectFile, saveProjectArchiveAs, updateProjectSettings, writeProjectText, type ProjectArchive, type ProjectBuilder } from "../engine/project-archive";
 import { buildProjectPdf } from "../engine/tex-build";
+import { sweepWorkingFolders, syncTexFolder } from "../engine/build-folder";
 import { pdfAt, sourceAt } from "../engine/synctex";
 import { checkTex, isTexDownload } from "../engine/tex-check";
 import { dataFile, generatedCode, listBeside, listGenerated, regenerate, saveGenerated, type GeneratedKind } from "../engine/generated-files";
@@ -522,8 +523,10 @@ ipcMain.handle("project:pdf", async (_event, id: string) => {
   return fs.existsSync(file) ? fs.readFileSync(file).toString("base64") : null;
 });
 // SyncTeX lookups between main.pdf and the report's files; both answer empty until a build has written the links.
-ipcMain.handle("project:source-at", async (_event, id: string, page: number, x: number, y: number) => sourceAt((await selected(id)).project.root, page, x, y));
-ipcMain.handle("project:pdf-at", async (_event, id: string, file: string, line: number) => pdfAt((await selected(id)).project.root, file, line));
+// A report that built in a copy (synced folder) keeps its links in the copy, under the same relative paths.
+const linksOf = (project: ProjectArchive) => syncTexFolder(project.root, project.temporary);
+ipcMain.handle("project:source-at", async (_event, id: string, page: number, x: number, y: number) => sourceAt(linksOf((await selected(id)).project), page, x, y));
+ipcMain.handle("project:pdf-at", async (_event, id: string, file: string, line: number) => pdfAt(linksOf((await selected(id)).project), file, line));
 ipcMain.handle("project:build", async (_event, id: string) => {
   const session = await selected(id);
   if (session.building) throw new Error("This report is already building.");
@@ -632,6 +635,8 @@ else {
     window.webContents.send("project:open-request", reportPath(file));
   } });
   app.whenReady().then(() => {
+    // Scratch folders of reports a LabForge that stopped without closing them left behind.
+    sweepWorkingFolders();
     // The splash, the native menus and the first window start in the appearance kept in Settings › General, not the system's.
     nativeTheme.themeSource = storedAppearanceIn(folders.sharedSettings);
     splash = openSplash({ BrowserWindow, ipcMain, screen, dark: nativeTheme.shouldUseDarkColors } as unknown as SplashElectron, path.join(__dirname, ".."));

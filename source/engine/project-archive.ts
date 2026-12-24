@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { archiveBytes, extractArchive, isPackageMark, isZip, saveArchive } from "./archive";
 import { withStartOptions, type StartOptions } from "../app/document-class";
+import { workingFolderPrefix } from "./build-folder";
 import { fileIndexName, fileIndexText } from "./file-index";
 import { plainMainTex, withPlotColors } from "./preamble";
 import { isProtectedProjectPath, projectClassFile, projectSettingsFile, renameBlockReason } from "./project-paths";
@@ -20,7 +21,8 @@ export function isHiddenProjectPath(relative: string): boolean {
   return relative === "settings.tex" || relative === "labforge.cls" || relative.split("/").some(part => part.startsWith(".")) || buildFilePattern.test(relative);
 }
 /** `root` is the project folder itself: the `.lfg` package (or any folder with a main.tex) once saved, a temporary folder for an unsaved report. `temporary` is scratch space only; it never holds a saved project. */
-export type ProjectArchive = { archive: string | null; root: string; temporary: string };
+/** `buildAside` is set once a build in the report's own folder could not write there: it then builds in a copy (build-folder.ts). */
+export type ProjectArchive = { archive: string | null; root: string; temporary: string; buildAside?: boolean };
 export type ProjectBuilder = "xelatex" | "pdflatex" | "lualatex";
 export type ProjectSettings = { name: string; builder: ProjectBuilder };
 
@@ -28,7 +30,7 @@ const textTypes = new Set([".tex", ".bib", ".sty", ".cls", ".txt", ".md", ".csv"
 const imageTypes = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 const spreadsheetTypes = new Set([".xlsx", ".xls", ".ods", ".tsv"]);
 
-function workingDirectory(): string { return fs.mkdtempSync(path.join(os.tmpdir(), "labforge-project-")); }
+function workingDirectory(): string { return fs.mkdtempSync(path.join(os.tmpdir(), workingFolderPrefix)); }
 function safeRelative(relative: string): string {
   const parts = relative.split("/");
   if (!relative || path.isAbsolute(relative) || relative.includes("\\") || parts.some(part => !part || part === "." || part === ".." || part.includes(":"))) {
