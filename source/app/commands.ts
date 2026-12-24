@@ -30,8 +30,6 @@ export const ACTIONS: StandardAction[] = [
 export const ITEMS: ItemCommand[] = [];
 export const SHARED = sharedCommands(ACTIONS, { blocks: BLOCKS, environment: ENVIRONMENT, items: ITEMS });
 export const WORKSPACE = workspaceCommands(ITEMS);
-/** The bottom panes, Terminal first and Messages last. */
-export const PANES = ["terminal", "plots", "tables", "search", "messages"] as const;
 
 /**
  * What the `plot` and `table` verbs need from the app: the report's generated files, read before each command, and the

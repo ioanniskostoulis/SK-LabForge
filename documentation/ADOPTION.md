@@ -1,6 +1,6 @@
 # LabForge adoption of forge-shell
 
-Pinned shell: 2.8.6. What the shell provides to LabForge, what stays LabForge's own, and what is not used. Module
+What the shell provides to LabForge, what stays LabForge's own, and what is not used. Module
 names are under `forge-shell/`.
 
 ## Desktop process (source/desktop)

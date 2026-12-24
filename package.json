@@ -8,7 +8,6 @@
   "license": "GPL-2.0-or-later",
   "main": "build/desktop/main.cjs",
   "scripts": {
-    "prepare": "node scripts/install-hooks.mjs",
     "postinstall": "node node_modules/electron/install.js",
     "check": "tsc --noEmit -p .",
     "test": "npm run build && node --test tests/engine/*.test.mjs",
@@ -32,7 +31,7 @@
     "@codemirror/view": "6.43.14",
     "@lezer/highlight": "1.2.5",
     "@replit/codemirror-minimap": "0.5.2",
-    "forge-shell": "npm:@ioanniskostoulis/forge-shell@2.9.8",
+    "forge-shell": "npm:@ioanniskostoulis/forge-shell@2.9.11",
     "katex": "^0.18.7",
     "nspell": "2.1.5",
     "pdfjs-dist": "6.4.299",

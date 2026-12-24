@@ -166,10 +166,6 @@ export function refSnippet(before: string): string {
 
 /* The Terminal `latex` verb. */
 
-/** Names for `latex <command>`: written without a backslash. The report's own commands come after LabForge's, and the standard ones last. */
-export function latexNames(): string[] { return availableCommands().map(command => command.name); }
-export const frameworkCommandNames: string[] = frameworkCommands.map(command => command.name);
-
 /** The topics of `latex <topic>` besides a command name. */
 export const latexTopics = [...commandCategories, "packages", "custom"] as const;
 
