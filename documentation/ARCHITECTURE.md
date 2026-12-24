@@ -17,7 +17,7 @@ LabForge is a LaTeX report workspace on the shared `forge-shell` frame. Running 
 1. A report is a folder. New reports are made from the template in a temporary folder; the first save copies it to the chosen `.lfg`.
 2. The desktop process reads and writes the folder. The renderer asks for files through the preload API, and refuses paths that leave the report.
 3. `source-index.ts` reads `main.tex` into labels, files, headings and commands, which completion, the outline, checks and the inspector's document rows use. A row writes its change back through the editor, so Undo reverts it.
-4. A build runs `latexmk` with XeLaTeX or LuaLaTeX. Intermediates go to `.build/`; `main.pdf` is drawn with PDF.js; diagnostics keep their file and line; SyncTeX links source and page.
+4. A build runs `latexmk` with XeLaTeX or LuaLaTeX. Intermediates go to `.build/`; a report in a synced folder builds in a copy in its scratch folder and only `main.pdf` comes back (`engine/build-folder.ts`); `main.pdf` is drawn with PDF.js; diagnostics keep their file and line; SyncTeX links source and page.
 5. The table and plot writers turn a spreadsheet range into a `.tex` file whose first comment line holds its settings and a hash of the data, which is how a changed source is noticed.
 
 ## What the shell provides

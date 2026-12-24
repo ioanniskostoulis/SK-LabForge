@@ -8,6 +8,8 @@ Building needs a TeX distribution: [MacTeX](https://tug.org/mactex/) on macOS or
 
 The smaller BasicTeX also works. Add `latexmk`, `biber` and `extsizes` to it with `tlmgr install`.
 
+A report kept in a cloud folder (OneDrive, iCloud Drive, Dropbox or Google Drive) builds in a copy in LabForge's temporary folder, because the sync client would lock or upload TeX's intermediate files while they are written. Only `main.pdf` goes back into the report. The copy is kept while the report is open, so later builds only copy what changed, and is removed when you close it. A report elsewhere whose folder refuses TeX's files builds the same way. There is nothing to set.
+
 ## Start or open a report
 
 - **New report** opens an untitled report from the template. Nothing is written to disk until you save.

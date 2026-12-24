@@ -16,7 +16,7 @@ A LabForge report is a folder whose name ends in `.lfg`. macOS shows it as one f
 | `.latexmkrc` | Build settings for `latexmk` |
 | `.labforge.json` | The report's name and builder |
 | `main.pdf` | The built PDF, after a build |
-| `.build/` | Intermediate files of a build |
+| `.build/` | Intermediate files of a build; not written for a report in a cloud folder, which builds in a copy |
 
 On Windows, the folder also holds `desktop.ini` and a `.lfgproj` file to open it by double click. They are not part of the report.
 

@@ -138,5 +138,6 @@
       "colors",
       "itemize"
     ]
-  }
+  },
+  "repository": { "rootExtras": [".gitattributes"] }
 }

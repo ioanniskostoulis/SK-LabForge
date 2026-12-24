@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.5.0
 
+- On forge-shell 2.9.11. **Settings › Inspector** sets the inspector's side and width, and Settings' pages are in three groups. The inspector and the bottom panel slide in and out as drawers, and the inspector keeps its place when it redraws, folds a section or shows another part. On a new install exports start at 600 dpi (High); a resolution already chosen in **Settings › Export** is kept. Cmd+I shows or hides the inspector from inside an editor too. **Help › Cite and support…** shows how to cite LabForge.
+- A report in a OneDrive, iCloud Drive, Dropbox or Google Drive folder builds again: it builds in a copy in LabForge's temporary folder, so the sync client never holds TeX's files mid-build, and only `main.pdf` goes back into the report. Jumping between the PDF and the source works as before, and the copy is removed when the report closes; copies left by a crash are removed at the next start.
+- A report whose own folder refuses TeX's files (a network drive or a sync tool LabForge does not know) builds again in the copy by itself.
 - A plot's **Source** lists the spreadsheets by name, then **Function** and **Points** after a line, with **Other file…** last; **Sheet** lists the sheets in the file's order, then **Auto**.
+- **Builder**, **Preview PDF** and **Plot colours** are greyed with no report open, like the other Inspector rows.
 
 ## 2.4.0
 
