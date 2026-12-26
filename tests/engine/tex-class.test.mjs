@@ -902,8 +902,8 @@ ${table("D", "span-bottom")}
     const middle = 595 / 2;
     const textOn = page => all.filter(box => box.page === page && /^w\d+$/.test(box.word));
     const [b, c, d] = ["BlockB.", "BlockC.", "BlockD."].map(found);
-    // The first page after the block's mark, above the text of every column, the blocks one under the other.
-    assert.equal(b.page, pageOf(160) + 1, `${columns} columns`);
+    // The page of the block's mark, above the text of every column, the blocks one under the other.
+    assert.equal(b.page, pageOf(160), `${columns} columns`);
     assert.equal(c.page, b.page);
     assert.ok(Math.abs(b.left - c.left) < 1 && c.top > b.top + 50, "stacked in the order written");
     const under = textOn(b.page);

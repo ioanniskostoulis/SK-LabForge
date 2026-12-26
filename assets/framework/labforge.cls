@@ -1747,10 +1747,10 @@
 % place=span-top and place=span-bottom set a block in a box as wide as the
 % text and leave a mark in the text. When multicol cuts a page into columns,
 % every column is cut shorter by the blocks of the page and the blocks stand
-% above or below the columns. A block at the top goes on the first page after
-% the one its mark is on, like figure* in two columns; one at the foot goes on
-% the page of its mark when its text still fits there with it, else on the
-% next. Blocks of the same place stack in the order they are written in, while
+% above or below the columns. A block goes on the page of its mark when the
+% text up to the mark still fits there with it, else on the next; one at the
+% top never goes above text set before the columns on its page, such as a
+% title. Blocks of the same place stack in the order they are written in, while
 % the columns keep three lines. A page's marks are found by cutting a copy of
 % it, so a page that needs more than one block settles in one run. The last
 % page is balanced and not cut this way: blocks that wait when the columns end
@@ -1765,7 +1765,6 @@
 \int_new:N  \l_lf_span_aside_done_int
 \int_new:N  \l_lf_span_aside_seen_int
 \bool_new:N \l_lf_span_on_bool         % the page being made takes blocks
-\bool_new:N \l_lf_span_halt_bool
 \bool_new:N \l_lf_span_stop_top_bool
 \bool_new:N \l_lf_span_stop_bottom_bool
 \dim_new:N  \l_lf_span_plan_dim        % their height on this page
@@ -1893,27 +1892,38 @@
       }
   }
 
-% A block at the foot whose mark is on this page goes here when the page's
-% text, cut shorter by it, still has the mark.
-\cs_new_protected:Npn \lf_span_try_foot:n #1
+% A block whose mark is on this page goes at its top or foot when the page's
+% text, cut shorter by it, still has the mark; the first that does not fit
+% holds back the later ones of its place.
+\cs_new_protected:Npn \lf_span_try_here:n #1
   {
     \bool_if:cF { g_lf_span_done_ \int_eval:n {#1} _bool }
       {
-        \str_if_eq:eeT { \lf_span_kind:n {#1} } { bottom }
+        \str_if_eq:eeTF { \lf_span_kind:n {#1} } { top }
           {
-            \dim_compare:nNnTF { \l_lf_span_plan_dim + \lf_span_ht:n {#1} } > { \l_lf_span_limit_dim }
-              { \bool_set_true:N \l_lf_span_halt_bool }
+            % Never above text set before the columns on this page, such as a title.
+            \box_if_empty:NF \partial@page { \bool_set_true:N \l_lf_span_stop_top_bool }
+            \lf_span_try_here:nNN {#1} \l_lf_span_top_clist \l_lf_span_stop_top_bool
+          }
+          { \lf_span_try_here:nNN {#1} \l_lf_span_bottom_clist \l_lf_span_stop_bottom_bool }
+      }
+  }
+\cs_new_protected:Npn \lf_span_try_here:nNN #1#2#3   % block, its place's list, its place's stop
+  {
+    \bool_if:NF #3
+      {
+        \dim_compare:nNnTF { \l_lf_span_plan_dim + \lf_span_ht:n {#1} } > { \l_lf_span_limit_dim }
+          { \bool_set_true:N #3 }
+          {
+            \dim_add:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+            \lf_span_sim:
+            \int_compare:nNnTF { \l_lf_span_m_int } < {#1}
               {
-                \dim_add:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+                \dim_sub:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
+                \bool_set_true:N #3
                 \lf_span_sim:
-                \int_compare:nNnTF { \l_lf_span_m_int } < {#1}
-                  {
-                    \dim_sub:Nn \l_lf_span_plan_dim { \lf_span_ht:n {#1} }
-                    \bool_set_true:N \l_lf_span_halt_bool
-                    \lf_span_sim:
-                  }
-                  { \clist_put_right:Ne \l_lf_span_bottom_clist { \int_eval:n {#1} } }
               }
+              { \clist_put_right:Ne #2 { \int_eval:n {#1} } }
           }
       }
   }
@@ -1926,12 +1936,14 @@
     \bool_set_false:N \l_lf_span_stop_bottom_bool
     \int_step_inline:nn { \g_lf_span_seen_int } { \lf_span_take:n {##1} }
     \lf_span_sim:
-    \bool_set_eq:NN \l_lf_span_halt_bool \l_lf_span_stop_bottom_bool
     \int_set:Nn \l_lf_span_next_int { \g_lf_span_seen_int + 1 }
     \bool_until_do:nn
-      { \l_lf_span_halt_bool || \int_compare_p:nNn { \l_lf_span_next_int } > { \l_lf_span_m_int } }
       {
-        \lf_span_try_foot:n { \l_lf_span_next_int }
+        ( \l_lf_span_stop_top_bool && \l_lf_span_stop_bottom_bool )
+        || \int_compare_p:nNn { \l_lf_span_next_int } > { \l_lf_span_m_int }
+      }
+      {
+        \lf_span_try_here:n { \l_lf_span_next_int }
         \int_incr:N \l_lf_span_next_int
       }
   }
