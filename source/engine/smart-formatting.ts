@@ -13,9 +13,11 @@ const UNITS: Record<string, string> = {
   J: "\\joule", W: "\\watt", C: "\\coulomb", V: "\\volt", F: "\\farad", S: "\\siemens", "Ω": "\\ohm", T: "\\tesla", H: "\\henry", Hz: "\\hertz", Bq: "\\becquerel",
   Gy: "\\gray", Sv: "\\sievert", lm: "\\lumen", lx: "\\lux", Wb: "\\weber", kat: "\\katal", rad: "\\radian", sr: "\\steradian", eV: "\\electronvolt", bar: "\\bar",
   min: "\\minute", h: "\\hour", d: "\\day", Da: "\\dalton", M: "\\molar", atm: "\\atm", mmHg: "\\mmHg", Torr: "\\torr", "°C": "\\degreeCelsius", "℃": "\\degreeCelsius", "°": "\\degree", "%": "\\percent",
+  // Not in siunitx: .labforge.cls declares them.
+  cal: "\\calorie", CFU: "\\cfu", U: "\\enzymeunit", bp: "\\basepair", rpm: "\\rpm", ppm: "\\ppm", ppb: "\\ppb", psi: "\\psi", "Å": "\\angstrom",
 };
 /** Units that take no prefix here: `min` is minutes, not milli-inches; `cd`, `Pa` and `Torr` stay whole. */
-const WHOLE = new Set(["min", "h", "d", "°C", "℃", "°", "%", "atm", "mmHg", "Torr", "rad", "sr", "kat"]);
+const WHOLE = new Set(["min", "h", "d", "°C", "℃", "°", "%", "atm", "mmHg", "Torr", "rad", "sr", "kat", "CFU", "rpm", "ppm", "ppb", "psi", "Å"]);
 const PREFIXES: Record<string, string> = { T: "\\tera", G: "\\giga", M: "\\mega", k: "\\kilo", h: "\\hecto", da: "\\deca", d: "\\deci", c: "\\centi", m: "\\milli", "µ": "\\micro", "μ": "\\micro", u: "\\micro", n: "\\nano", p: "\\pico", f: "\\femto" };
 const GREEK = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega".split(" ");
 const SUPERSCRIPTS: Record<string, string> = { "⁻": "-", "⁺": "+", "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
@@ -89,8 +91,10 @@ export function unitMacros(text: string): { tex: string; letter: boolean } | und
 /** Words that read as formulas but are not. */
 const NAMES = new Set(["NaN", "HeLa"]);
 type Formula = { tex: string; strength: "strong" | "weak" | "none" };
+/** A point mutation, such as Y429N or R360K: one letter, a position of two or more digits, one letter. */
+const MUTATION = /^[A-Z]\d{2,}[A-Z]$/;
 function formula(word: string): Formula | undefined {
-  if (NAMES.has(word)) return;
+  if (NAMES.has(word) || MUTATION.test(word)) return;
   let rest = word;
   const state = /\((aq|s|l|g)\)$/.exec(rest);
   if (state) rest = rest.slice(0, -state[0].length);
@@ -151,15 +155,23 @@ function symbolHead(head: string): string {
   return head.length === 1 || /^[\p{Script=Greek}][A-Za-z]$/u.test(head) ? head : `\\mathrm{${head}}`;
 }
 function symbol(word: string): string | undefined {
-  const m = /^([A-Za-z\p{Script=Greek}]+)((?:[_^](?:\([^()]+\)|\{[^{}]+\}|[A-Za-z0-9]+(?:,[A-Za-z0-9]+)*|[+-]?\d+))+)$/u.exec(word);
+  const m = /^([A-Za-z\p{Script=Greek}]+)((?:[_^](?:\([^()]+\)|\{[^{}]+\}|[A-Za-z0-9\p{Script=Greek}]+(?:,[A-Za-z0-9\p{Script=Greek}]+)*|[+-]?\d+))+)$/u.exec(word);
   if (!m) return;
   const subs: string[] = [], sups: string[] = [];
-  for (const [, op, raw] of m[2].matchAll(/([_^])(\([^()]+\)|\{[^{}]+\}|[A-Za-z0-9]+(?:,[A-Za-z0-9]+)*|[+-]?\d+)/g)) (op === "_" ? subs : sups).push(raw.replace(/^[({]|[)}]$/g, ""));
+  for (const [, op, raw] of m[2].matchAll(/([_^])(\([^()]+\)|\{[^{}]+\}|[A-Za-z0-9\p{Script=Greek}]+(?:,[A-Za-z0-9\p{Script=Greek}]+)*|[+-]?\d+)/gu)) (op === "_" ? subs : sups).push(raw.replace(/^[({]|[)}]$/g, ""));
   const script = (list: string[]) => {
     const text = list.join(",");
-    return /^[+-]?\d+$/.test(text) || /^[A-Za-z]$/.test(text) ? text : `\\mathrm{${text.replace(/,\s*/g, ",\\,").replace(/ /g, "\\ ")}}`;
+    return /^[+-]?\d+$/.test(text) || /^[A-Za-z\p{Script=Greek}]$/u.test(text) ? text : `\\mathrm{${text.replace(/,\s*/g, ",\\,").replace(/ /g, "\\ ")}}`;
   };
   return `$${symbolHead(m[1])}${subs.length ? `_{${script(subs)}}` : ""}${sups.length ? `^{${script(sups)}}` : ""}$`;
+}
+/** A ratio of symbols, such as k_cat/K_m: one math group when one part has a script and the others are symbols or single letters. */
+function ratio(word: string): string | undefined {
+  const parts = word.split("/");
+  if (parts.length < 2 || parts.some(part => !part)) return;
+  const tex = parts.map(part => symbol(part) ?? (/^[A-Za-z\p{Script=Greek}]$/u.test(part) ? `$${part}$` : undefined));
+  if (tex.some(part => !part) || tex.every((part, index) => part === `$${parts[index]}$`)) return;
+  return `$${tex.map(part => part!.slice(1, -1)).join("/")}$`;
 }
 
 export type ColumnKind = "label" | "chemistry" | "units" | "auto";
@@ -235,7 +247,7 @@ function words(text: string, context: Context): string {
       if (state) { done(found.tex.replace(/\}$/, ` (${state[1]})}`), 2, state[2]); continue; }
       done(found.tex + escapeTex(compound?.[2] ?? "")); continue;
     }
-    const sym = symbol(core);
+    const sym = symbol(core) ?? ratio(core);
     if (sym) { done(sym); continue; }
     if (tokens.length === 1 && GREEK.includes(core.toLowerCase()) && context.header) { done(`$${symbolHead(core)}$`); continue; }
     out.push(escapeTex(token));
@@ -271,6 +283,8 @@ function headerCell(text: string): string | undefined {
 export function formatCell(raw: string, smart: boolean, context: Context = {}): string {
   const text = raw.trim();
   if (!smart || !text) return escapeTex(text);
+  // A cell of hyphens keeps them: TeX would join -- into an en dash and --- into an em dash.
+  if (/^-{2,}$/.test(text)) return text.split("").join("{}");
   if (context.kind === "label" && !context.header) return escapeTex(text);
   // A cell that is only a unit: mol/L, kg m^-2, cm², °C. Without a slash, power or degree sign (m, mL, pH, K1) only in a column of units;
   // T (°C) is a quantity and its unit.

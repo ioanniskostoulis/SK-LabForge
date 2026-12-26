@@ -61,6 +61,18 @@ test("a sheet of samples: a label column stays text and headers are typeset", ()
     ["Sn", "—", "100.00\\%", "212.6", "118.71"], ["K1", "10.814", "90.11\\%", "219.3", ""], ["K2", "8.972", "75.10\\%", "185.1", ""], ["Bi", "0.000", "0.00\\%", "254.7", "208.98"]]);
 });
 
+test("mutation codes stay text, hyphen cells keep their hyphens, and ratios and Greek subscripts are math", () => {
+  check([["Y429N", "Y429N"], ["R360K, R360S, Y429N, R433A", "R360K, R360S, Y429N, R433A"], ["H2O", "\\ce{H2O}"], ["C12H22O11", "\\ce{C12H22O11}"],
+    ["--", "-{}-"], ["---", "-{}-{}-"], ["—", "—"],
+    ["k_cat/K_m", "$k_{\\mathrm{cat}}/K_{m}$"], ["GluFru_ν", "$\\mathrm{GluFru}_{ν}$"], ["a/b", "a/b"]]);
+  check([["k_cat/K_m (s⁻¹ mM⁻¹)", "$k_{\\mathrm{cat}}/K_{m}$ (\\unit{\\per\\second\\per\\milli\\molar})"]], { header: true });
+});
+
+test("lab units the class declares", () => {
+  check([["5 kcal", "\\qty{5}{\\kilo\\calorie}"], ["2 U/mL", "\\qty{2}{\\enzymeunit\\per\\milli\\litre}"], ["500 bp", "\\qty{500}{\\basepair}"], ["3000 rpm", "\\qty{3000}{\\rpm}"],
+    ["5 ppm", "\\qty{5}{\\ppm}"], ["1.5 Å", "\\qty{1.5}{\\angstrom}"], ["c (mM)", "$c$ (\\unit{\\milli\\molar})"], ["N (CFU/mL)", "$N$ (\\unit{\\cfu\\per\\milli\\litre})"]], { header: true });
+});
+
 test("off escapes only; older settings with any flag are on", () => {
   assert.deepEqual(formatCells([["H2O", "x_1 & 5%"]], false, false), [["H2O", "x\\_1 \\& 5\\%"]]);
   assert.equal(smartOn(true), true); assert.equal(smartOn(undefined), false); assert.equal(smartOn({}), false); assert.equal(smartOn({ chemistry: true }), true); assert.equal(smartOn({ units: false, general: true }), true);

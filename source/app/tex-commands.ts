@@ -198,6 +198,9 @@ export const standardCommands: readonly TexCommand[] = [
   ]),
   ...group("units", "LabForge", [
     ["\\atm", "Atmosphere unit symbol"], ["\\mmHg", "Millimetres of mercury unit symbol"], ["\\torr", "Torr unit symbol"],
+    ["\\molar", "Molar (mol/L) unit symbol, M"], ["\\calorie", "Calorie unit symbol, cal"], ["\\cfu", "Colony-forming units, CFU"],
+    ["\\enzymeunit", "Enzyme activity unit symbol, U"], ["\\basepair", "Base pair unit symbol, bp"], ["\\rpm", "Revolutions per minute, rpm"],
+    ["\\ppm", "Parts per million, ppm"], ["\\ppb", "Parts per billion, ppb"], ["\\psi", "Pounds per square inch inside \\unit and \\qty, psi"], ["\\angstrom", "Ångström unit symbol, Å"],
   ]),
   // Optional booktabs commands from https://mirrors.ctan.org/macros/latex/contrib/booktabs/booktabs.pdf
   ...group("tables", "booktabs", [

@@ -138,6 +138,17 @@
 \DeclareSIUnit{\atm}{atm}
 \DeclareSIUnit{\mmHg}{mmHg}
 \DeclareSIUnit{\torr}{Torr}
+% Units of the lab that siunitx lacks; table smart formatting writes them too.
+\DeclareSIUnit{\molar}{M}             % mol/L: \unit{\milli\molar}
+\DeclareSIUnit{\calorie}{cal}         % \unit{\kilo\calorie\per\mole}
+\DeclareSIUnit{\cfu}{CFU}             % colony-forming units: \unit{\cfu\per\milli\litre}
+\DeclareSIUnit{\enzymeunit}{U}        % enzyme activity: \unit{\enzymeunit\per\milli\gram}
+\DeclareSIUnit{\basepair}{bp}         % \unit{\kilo\basepair}
+\DeclareSIUnit{\rpm}{rpm}
+\DeclareSIUnit{\ppm}{ppm}
+\DeclareSIUnit{\ppb}{ppb}
+\DeclareSIUnit{\psi}{psi}
+\DeclareSIUnit{\angstrom}{Å}          % siunitx v3 keeps its own only with a warning
 \RequirePackage[version=4]{mhchem}
 \RequirePackage{chemfig}
 \RequirePackage{pgfplots}

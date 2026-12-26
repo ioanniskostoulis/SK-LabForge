@@ -1035,3 +1035,17 @@ test("a bare name two subfolders share gives a warning and uses the first; a fil
   assert.doesNotMatch(result.index, /same\.png|ghost/);
   assert.deepEqual(problems(result.log).filter(line => !/matches several files/.test(line)), []);
 });
+
+test("the class declares the lab units that table smart formatting writes", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const { log, words: all } = buildText(String.raw`\documentclass[language=english]{.labforge}
+\begin{document}
+\unit{\milli\molar} \unit{\kilo\calorie\per\mole} \unit{\cfu\per\milli\litre} \unit{\enzymeunit\per\milli\gram}
+\unit{\kilo\basepair} \qty{3000}{\rpm} \qty{5}{\ppm} \qty{2}{\ppb} \qty{30}{\psi} \qty{1.5}{\angstrom} $\psi$
+\end{document}
+`);
+  assert.deepEqual(problems(log), []);
+  const text = all.map(box => box.word).join(" ");
+  for (const unit of ["mM", "kcal", "CFU", "U", "kbp", "rpm", "ppm", "ppb", "psi", "Å"]) assert.match(text, new RegExp(`(^|\\s|/)${unit}(\\s|/|$)`), unit);
+});
