@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.2
+
+- `place=span-top` puts a figure, plot or table at the top of the page it is written on when the text before it still fits there, else at the top of the next page; it never goes above a title.
+- Table smart formatting keeps mutation codes (Y429N, R360K) and cells of hyphens (`--`) as written, and sets ratios of symbols (`k_cat/K_m`) and Greek subscripts (`GluFru_ν`) as math.
+- The class declares `\molar` (M), `\calorie` (cal), `\cfu` (CFU), `\enzymeunit` (U), `\basepair` (bp), `\rpm`, `\ppm`, `\ppb`, `\psi` and `\angstrom` (Å); a table with mM, kcal, CFU/mL or U/mg builds without declaring them in `main.tex`.
+
 ## 2.5.1
 
 - On forge-shell 2.9.13. **Settings › Inspector** offers tree guide styles, and inspector groups start folded.
