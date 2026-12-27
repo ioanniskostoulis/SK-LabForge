@@ -61,6 +61,18 @@ test("starred headings have an empty number, appendices the number the PDF print
   assert.deepEqual(plain("\\chapter{One}\n\\appendix\n\\chapter{Two}\n\\section{Three}"), [["One", undefined], ["Two", undefined], ["Three", undefined]], "the chapters are lettered, which the index does not count");
 });
 
+test("the bibliography is listed with no number where it is written, only when the bibliography option is on", () => {
+  const listed = (options: string, body: string) => latexHeadings(`\\documentclass[${options}]{.labforge}\n\\begin{document}\n${body}\n\\end{document}`)
+    .map(({ title, level, number }) => [title, level, number]);
+  const body = "\\mysection{Results}\n\\mybibliography\n\\myappendix{Raw data}";
+  assert.deepEqual(listed("language=english, bibliography", body), [["Results", 1, undefined], ["References", 1, ""], ["Raw data", 1, "A"]]);
+  assert.deepEqual(outlineNumbers(latexHeadings(`\\documentclass[language=english, bibliography]{.labforge}\n\\begin{document}\n\\mysection{One}\n\\mybibliography\n\\mysection{Two}\n\\end{document}`)), ["1", "", "2"], "it is left out of the count");
+  assert.deepEqual(listed("language=english", body).map(([title]) => title), ["Results", "Raw data"], "without the option it prints nothing");
+  assert.deepEqual(listed("bibliography", "\\mysection{Αποτελέσματα}\n\\printbibliography"), [["Αποτελέσματα", 1, undefined], ["Βιβλιογραφία", 1, ""]]);
+  assert.deepEqual(listed("bibliography", "\\mysection{ΑΠΟΤΕΛΕΣΜΑΤΑ}\n\\mybibliography*"), [["ΑΠΟΤΕΛΕΣΜΑΤΑ", 1, undefined], ["ΒΙΒΛΙΟΓΡΑΦΙΑ", 1, ""]], "capitals follow the last section");
+  assert.deepEqual(listed("bibliography", "\\mybibliography[title={Sources \\& data}]\n% \\mybibliography\n\\printbibliography[heading=none]"), [["Sources & data", 1, ""]], "title= is used; comments and heading=none are not listed");
+});
+
 test("the caret is under the last heading that starts before it, and the state's reading is kept until the text changes", () => {
   const state = EditorState.create({ doc: report });
   const headings = stateHeadings(state);

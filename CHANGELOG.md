@@ -2,6 +2,7 @@
 
 ## 2.5.3
 
+- The inspector's Outline lists the bibliography where `\mybibliography` (or `\printbibliography`) is written, with no number, as the PDF prints it: References (Βιβλιογραφία), or its `title=`. It is listed only when the `bibliography` option is on.
 - A figure, plot or table with `place=span-top`, `span-bottom`, `top` or `bottom` in columns keeps the document's text colour. Before, it took the colour of the text running where its page or column broke, so a table that landed inside a `\textcolor{red}{...}` sentence came out red.
 - Show in Finder (File Explorer on Windows) sits beside Build PDF and Open PDF in the Build section.
 - When one heading of a table wraps onto more lines, the other headings sit halfway down it instead of on its first line. `header-align = top`, `middle` or `bottom` in `\labforgesetup` sets this for every table, and `header-align=` on `\mytable`, or Header alignment in the table generator, for one table. The rows below keep to the line grid.
