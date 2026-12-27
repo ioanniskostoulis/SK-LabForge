@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { customPoints, formSettings, includeLine, labelText, needsData, partsFor, plotFormDefaults, sizeKeys, tableFormDefaults } from "../../source/app/generator-form";
 import { setFormats } from "forge-shell/app/formats";
 import { isDataSpreadsheet } from "../../source/engine/project-paths";
+import { previewKeys } from "../../source/engine/generated-preview";
 import { tableColumns, writePlot, type PlotSettings } from "../../source/engine/generators";
 
 test("the default plot form writes code without a data file", () => {
@@ -51,7 +52,7 @@ test("Width and Height go to the main.tex line, not into the code", () => {
 });
 
 test("table forms keep header, alignment, sheet and smart formatting", () => {
-  assert.deepEqual(formSettings("table", { source: "data/a.xlsx", sheet: "Run 2", range: "b2:d9", width: "", header: false, align: "l c r", smart: true, spread: "" }),
+  assert.deepEqual(formSettings("table", { source: "data/a.xlsx", sheet: "Run 2", range: "b2:d9", width: "", header: false, align: "l c r", smart: true, spread: "", headerAlign: "" }),
     { kind: "table", source: "data/a.xlsx", sheet: "Run 2", range: "B2:D9", header: false, columns: "l c r", smart: true });
   assert.equal("smart" in (formSettings("table", { ...tableFormDefaults, source: "data/a.xlsx", smart: false }) as object), false);
 });
@@ -93,6 +94,15 @@ test("a table's row height goes into the include line as spread, and must be a s
   for (const bad of ["tall", "0.2", "9", "1,2"]) assert.match((sizeKeys("table", { ...tableFormDefaults, spread: bad }) as { problem: string }).problem, /row height/);
   // A plot has no row height.
   assert.equal(sizeKeys("plot", { ...plotFormDefaults }), "");
+});
+
+test("a table's header alignment goes into the include line as header-align, and Auto leaves it out", () => {
+  assert.equal(sizeKeys("table", { ...tableFormDefaults, headerAlign: "bottom" }), "header-align=bottom");
+  assert.equal(sizeKeys("table", { ...tableFormDefaults, spread: "1.2", headerAlign: "top" }), "spread=1.2, header-align=top");
+  assert.equal(sizeKeys("table", { ...tableFormDefaults, headerAlign: "" }), "");
+  assert.match((sizeKeys("table", { ...tableFormDefaults, headerAlign: "centre" }) as { problem: string }).problem, /top, middle or bottom/);
+  assert.equal(previewKeys("width=0.8, spread=1.2, header-align=bottom"), "width=0.8, header-align=bottom", "the preview shows the header alignment");
+  assert.equal(previewKeys("header-align=sideways"), "");
 });
 
 test("sizes are typed in the chosen number format, and the code keeps the decimal point", () => {

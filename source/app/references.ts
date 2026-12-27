@@ -23,7 +23,7 @@ export function bibliographyEntries(text: string): CitationEntry[] {
   return entries;
 }
 
-const headingNames: Record<string, string> = { mysection: "Section", myappendix: "Appendix", mysubsection: "Subsection", mysubsubsection: "Subsubsection", myformula: "Formula", myreaction: "Reaction", myequation: "Equation" };
+const headingNames: Record<string, string> = { mysection: "Section", myappendix: "Appendix", mysubsection: "Subsection", mysubsubsection: "Subsubsection", myformula: "Formula", myreaction: "Reaction" };
 const filePrefixes: Record<string, [string, string]> = { myfigure: ["fig", "Figure"], myplot: ["plot", "Plot"], mytable: ["tab", "Table"] };
 
 /** The value of a key written in braces, with them and any braces inside; empty when the key is not there or has no braces. */
@@ -38,8 +38,10 @@ function bracedValue(keys: string, key: string): string {
 export function documentLabels(source: string): LabelEntry[] {
   const text = source.split("\n").map(line => line.replace(/(^|[^\\])%.*$/, "$1")).join("\n");
   const found = new Map<string, string>();
-  for (const match of text.matchAll(/\\(mysection|myappendix|mysubsection|mysubsubsection|myformula|myreaction|myequation|myfigure|myplot|mytable)\*?\s*(?:\[((?:[^\]\\]|\\.)*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
-    const [, command, keys = "", content] = match;
+  for (const match of text.matchAll(/\\(mysection|myappendix|mysubsection|mysubsubsection|myformula|myreaction|myfigure|myplot|mytable)(\*?)\s*(?:\[((?:[^\]\\]|\\.)*)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+    const [, command, star, keys = "", content] = match;
+    // A starred heading, formula or reaction has no number and takes no label.
+    if (star && !(command in filePrefixes)) continue;
     const label = /(?:^|,)\s*label\s*=\s*([^,\]]+)/.exec(keys)?.[1].trim();
     const prefix = filePrefixes[command];
     if (prefix) {
@@ -56,7 +58,7 @@ export function documentLabels(source: string): LabelEntry[] {
         });
       }
     } else if (label) {
-      const title = headingNames[command] === "Formula" || /^my(?:reaction|equation)$/.test(command) ? content.trim().slice(0, 40) : content.trim();
+      const title = headingNames[command] === "Formula" || command === "myreaction" ? content.trim().slice(0, 40) : content.trim();
       found.set(label, `${headingNames[command]}: ${title}`);
     }
   }

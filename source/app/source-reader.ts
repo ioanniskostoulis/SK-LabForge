@@ -14,7 +14,7 @@ const builtInArguments: Record<string, ArgumentKind> = {
   begin: "key", end: "key", label: "label", ref: "label", pageref: "label", eqref: "label", myref: "label",
   cite: "citation", citep: "citation", citet: "citation", nocite: "citation", parencite: "citation", textcite: "citation", autocite: "citation",
   input: "file", include: "file", includegraphics: "file", graphicspath: "file", url: "file", href: "file", path: "file", bibliography: "file", addbibresource: "file",
-  documentclass: "key", usepackage: "key", RequirePackage: "key", myfigure: "file", myplot: "file", mytable: "file", myformula: "math", myequation: "math", myreaction: "math",
+  documentclass: "key", usepackage: "key", RequirePackage: "key", myfigure: "file", myplot: "file", mytable: "file", myformula: "math", myreaction: "math",
   ce: "math", qty: "key", qtyrange: "key", qtylist: "key", numrange: "key", numlist: "key", ang: "key", num: "key", unit: "key", SI: "key", si: "key", DeclareSIUnit: "key", newcommand: "key", renewcommand: "key", providecommand: "key",
 };
 const catalogueKinds: Record<string, ArgumentKind> = { label: "label", file: "file", key: "key", math: "math", formula: "math", title: "text" };

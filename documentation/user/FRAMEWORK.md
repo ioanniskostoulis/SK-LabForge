@@ -53,19 +53,23 @@ Every command has the form `\my<thing>[keys]{content}` and uses the same key nam
 |---|---|---|
 | `\myfigure` | image file in `graphics/` (a file in a subfolder by `setup/photo.png` or, when no other subfolder has the name, `photo.png`); several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `height`, `place` |
 | `\myplot` | pgfplots file in `plots/` (`uv/absorbance` or `absorbance`); several, comma-separated, side by side | `label`, `caption`, `subcaption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `height`, `place` |
-| `\mytable` | table file in `tables/` (`x/yields` or `yields`) | `label`, `caption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `place` |
+| `\mytable` | table file in `tables/` (`x/yields` or `yields`) | `label`, `caption`, `caption-align`, `caption-width`, `hyphenate`, `width`, `spread`, `header-align`, `place` |
 | `\myformula` | math; `&` aligns top-level rows and each `\\` row gets a number | `label`, `place` |
-| `\myequation` | math, unnumbered | `place` |
-| `\myreaction` | mhchem formula, numbered R1, R2…; with `\\` the rows are aligned math with the chemistry in `\ce{…}`, `&` aligning them (a ΔH row under the reaction, say) and one number on the last row | `label`, `place` |
+| `\myreaction` | mhchem formula, numbered R1, R2…; with `\\` the rows are math with the chemistry in `\ce{…}`, `&` aligns them and each row gets a number | `label`, `place` |
+| `\myformula*`, `\myreaction*` | the same, aligned on `&`, with no numbers and no labels | `place` |
 | `\mysection`, `\mysubsection`, `\mysubsubsection` | title | `label` |
+| `\mysection*`, `\mysubsection*`, `\mysubsubsection*` | title; no number, no label, not in the table of contents | none |
 | `\myappendix` | title; printed as Appendix A, Appendix B (Παράρτημα Α, Β in Greek) | `label` |
 | `\mytableofcontents` | none | `depth` |
+| `\begin{mynomenclature}` … `\end{mynomenclature}` | `\mysymbol{symbol}{meaning}` lines | `title`, `width` |
 | `\myreport` | none | `header`, `title`, `author`, `conducted`, `submitted`, `institution` |
 | `\mythesis` | none | `title`, `subtitle`, `author`, `email`, `orcid`, `degree`, `supervisor`, `institution`, `place`, `date` |
 | `\mylineskip`, `\mytoday` | none | none |
 | `\mybibliography` | none | none |
 
 `\mytableofcontents` prints a table of contents where it is written: every `\mysection`, `\mysubsection`, `\mysubsubsection` and `\myappendix`, and the bibliography, each with its page and linked to its heading. `depth=1` lists sections only, `depth=2` adds subsections; the default is `3`. Its heading, Table of Contents (Πίνακας Περιεχομένων in Greek), is placed like the bibliography's and is in capitals when your first section title is. With `section-numbers = false` the list has no numbers either. The entries come from the previous run, as references do; latexmk reruns by itself. For a list across the page, write it before `\begin{multicols}`.
+
+`\begin{mynomenclature}` … `\end{mynomenclature}` prints a list of symbols and abbreviations, one `\mysymbol{symbol}{meaning}` per line in the order written: the symbol, then its meaning, the meanings starting together after the widest symbol and a long one wrapping under them. A symbol can hold math or chemistry, as in `\mysymbol{\ce{GF_{$n$}}}{fructan of $n$ units}`. Its heading, Nomenclature (Ονοματολογία in Greek), has no number, is placed like the bibliography's and is in capitals when your section titles are; `title=Abbreviations` writes another, `title={}` none. `width=2cm` starts the meanings at that distance from the margin instead. A `main.tex` that defines its own `mynomenclature` or `\mysymbol` keeps them.
 
 Appendices go after the last section. Their heading is placed like the bibliography's, at the left margin or centred, with the word Appendix in capitals when your section titles are. A `\mysubsection` in one is numbered A.I, and where equations, figures and tables are numbered by section they become A.1, A.2. `\myref` writes Appendix A.
 
@@ -87,7 +91,9 @@ Keys. Each has a default, which is what it does when it is left out; the editor 
 
   Older reports: `place=here` is the same as no `place`, and `place=float` now means `bottom`, with a warning.
 
-In `\myformula`, top-level rows receive separate equation numbers, as in `align`. `\nonumber` leaves a row unnumbered. With `label=steps`, the numbered rows get `steps[1]`, `steps[2]`, and so on; an unnumbered row does not take an index. `\ref{steps[2]}` gives its bare number and `\myref{steps[2]}` gives its singular name and number. The base `\ref{steps}` lists all bare numbers, joined with “and” or “και”; `\myref{steps}` gives the plural equation name and links each number to its row. `\ref{steps[1], steps[2]}` also gives a linked bare-number list. A one-row formula keeps the singular form. A nested `aligned` or `alignedat` block counts as one top-level row.
+In `\myformula`, top-level rows receive separate equation numbers, as in `align`. `\nonumber` (or `\notag`) leaves a row unnumbered. `\myreaction` with `\\` numbers its rows the same way, R1, R2, with `label=r` giving `r[1]`, `r[2]`: a ΔH or conditions row under a reaction, or the first part of a reaction split over two lines, takes `\nonumber` so it has no number of its own. A `\label` written inside a row is ignored with a warning; `label=` names the rows. With `label=steps`, the numbered rows get `steps[1]`, `steps[2]`, and so on; an unnumbered row does not take an index. `\ref{steps[2]}` gives its bare number and `\myref{steps[2]}` gives its singular name and number. The base `\ref{steps}` lists all bare numbers, joined with “and” or “και”; `\myref{steps}` gives the plural equation name and links each number to its row. `\ref{steps[1], steps[2]}` also gives a linked bare-number list. A one-row formula keeps the singular form. A nested `aligned` or `alignedat` block counts as one top-level row.
+
+Starred forms work as in LaTeX. `\mysection*{Abstract}`, `\mysubsection*` and `\mysubsubsection*` print the heading with no number, do not step its counter, take no label and are not listed in the table of contents; a `\mysubsection` after a `\mysection*` counts on under the last numbered section. `\myformula*` and `\myreaction*` (as `align*`) align their rows on `&` with no numbers and no labels; they replace `\myequation`, which is no longer a command. Any other `\my…` command written with a star, such as `\myfigure*` or `\myappendix*`, builds as without it and warns that the star is ignored; `\myref*` keeps its own meaning, the number alone.
 
 Bare file names. A figure, plot or table file in a subfolder can be written by its name alone: `\myfigure{photo.png}` finds `graphics/setup/photo.png`, `\myplot{absorbance}` finds `plots/uv/absorbance.tex` and `\mytable{yields}` finds `tables/x/yields.tex`. Before every build and every table or plot preview LabForge writes the hidden file `.labforge-files.tex`, which lists the names of the files in the subfolders, and the class reads it. LaTeX cannot list folders itself, so a project built without LabForge needs the folder in the name. A name written with its folder (`setup/photo.png`) works as before. A file in the folder itself (`graphics/photo.png`) wins over one of the same name in a subfolder. When two subfolders hold the same name, the class warns and asks for the folder (`a/photo.png`), and uses the first in alphabetical order; the editor marks the name too. Hidden files and folders (names beginning with a dot) are ignored. The default label still comes from the file name alone: `fig:photo` for `setup/photo.png` and for `photo.png`. The editor offers a bare name with its folder beside it when it is unique, and the path when it is not. A name with a character that TeX treats specially, such as `%` or `#`, is not looked up: rename the file. Single spaces are fine. `.labforge-files.tex` is rebuilt each time, is not kept in the report file or its export, and is not edited by hand.
 
@@ -183,6 +189,7 @@ The class stores the baseline values below. `.settings.tex` defines styles with 
 | `math-gap` (lines above and below a formula taller than a line; none above after a short line) | 0.25 | | |
 | `block-snap` (`auto`, `line`, `half`, `off`: whether the space around blocks grows to keep the text on the grid; `auto` is `off` in one column and `line` in columns) | auto | | |
 | `math-space` (lines around equations and reactions) | 0 | | |
+| `header-align` (`top`, `middle`, `bottom`: where a table's other headings sit when one wraps onto more lines; `header-align=` on `\mytable` or Header alignment in the table generator changes one table) | middle | | |
 | `plot-line-width` | 0.8pt | | |
 | `plot-axis-width` (axes and ticks) | 0.5pt | | |
 | `plot-tick-length` (minor ticks are half) | 4pt | | |

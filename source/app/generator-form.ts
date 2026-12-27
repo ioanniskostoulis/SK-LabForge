@@ -13,11 +13,12 @@ type SharedForm = { source: string; sheet: string; width: string };
 export const customFunction = "custom:function", customPoints = "custom:points";
 export type PlotForm = SharedForm & { range: string; expression: string; domain: string; points: string; height: string;
   xlabel: string; ylabel: string; legend: string; grid: boolean; xlog: boolean; ylog: boolean };
-export type TableForm = SharedForm & { range: string; header: boolean; align: string; /** Formulas, units, numbers and symbols written as TeX. */ smart: boolean; /** The rows' line spread, such as 1.2; empty follows the report. */ spread: string };
+export type TableForm = SharedForm & { range: string; header: boolean; align: string; /** Formulas, units, numbers and symbols written as TeX. */ smart: boolean; /** The rows' line spread, such as 1.2; empty follows the report. */ spread: string;
+  /** How the header cells sit when a heading wraps: top, middle or bottom; empty follows the report. */ headerAlign: string };
 
 export const plotFormDefaults: PlotForm = { source: customFunction, sheet: "", range: "A1:B10", expression: "x^2", domain: "0:10", points: "0,0 1,1 2,4 3,9",
   width: "", height: "", xlabel: "", ylabel: "", legend: "", grid: false, xlog: false, ylog: false };
-export const tableFormDefaults: TableForm = { source: "", sheet: "", range: "A1:C10", width: "", header: true, align: "", smart: true, spread: "" };
+export const tableFormDefaults: TableForm = { source: "", sheet: "", range: "A1:C10", width: "", header: true, align: "", smart: true, spread: "", headerAlign: "" };
 
 const number = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const lengthText = String.raw`(?:\d+\.?\d*|\.\d+)\s*(?:cm|mm|in|pt|em)`;
@@ -35,6 +36,9 @@ export function reformatSizes(values: Record<string, string | boolean>, from: Nu
     if (plain !== null) values[key] = numberText(plain.replace(/^\./, "0."));
   }
 }
+
+/** The values of a table's `header-align` key. */
+export const headerAligns = ["top", "middle", "bottom"];
 
 /** The keys for the `\myplot` or `\mytable` line: width and height (a table's row height is `spread`), or the problem with them. */
 export function sizeKeys(kind: GeneratorKind, form: PlotForm | TableForm): string | { problem: string } {
@@ -54,6 +58,11 @@ export function sizeKeys(kind: GeneratorKind, form: PlotForm | TableForm): strin
   if (spread) {
     if (!/^(?:\d+\.?\d*|\.\d+)$/.test(spread) || Number(spread) < 0.5 || Number(spread) > 4) return { problem: `Write the row height as a line spread between ${numberText(0.5)} and 4, such as ${numberText(1.2)}.` };
     keys.push(`spread=${Number(spread)}`);
+  }
+  const headerAlign = kind === "table" ? (form as TableForm).headerAlign ?? "" : "";
+  if (headerAlign) {
+    if (!headerAligns.includes(headerAlign)) return { problem: "Choose top, middle or bottom for the header alignment." };
+    keys.push(`header-align=${headerAlign}`);
   }
   return keys.join(", ");
 }

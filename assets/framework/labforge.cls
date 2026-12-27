@@ -20,16 +20,19 @@
 %   \myfigure[label=, caption=, width=, height=, place=]{file in graphics/}
 %   \myplot    [label=, caption=, width=, height=, place=]{file in plots/}
 %            several files, comma-separated, are set side by side
-%   \mytable   [label=, caption=, width=, spread=, place=]{file in tables/}
+%   \mytable   [label=, caption=, width=, spread=, header-align=, place=]{file in tables/}
 %            A file in a subfolder is written with its folder (setup/photo.png)
 %            or by its bare name (photo.png) when no other subfolder has it.
-%   \myformula [label=, place=]{math}        each top-level row numbered
-%   \myequation[place=]{math}                unnumbered
-%   \myreaction[label=, place=]{chemistry}   numbered R1, R2, ...
-%            rows split by \\ are aligned math with \ce{...}, one number
+%   \myformula [label=, place=]{math}        each row numbered (1), (2), ...
+%   \myreaction[label=, place=]{chemistry}   each row numbered R1, R2, ...
+%            & aligns the rows; \nonumber leaves a row out; with \\ the rows
+%            of a reaction are math with \ce{...}, without it one \ce formula
+%   \myformula*, \myreaction*               aligned the same, no numbers or labels
 %   \mysection [label=]{title}               also \mysubsection, \mysubsubsection
+%   \mysection*{title}                       no number, no label, not in the contents
 %   \myappendix[label=]{title}               Appendix A, Appendix B, ... after the sections
 %   \mytableofcontents[depth=]               every heading with its page; depth 1 to 3 (3)
+%   \begin{mynomenclature}[title=, width=]  \mysymbol{symbol}{meaning} lines
 %
 %   label    reference name; graphics, plots and tables default to the file name
 %   caption  caption text; a figure, plot or table without one has no number
@@ -396,6 +399,9 @@
 
 \msg_new:nnn { labforge } { old-key }
   { #1~is~no~longer~used:~block-snap~sets~the~space~around~blocks.~Remove~#1~from~\iow_char:N \\labforgesetup. }
+% How the header cells of a table sit when one heading wraps onto more lines
+% than the others: on its first line (top), halfway (middle) or on its last (bottom).
+\tl_new:N \l_lf_header_align_tl
 \keys_define:nn { labforge / setup }
   {
     margin          .tl_set:N   = \l_lf_margin_tl,
@@ -430,6 +436,8 @@
                                   { \tl_set_eq:NN \l_lf_caption_align_plot_tl \l_keys_choice_tl },
     table-caption-align .choices:nn = { justify, center, left, right }
                                   { \tl_set_eq:NN \l_lf_caption_align_table_tl \l_keys_choice_tl },
+    header-align    .choices:nn = { top, middle, bottom }
+                                  { \tl_set_eq:NN \l_lf_header_align_tl \l_keys_choice_tl },
     caption-hyphenate .bool_set:N = \l_lf_caption_hyphenate_bool,
     caption-color   .tl_set:N   = \l_lf_caption_color_tl,
     caption-theme   .bool_set:N = \l_lf_caption_theme_bool,
@@ -465,6 +473,7 @@
     caption-gap = 0.35, subcaption-gap = 0.25, caption-spread = 0.75, block-snap = auto, math-gap = 0.25,
     section-numbers = true, section-hang = true, section-center = false,
     number-depth = 2,
+    header-align = middle,
     caption-align = justify, caption-hyphenate = true, caption-color = black, caption-theme = false,
     theme-color = 061027,
     plot-line-width = 0.8pt, plot-axis-width = 0.5pt, plot-tick-length = 4pt,
@@ -633,6 +642,7 @@
     supervisor = Supervisor:,
     references = References,
     contents   = Table~of~Contents,
+    nomenclature = Nomenclature,
   }
 \prop_const_from_keyval:Nn \c_lf_text_greek_prop
   {
@@ -656,6 +666,7 @@
     supervisor = Επιβλέπων:,
     references = Βιβλιογραφία,
     contents   = Πίνακας~Περιεχομένων,
+    nomenclature = Ονοματολογία,
   }
 \prop_new:N \g_lf_text_prop
 \prop_gset_eq:Nc \g_lf_text_prop { c_lf_text_ \lf@language _prop }
@@ -939,6 +950,7 @@
 \tl_new:N \g_lf_calign_tl
 \tl_new:N \g_lf_cwidth_tl
 \tl_new:N \g_lf_hyphenate_tl
+\tl_new:N \g_lf_halign_tl
 
 \keys_define:nn { labforge / block }
   {
@@ -951,11 +963,17 @@
     caption-align .choices:nn = { justify, center, left, right } { \tl_gset_eq:NN \g_lf_calign_tl \l_keys_choice_tl },
     caption-width .tl_gset:N  = \g_lf_cwidth_tl,
     hyphenate     .choices:nn = { true, false } { \tl_gset_eq:NN \g_lf_hyphenate_tl \l_keys_choice_tl },
+    header-align  .choices:nn = { top, middle, bottom } { \tl_gset_eq:NN \g_lf_halign_tl \l_keys_choice_tl },
     place   .choices:nn = { here, top, bottom, span, span-top, span-bottom, float, wrap, wrap-left } { \tl_gset_eq:NN \g_lf_place_tl \l_keys_choice_tl },
   }
 
 \msg_new:nnn { labforge } { unused-key }
   { \iow_char:N \\#1~has~no~#2~key,~so~it~is~ignored. }
+% A command without a starred form says so, rather than read the star as its argument.
+\msg_new:nnn { labforge } { no-star }
+  { \iow_char:N \\#1~has~no~starred~form,~so~the~*~is~ignored. }
+\cs_new_protected:Npn \lf_no_star:nn #1#2   % star given (a boolean), command name
+  { \IfBooleanT {#1} { \msg_warning:nnn { labforge } { no-star } {#2} } }
 
 % #1 command name, #2 keys it accepts, #3 the keys given.
 \cs_new_protected:Npn \lf_keys:nnn #1#2#3
@@ -969,6 +987,7 @@
     \tl_gclear:N \g_lf_calign_tl
     \tl_gclear:N \g_lf_cwidth_tl
     \tl_gclear:N \g_lf_hyphenate_tl
+    \tl_gclear:N \g_lf_halign_tl
     \tl_gset:Nn  \g_lf_place_tl { here }
     \keys_set:nn { labforge / block } {#3}
     \clist_map_inline:nn { label, caption, subcaption, width, height, spread }
@@ -985,6 +1004,8 @@
       { \clist_if_in:nnF {#2} { caption-width } { \msg_warning:nnnn { labforge } { unused-key } {#1} { caption-width } } }
     \tl_if_empty:NF \g_lf_hyphenate_tl
       { \clist_if_in:nnF {#2} { hyphenate } { \msg_warning:nnnn { labforge } { unused-key } {#1} { hyphenate } } }
+    \tl_if_empty:NF \g_lf_halign_tl
+      { \clist_if_in:nnF {#2} { header-align } { \msg_warning:nnnn { labforge } { unused-key } {#1} { header-align } } }
   }
 
 % The default label of a figure, plot or table: a kind prefix (fig:, plot:,
@@ -2962,12 +2983,13 @@
       }
   }
 
-\NewDocumentCommand \myfigure { O{} m }
+\NewDocumentCommand \myfigure { s O{} m }
   {
-    \lf_keys:nnn { myfigure } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#1}
-    \lf_check_subcaption:nn { myfigure } {#2}
-    \lf_default_label:ne { fig } { \clist_item:nn {#2} { 1 } }
-    \lf_place_figure:nn { graphics } {#2}
+    \lf_no_star:nn {#1} { myfigure }
+    \lf_keys:nnn { myfigure } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#2}
+    \lf_check_subcaption:nn { myfigure } {#3}
+    \lf_default_label:ne { fig } { \clist_item:nn {#3} { 1 } }
+    \lf_place_figure:nn { graphics } {#3}
   }
 
 % Plot defaults, from the plot-* settings: boxed axes with ticks on all sides
@@ -3042,12 +3064,13 @@
       }
   }
 
-\NewDocumentCommand \myplot { O{} m }
+\NewDocumentCommand \myplot { s O{} m }
   {
-    \lf_keys:nnn { myplot } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#1}
-    \lf_check_subcaption:nn { myplot } {#2}
-    \lf_default_label:ne { plot } { \clist_item:nn {#2} { 1 } }
-    \lf_place_figure:nn { plot } {#2}
+    \lf_no_star:nn {#1} { myplot }
+    \lf_keys:nnn { myplot } { label, caption, subcaption, width, height, caption-align, caption-width, hyphenate } {#2}
+    \lf_check_subcaption:nn { myplot } {#3}
+    \lf_default_label:ne { plot } { \clist_item:nn {#3} { 1 } }
+    \lf_place_figure:nn { plot } {#3}
   }
 
 
@@ -3059,7 +3082,20 @@
 \int_new:N \g_lf_formula_row_int
 \tl_new:N \g_lf_formula_label_tl
 \tl_new:N \l_lf_formula_row_label_tl
+\tl_new:N \l_lf_formula_kind_tl          % equation or reaction
+\tl_set:Nn \l_lf_formula_kind_tl { equation }
+\bool_new:N \l_lf_formula_own_label_bool
 \cs_new_eq:NN \lf_saved_make_display_tag: \make@display@tag
+
+% The rows are labelled x[1], x[2] from label=x; a \label written in a row
+% says so and is ignored.
+\msg_new:nnn { labforge } { row-label }
+  { \iow_char:N \\label~in~a~row~of~\iow_char:N \\my#1~is~ignored:~label=x~names~the~rows~x[1],~x[2]. }
+\cs_new_protected:Npn \lf_row_label_warn:n #1
+  {
+    \msg_warning:nne { labforge } { row-label }
+      { \str_if_eq:VnTF \l_lf_formula_kind_tl { reaction } { reaction } { formula } }
+  }
 
 % amsmath calls this once for each numbered row of align, after its measuring
 % pass. Label the row before amsmath advances the equation counter and writes
@@ -3073,7 +3109,9 @@
           {
             \tl_set:Ne \l_lf_formula_row_label_tl
               { \exp_not:V \g_lf_formula_label_tl [ \int_use:N \g_lf_formula_row_int ] }
-            \lf_label:Vn \l_lf_formula_row_label_tl { equation }
+            \bool_set_true:N \l_lf_formula_own_label_bool
+            \lf_label:VV \l_lf_formula_row_label_tl \l_lf_formula_kind_tl
+            \bool_set_false:N \l_lf_formula_own_label_bool
           }
       \fi
     \fi
@@ -3098,8 +3136,23 @@
         \belowdisplayskip = 0pt
         \abovedisplayshortskip = 0pt
         \belowdisplayshortskip = 0pt
-        \cs_set:Npn \tagform@ ##1 { \maketag@@@ { ( \textbf {##1} ) } }
+        \str_if_eq:VnTF \l_lf_formula_kind_tl { reaction }
+          {
+            % A reaction's rows count on the reaction counter, (R1), (R2).
+            \cs_set_eq:NN \c@equation \c@lfreaction
+            \cs_set:Npn \theequation { \thelfreaction }
+            \cs_set:Npn \theHequation { lfreaction. \arabic { lfreaction } }
+            \cs_set:Npn \tagform@ ##1 { \maketag@@@ { \textbf { ( ##1 ) } } }
+          }
+          { \cs_set:Npn \tagform@ ##1 { \maketag@@@ { ( \textbf {##1} ) } } }
         \cs_set_eq:NN \make@display@tag \lf_formula_display_tag:
+        \cs_set_eq:NN \lf_saved_label_in_display:n \label@in@display
+        \cs_set:Npn \label@in@display ##1
+          {
+            \bool_if:NTF \l_lf_formula_own_label_bool
+              { \lf_saved_label_in_display:n {##1} }
+              { \ifmeasuring@ \else \lf_row_label_warn:n {##1} \fi }
+          }
         \noindent \vadjust { \penalty -10000 }
         \begin{align} #1 \end{align}
         \par
@@ -3168,35 +3221,47 @@
     \lf_unit_put:nn { \l_lf_math_space_int } { \c_zero_dim }
   }
 
-\NewDocumentCommand \myformula { O{} m }
-  {
-    \lf_keys:nnn { myformula } { label } {#1}
-    \lf_place:n { \lf_formula:n {#2} }
-  }
-
-\NewDocumentCommand \myequation { O{} m }
-  {
-    \lf_keys:nnn { myequation } { } {#1}
-    \lf_place:n { \lf_math:nnn { } { } { \begin{aligned} #2 \end{aligned} } }
-  }
-
-% A reaction with \\ in it is a set of aligned rows, as in \myequation: the
-% chemistry goes in \ce{...}, & aligns the rows (a ΔH row under the
-% reaction, say) and \nonumber is ignored. The whole reaction takes one
-% number, on its last row. Without \\ the argument is a single \ce formula.
-\cs_new_protected:Npn \lf_reaction_rows:n #1
+% \myformula and \myreaction: & aligns the rows and \\ ends one; every row
+% gets a number, (1) or (R1), and with label=x the labels x[1], x[2], ...;
+% \nonumber or \notag leaves a row unnumbered and uncounted. A reaction
+% without \\ is one \ce formula. The starred forms, as align* in LaTeX, are
+% aligned the same way with no numbers and no labels.
+\cs_new_protected:Npn \lf_math_rows:n #1
   {
     \cs_set_eq:NN \nonumber \scan_stop:
     \cs_set_eq:NN \notag \scan_stop:
-    \begin{aligned}[b] #1 \end{aligned}
+    \cs_set:Npn \label ##1 { \lf_row_label_warn:n {##1} }
+    \begin{aligned} #1 \end{aligned}
   }
 
-\NewDocumentCommand \myreaction { O{} m }
+\NewDocumentCommand \myformula { s O{} m }
   {
-    \lf_keys:nnn { myreaction } { label } {#1}
-    \tl_if_in:nnTF {#2} { \\ }
-      { \lf_place:n { \lf_math:nnn { lfreaction } { reaction } { \lf_reaction_rows:n {#2} } } }
-      { \lf_place:n { \lf_math:nnn { lfreaction } { reaction } { \ce {#2} } } }
+    \IfBooleanTF {#1}
+      {
+        \lf_keys:nnn { myformula* } { } {#2}
+        \lf_place:n { \tl_set:Nn \l_lf_formula_kind_tl { equation } \lf_math:nnn { } { } { \lf_math_rows:n {#3} } }
+      }
+      {
+        \lf_keys:nnn { myformula } { label } {#2}
+        \lf_place:n { \tl_set:Nn \l_lf_formula_kind_tl { equation } \lf_formula:n {#3} }
+      }
+  }
+
+\NewDocumentCommand \myreaction { s O{} m }
+  {
+    \IfBooleanTF {#1}
+      {
+        \lf_keys:nnn { myreaction* } { } {#2}
+        \tl_if_in:nnTF {#3} { \\ }
+          { \lf_place:n { \tl_set:Nn \l_lf_formula_kind_tl { reaction } \lf_math:nnn { } { } { \lf_math_rows:n {#3} } } }
+          { \lf_place:n { \lf_math:nnn { } { } { \ce {#3} } } }
+      }
+      {
+        \lf_keys:nnn { myreaction } { label } {#2}
+        \tl_if_in:nnTF {#3} { \\ }
+          { \lf_place:n { \tl_set:Nn \l_lf_formula_kind_tl { reaction } \lf_formula:n {#3} } }
+          { \lf_place:n { \lf_math:nnn { lfreaction } { reaction } { \ce {#3} } } }
+      }
   }
 
 
@@ -3331,9 +3396,11 @@
 % with \lineskip at zero a row of k lines is k lines high, so the next row
 % stays on the grid.
 \cs_new:Npn \lf_cell_wide:nn #1#2 { \lf_cell_wide_begin:nn {#1} {#2} \ignorespaces ## \unskip \lf_cell_wide_end: }
+\box_new:N \l_lf_cell_box
+\tl_new:N  \l_lf_header_share_tl   % 0, 0.5 or 1: top, middle or bottom
 \cs_new_protected:Npn \lf_cell_wide_begin:nn #1#2
   {
-    \vtop \c_group_begin_token
+    \tex_setbox:D \l_lf_cell_box \tex_vtop:D \c_group_begin_token
       \hsize = #2 \linewidth = #2 \tex_parshape:D = 0 ~
       \parindent = \c_zero_dim \everypar = { } \hangindent = \c_zero_dim
       \str_case:nn {#1}
@@ -3344,7 +3411,20 @@
         }
       \noindent \strut
   }
-\cs_new_protected:Npn \lf_cell_wide_end: { \strut \par \c_group_end_token }
+% In the header a cell of k lines is raised by a share of its k - 1 lower
+% lines, so the one-line headings beside it sit on its first line, halfway or
+% on its last. The row keeps its height in whole lines.
+\cs_new_protected:Npn \lf_cell_wide_end:
+  {
+    \strut \par \c_group_end_token
+    \bool_if:NTF \g_lf_header_row_bool
+      {
+        \box_move_up:nn
+          { \fp_to_dim:n { \l_lf_header_share_tl * ( \box_dp:N \l_lf_cell_box - \box_dp:N \strutbox ) } }
+          { \box_use_drop:N \l_lf_cell_box }
+      }
+      { \box_use_drop:N \l_lf_cell_box }
+  }
 
 \msg_new:nnn { labforge } { table-column }
   { Table~column~"#1"~is~not~l,~c~or~r;~it~is~set~as~l. }
@@ -3667,6 +3747,11 @@
       \lineskiplimit = \c_zero_dim
       \hbox_set:Nn \strutbox
         { \tex_vrule:D height 0.7 \l_lf_row_dim depth 0.3 \l_lf_row_dim width \c_zero_dim }
+      \tl_set:Ne \l_lf_header_share_tl
+        {
+          \str_case_e:nn { \tl_if_blank:VTF \g_lf_halign_tl { \l_lf_header_align_tl } { \g_lf_halign_tl } }
+            { { top } { 0 } { middle } { 0.5 } { bottom } { 1 } }
+        }
       \cs_set:Npn \\ { \cr \lf_header_if_needed: }
       \lf_resolve:nn { tables } {#1}
       \exp_args:NV \lf_table_input:n \l_lf_found_tl
@@ -3711,11 +3796,12 @@
   { \msg_error:nn { labforge } { labtable-outside } }
   { }
 
-\NewDocumentCommand \mytable { O{} m }
+\NewDocumentCommand \mytable { s O{} m }
   {
-    \lf_keys:nnn { mytable } { label, caption, width, spread, caption-align, caption-width, hyphenate } {#1}
-    \lf_default_label:nn { tab } {#2}
-    \lf_place_block:n { \lf_table:n {#2} }
+    \lf_no_star:nn {#1} { mytable }
+    \lf_keys:nnn { mytable } { label, caption, width, spread, caption-align, caption-width, hyphenate, header-align } {#2}
+    \lf_default_label:nn { tab } {#3}
+    \lf_place_block:n { \lf_table:n {#3} }
   }
 
 
@@ -3835,18 +3921,40 @@
     \@afterheading
   }
 
-\NewDocumentCommand \mysection { O{} m }
+% A starred heading, as \section* in LaTeX: no number, its counter not
+% stepped, no label and no line in the table of contents; it keeps its
+% bookmark. A \mysubsection after a \mysection* counts on under the last
+% numbered section.
+\cs_new_protected:Npn \lf_heading_star:nnn #1#2#3   % level, counter, title
   {
-    \lf_keys:nnn { mysection } { label } {#1}
-    \lf_heading_caps:n {#2}
-    \lf_heading:nnn { 1 } { section } {#2}
+    \tl_set:Nn \l_lf_heading_kind_tl { plain }
+    \bool_set_true:N \l_lf_toc_skip_bool
+    \lf_heading:nnn {#1} {#2} {#3}
+    \bool_set_false:N \l_lf_toc_skip_bool
+    \tl_set:Nn \l_lf_heading_kind_tl { section }
   }
 
-\NewDocumentCommand \myappendix { O{} m }
+\NewDocumentCommand \mysection { s O{} m }
   {
-    \lf_keys:nnn { myappendix } { label } {#1}
+    \IfBooleanTF {#1}
+      {
+        \lf_keys:nnn { mysection* } { } {#2}
+        \lf_heading_caps:n {#3}
+        \lf_heading_star:nnn { 1 } { section } {#3}
+      }
+      {
+        \lf_keys:nnn { mysection } { label } {#2}
+        \lf_heading_caps:n {#3}
+        \lf_heading:nnn { 1 } { section } {#3}
+      }
+  }
+
+\NewDocumentCommand \myappendix { s O{} m }
+  {
+    \lf_no_star:nn {#1} { myappendix }
+    \lf_keys:nnn { myappendix } { label } {#2}
     \lf_appendix_start:
-    \lf_heading_kind:nn { appendix } {#2}
+    \lf_heading_kind:nn { appendix } {#3}
   }
 
 % A level 1 heading of another kind; the kind is section again for the next one.
@@ -3857,16 +3965,30 @@
     \tl_set:Nn \l_lf_heading_kind_tl { section }
   }
 
-\NewDocumentCommand \mysubsection { O{} m }
+\NewDocumentCommand \mysubsection { s O{} m }
   {
-    \lf_keys:nnn { mysubsection } { label } {#1}
-    \lf_heading:nnn { 2 } { subsection } {#2}
+    \IfBooleanTF {#1}
+      {
+        \lf_keys:nnn { mysubsection* } { } {#2}
+        \lf_heading_star:nnn { 2 } { subsection } {#3}
+      }
+      {
+        \lf_keys:nnn { mysubsection } { label } {#2}
+        \lf_heading:nnn { 2 } { subsection } {#3}
+      }
   }
 
-\NewDocumentCommand \mysubsubsection { O{} m }
+\NewDocumentCommand \mysubsubsection { s O{} m }
   {
-    \lf_keys:nnn { mysubsubsection } { label } {#1}
-    \lf_heading:nnn { 3 } { subsubsection } {#2}
+    \IfBooleanTF {#1}
+      {
+        \lf_keys:nnn { mysubsubsection* } { } {#2}
+        \lf_heading_star:nnn { 3 } { subsubsection } {#3}
+      }
+      {
+        \lf_keys:nnn { mysubsubsection } { label } {#2}
+        \lf_heading:nnn { 3 } { subsubsection } {#3}
+      }
   }
 
 
@@ -3953,9 +4075,10 @@
   }
 \cs_generate_variant:Nn \msg_warning:nnnn { nnnV }
 
-\NewDocumentCommand \mytableofcontents { O{} }
+\NewDocumentCommand \mytableofcontents { s O{} }
   {
-    \keys_set:nn { labforge / contents } {#1}
+    \lf_no_star:nn {#1} { mytableofcontents }
+    \keys_set:nn { labforge / contents } {#2}
     \bool_set_true:N \l_lf_toc_skip_bool
     \lf_heading_kind:nn { plain } { \lf_heading_text:n { contents } }
     \bool_set_false:N \l_lf_toc_skip_bool
@@ -3968,6 +4091,90 @@
     \@starttoc { toc }
     \par
     \bool_gset_false:N \g_lf_in_block_bool
+  }
+
+
+% ========================================
+% NOMENCLATURE
+% ========================================
+% \begin{mynomenclature}[title=, width=]
+%   \mysymbol{DP}{degree of polymerisation}
+% \end{mynomenclature}
+% An unnumbered heading, Nomenclature (Ονοματολογία in Greek) in the case of the
+% section titles, or title=; title={} leaves it out. Then one line per symbol,
+% in the order written: the symbol, and its meaning where the meanings start,
+% after the widest symbol or at width= from the margin; a long meaning wraps
+% under the meanings. The lines are lines of the grid, not body paragraphs.
+% A main.tex that still defines its own mynomenclature or \mysymbol keeps them.
+\seq_new:N  \g_lf_nomen_seq
+\tl_new:N   \l_lf_nomen_title_tl
+\bool_new:N \l_lf_nomen_title_bool
+\tl_new:N   \l_lf_nomen_width_tl
+\dim_new:N  \l_lf_nomen_dim
+\keys_define:nn { labforge / nomenclature }
+  {
+    title .code:n   = { \bool_set_true:N \l_lf_nomen_title_bool \tl_set:Nn \l_lf_nomen_title_tl {#1} },
+    width .tl_set:N = \l_lf_nomen_width_tl,
+    unknown .code:n = { \msg_warning:nnnV { labforge } { unused-key } { mynomenclature } \l_keys_key_str },
+  }
+\msg_new:nnn { labforge } { symbol-outside }
+  { \iow_char:N \\mysymbol~is~written~inside~mynomenclature,~so~this~one~is~ignored. }
+
+\cs_new_protected:Npn \lf_nomen_add:nn #1#2
+  { \seq_gput_right:Nn \g_lf_nomen_seq { {#1} {#2} } }
+\cs_new_protected:Npn \lf_nomen_measure:nn #1#2
+  {
+    \hbox_set:Nn \l_tmpa_box {#1}
+    \dim_set:Nn \l_lf_nomen_dim { \dim_max:nn { \l_lf_nomen_dim } { \box_wd:N \l_tmpa_box } }
+  }
+\cs_new_protected:Npn \lf_nomen_line:nn #1#2
+  {
+    \noindent
+    \skip_horizontal:n { - \l_lf_nomen_dim }
+    \makebox [ \l_lf_nomen_dim ] [ l ] {#1}
+    #2
+    \par
+  }
+\cs_new_protected:Npn \lf_nomen_begin:n #1
+  {
+    \keys_set:nn { labforge / nomenclature } {#1}
+    \seq_gclear:N \g_lf_nomen_seq
+    \cs_set_eq:NN \mysymbol \lf_nomen_add:nn
+  }
+\cs_new_protected:Npn \lf_nomen_end:
+  {
+    \bool_if:NTF \l_lf_nomen_title_bool
+      {
+        \tl_if_blank:VF \l_lf_nomen_title_tl
+          { \exp_args:NnV \lf_heading_kind:nn { plain } \l_lf_nomen_title_tl }
+      }
+      { \lf_heading_kind:nn { plain } { \lf_heading_text:n { nomenclature } } }
+    \tl_if_blank:VTF \l_lf_nomen_width_tl
+      {
+        \dim_zero:N \l_lf_nomen_dim
+        \seq_map_inline:Nn \g_lf_nomen_seq { \lf_nomen_measure:nn ##1 }
+        \dim_add:Nn \l_lf_nomen_dim { 1em }
+      }
+      { \dim_set:Nn \l_lf_nomen_dim { \l_lf_nomen_width_tl } }
+    \par
+    % The lines are not body paragraphs, whose count the floating blocks go by.
+    \bool_gset_true:N \g_lf_in_block_bool
+    \group_begin:
+      \skip_set:Nn \parskip { 0pt }
+      \skip_set:Nn \leftskip { \l_lf_nomen_dim }
+      \skip_set:Nn \rightskip { 0pt plus 1fil }
+      \skip_set:Nn \parfillskip { 0pt plus 1fil }
+      \seq_map_inline:Nn \g_lf_nomen_seq { \lf_nomen_line:nn ##1 }
+    \group_end:
+    \bool_gset_false:N \g_lf_in_block_bool
+    \seq_gclear:N \g_lf_nomen_seq
+  }
+\hook_gput_code:nnn { begindocument / before } { labforge / nomenclature }
+  {
+    \cs_if_exist:NF \mysymbol
+      { \NewDocumentCommand \mysymbol { m m } { \msg_warning:nn { labforge } { symbol-outside } } }
+    \cs_if_exist:NF \mynomenclature
+      { \NewDocumentEnvironment { mynomenclature } { O{} } { \lf_nomen_begin:n {#1} } { \lf_nomen_end: } }
   }
 
 
@@ -4070,18 +4277,20 @@
     \bool_gset_true:N \g_lf_after_heading_bool
   }
 
-\NewDocumentCommand \myreport { O{} }
+\NewDocumentCommand \myreport { s O{} }
   {
+    \lf_no_star:nn {#1} { myreport }
     \lf_title_clear:
-    \keys_set:nn { labforge / report } {#1}
+    \keys_set:nn { labforge / report } {#2}
     \lf_span:n { \lf_report_title: }
     \suppressfloats [ t ]   % no block above the title
   }
 
-\NewDocumentCommand \mythesis { O{} }
+\NewDocumentCommand \mythesis { s O{} }
   {
+    \lf_no_star:nn {#1} { mythesis }
     \lf_title_clear:
-    \keys_set:nn { labforge / thesis } {#1}
+    \keys_set:nn { labforge / thesis } {#2}
     \lf_span:n { \lf_thesis_title: }
     \suppressfloats [ t ]
   }
@@ -4090,7 +4299,7 @@
 % ========================================
 % SPACING
 % ========================================
-\NewDocumentCommand \mylineskip { } { \vspace { \g_lf_line_dim } }
+\NewDocumentCommand \mylineskip { s } { \lf_no_star:nn {#1} { mylineskip } \vspace { \g_lf_line_dim } }
 
 \ExplSyntaxOff
 
@@ -4189,7 +4398,7 @@
   \AtEndDocument{\iflf@printed\else
     \ClassWarning{labforge}{The~bibliography~option~is~on~but~no~\string\mybibliography~is~written}\fi}
 \fi
-\NewDocumentCommand\mybibliography{O{}}{\printbibliography[#1]}
+\NewDocumentCommand\mybibliography{sO{}}{\IfBooleanT{#1}{\ClassWarning{labforge}{\string\mybibliography\space has no starred form, so the * is ignored}}\printbibliography[#2]}
 
 
 \endinput

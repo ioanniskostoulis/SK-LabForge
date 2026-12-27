@@ -38,6 +38,7 @@ export const frameworkKeys: Record<string, FrameworkKey> = {
   height: { name: "height", description: "A length such as 6cm", default: "set by the width" },
   "caption-align": { name: "caption-align", description: "Alignment of this caption only", values: ["justify", "center", "left", "right"], default: "set by caption-align in \\labforgesetup (justify)" },
   "caption-width": { name: "caption-width", description: "Width of this caption only: a length such as 8cm, or a fraction of the column such as 0.8", default: "as wide as the block" },
+  "header-align": { name: "header-align", description: "Where the other headings sit when one wraps onto more lines: its first line, halfway or its last", values: ["top", "middle", "bottom"], default: "set by header-align in \\labforgesetup (middle)" },
   hyphenate: { name: "hyphenate", description: "Hyphenation in this caption only", values: ["true", "false"], default: "set by caption-hyphenate in \\labforgesetup (true)" },
   place: { name: "place", description: "Where the block goes", values: placeValues, accepted: ["here"], default: "here" },
   spread: { name: "spread", description: "Row height as a line spread of its own, such as 1.2", default: "one line of the grid" },
@@ -60,7 +61,7 @@ export const frameworkKeys: Record<string, FrameworkKey> = {
 const formulaPlace: FrameworkKey = { ...frameworkKeys.place, values: ["span"] };
 const commandOwnKeys: Record<string, Record<string, FrameworkKey>> = {
   mythesis: { place: { name: "place", description: "City, printed before the date", default: "not printed" } },
-  myformula: { place: formulaPlace }, myequation: { place: formulaPlace }, myreaction: { place: formulaPlace },
+  myformula: { place: formulaPlace }, "myformula*": { place: formulaPlace }, myreaction: { place: formulaPlace }, "myreaction*": { place: formulaPlace },
 };
 /** A key as one command takes it, or undefined when no command has a key of that name. */
 export const frameworkKey = (command: string, key: string): FrameworkKey | undefined => commandOwnKeys[command]?.[key] ?? frameworkKeys[key];
@@ -77,15 +78,20 @@ const entry = (name: string, syntax: string, description: string, example: strin
 export const frameworkCommands: readonly FrameworkCommand[] = [
   entry("myfigure", "\\myfigure[<keys>]{<file>, …}", "Insert an image from graphics/, or several side by side", "\\myfigure[caption={Setup.}, subcaption={{Before}, {After}}]{before.png, after.png}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
   entry("myplot", "\\myplot[<keys>]{<file>, …}", "Insert a pgfplots file from plots/, or several side by side", "\\myplot[caption={Absorbance.}, place=span]{absorbance}", ["label", "caption", "subcaption", "caption-align", "caption-width", "hyphenate", "width", "height", "place"]),
-  entry("mytable", "\\mytable[<keys>]{<file>}", "Insert a table file from tables/", "\\mytable[caption={Mass, time and yield.}]{yields}", ["label", "caption", "caption-align", "caption-width", "hyphenate", "width", "spread", "place"]),
-  entry("myformula", "\\myformula[<keys>]{<math>}", "Write a numbered formula; & aligns rows and each \\\\ row gets a number", "\\myformula[label=equilibrium]{K = \\frac{[C]}{[A][B]}}", ["label", "place"]),
-  entry("myequation", "\\myequation[<keys>]{<math>}", "Write an unnumbered equation", "\\myequation{E = mc^2}", ["place"]),
-  entry("myreaction", "\\myreaction[<keys>]{<formula>}", "Write a numbered mhchem reaction (R1, R2…); with \\\\ the rows are aligned and \\ce{…} holds the chemistry", "\\myreaction[label=formation]{2H2 + O2 -> 2H2O}", ["label", "place"]),
+  entry("mytable", "\\mytable[<keys>]{<file>}", "Insert a table file from tables/", "\\mytable[caption={Mass, time and yield.}]{yields}", ["label", "caption", "caption-align", "caption-width", "hyphenate", "width", "spread", "header-align", "place"]),
+  entry("myformula", "\\myformula[<keys>]{<math>}", "Write a formula; & aligns rows, each \\\\ row gets a number and \\nonumber leaves one out", "\\myformula[label=equilibrium]{K = \\frac{[C]}{[A][B]}}", ["label", "place"]),
+  entry("myformula*", "\\myformula*[<keys>]{<math>}", "Write a formula without numbers; & aligns rows", "\\myformula*{\\Delta G &= \\Delta H - T\\Delta S \\\\ &= -RT \\ln K}", ["place"], "myformula*{}"),
+  entry("myreaction", "\\myreaction[<keys>]{<formula>}", "Write an mhchem reaction numbered R1, R2…; with \\\\ each row gets a number, & aligns them, \\ce{…} holds the chemistry and \\nonumber leaves a row out", "\\myreaction[label=formation]{2H2 + O2 -> 2H2O}", ["label", "place"]),
+  entry("myreaction*", "\\myreaction*[<keys>]{<formula>}", "Write an mhchem reaction without numbers; with \\\\ the rows are aligned on &", "\\myreaction*{2H2 + O2 -> 2H2O}", ["place"], "myreaction*{}"),
   entry("mysection", "\\mysection[<keys>]{<title>}", "Start a section", "\\mysection[label=intro]{Introduction}", ["label"]),
+  entry("mysection*", "\\mysection*{<title>}", "Start a section without a number, a label or a line in the table of contents", "\\mysection*{Abstract}", [], "mysection*{}"),
   entry("mysubsection", "\\mysubsection[<keys>]{<title>}", "Start a subsection", "\\mysubsection{Method}", ["label"]),
+  entry("mysubsection*", "\\mysubsection*{<title>}", "Start a subsection without a number, a label or a line in the table of contents", "\\mysubsection*{Abstract}", [], "mysubsection*{}"),
   entry("mysubsubsection", "\\mysubsubsection[<keys>]{<title>}", "Start a subsubsection", "\\mysubsubsection{Reagents}", ["label"]),
+  entry("mysubsubsection*", "\\mysubsubsection*{<title>}", "Start a subsubsection without a number, a label or a line in the table of contents", "\\mysubsubsection*{Abstract}", [], "mysubsubsection*{}"),
   entry("myappendix", "\\myappendix[<keys>]{<title>}", "Start an appendix after the last section, lettered A, B…", "\\myappendix[label=raw]{Raw data}", ["label"]),
   entry("mytableofcontents", "\\mytableofcontents[depth=<1 to 3>]", "Print the table of contents: sections, appendices and the bibliography with their pages", "\\mytableofcontents[depth=2]", ["depth"], "mytableofcontents"),
+  entry("mysymbol", "\\mysymbol{<symbol>}{<meaning>}", "Write one line of a nomenclature: a symbol or abbreviation and its meaning, inside \\begin{mynomenclature}[title=, width=]", "\\mysymbol{DP}{degree of polymerisation}", [], "mysymbol{}{}"),
   entry("myreport", "\\myreport[<keys>]", "Write a report's title block; \\\\ in a value starts a new line", "\\myreport[title={Titration}, author={A. Author \\\\ B. Author}]", ["header", "title", "author", "conducted", "submitted", "institution"], "myreport[]"),
   entry("mythesis", "\\mythesis[<keys>]", "Write a thesis title block; \\\\ in a value starts a new line", "\\mythesis[title={Nitrogen fixation}, author={A. Author}, institution={University \\\\ Department}, place={Athens}]", ["title", "subtitle", "author", "email", "orcid", "degree", "supervisor", "institution", "place", "date"], "mythesis[]"),
   entry("mylineskip", "\\mylineskip", "Leave one blank line of the grid", "\\mylineskip", [], "mylineskip"),

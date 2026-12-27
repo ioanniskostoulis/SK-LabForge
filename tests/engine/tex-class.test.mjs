@@ -1049,3 +1049,111 @@ test("the class declares the lab units that table smart formatting writes", { ti
   const text = all.map(box => box.word).join(" ");
   for (const unit of ["mM", "kcal", "CFU", "U", "kbp", "rpm", "ppm", "ppb", "psi", "Å"]) assert.match(text, new RegExp(`(^|\\s|/)${unit}(\\s|/|$)`), unit);
 });
+
+test("a nomenclature lists each symbol beside its meaning, under its own heading, with the meanings lined up on the grid", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const { log, words: all } = buildText(String.raw`\documentclass[language=greek]{.labforge}
+\begin{document}
+\mysection{ΠΕΡΙΛΗΨΗ}
+Κείμενο.
+\begin{mynomenclature}
+  \mysymbol{DP}{βαθμός πολυμερισμού}
+  \mysymbol{FTFs}{φρουκτοζυλοτρανσφεράσες που μεταφέρουν μονάδες φρουκτόζης από τη σακχαρόζη σε έναν δέκτη, σε πολλές γραμμές του κειμένου}
+  \mysymbol{\ce{GF_{$\nu$}}}{φρουκτάνη}
+\end{mynomenclature}
+\mysection{ΕΙΣΑΓΩΓΗ}
+\begin{mynomenclature}[title=Symbols, width=3cm]
+  \mysymbol{x}{one}
+\end{mynomenclature}
+\begin{mynomenclature}[title={}]
+  \mysymbol{y}{two}
+\end{mynomenclature}
+\end{document}
+`);
+  assert.deepEqual(problems(log), []);
+  const at = word => all.find(box => box.word === word);
+  assert.ok(at("ΟΝΟΜΑΤΟΛΟΓΙΑ"), "the Greek heading, in the capitals of the section titles");
+  assert.equal(all.filter(box => box.word === "ΟΝΟΜΑΤΟΛΟΓΙΑ").length, 1, "title= changes the heading and title={} leaves it out");
+  assert.ok(at("Symbols"));
+  assert.ok(!all.some(box => /^I+\.$/.test(box.word) && Math.abs(box.top - at("ΟΝΟΜΑΤΟΛΟΓΙΑ").top) < 2), "the heading has no number");
+  const meanings = ["βαθμός", "φρουκτοζυλοτρανσφεράσες", "φρουκτάνη"].map(at);
+  for (const meaning of meanings) assert.ok(Math.abs(meaning.left - meanings[0].left) < 0.5, "the meanings start together");
+  assert.ok(meanings[0].left > Math.max(...["DP", "FTFs"].map(word => at(word).right)), "after the widest symbol");
+  const wrapped = all.filter(box => box.top > meanings[1].top + 2 && box.top < meanings[2].top - 2);
+  assert.ok(wrapped.length && wrapped.every(box => box.left >= meanings[0].left - 0.5), "a long meaning wraps under the meanings");
+  const step = at("FTFs").top - at("DP").top;
+  assert.ok(Math.abs((meanings[2].top - at("FTFs").top) / step - Math.round((meanings[2].top - at("FTFs").top) / step)) < 0.02, "the lines keep the grid");
+  assert.ok(Math.abs(at("one").left - at("x").left - 3 * 72 / 2.54) < 1, "width= sets where the meanings start");
+});
+
+test("starred headings, formulas and reactions have no number; reaction rows are numbered and referenced one by one", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const { log, words: all } = buildText(String.raw`\documentclass[language=english]{.labforge}
+\labforgesetup{number-depth=1}
+\begin{document}
+\mytableofcontents
+\mysection*{Abstractx}
+See \myref{rows}, \myref{rows[2]}, \myref{f} and \myref{one}.
+\mysubsection*{Partx}
+\mysection{Introx}
+\mysubsection{Aimx}
+\myformula[label=f]{a &= b \\ c &= d \nonumber \\ e &= f}
+\myformula*{g &= h \\ i &= j}
+\myreaction[label=one]{A + B -> C}
+\myreaction[label=rows]{\ce{D &-> E} \\ \ce{E &-> F} \\ &\Delta H = 5 \nonumber}
+\myreaction*{G -> H}
+\myreaction*{\ce{K &-> L} \\ \ce{L &-> M}}
+\myappendix*{Rawx}
+\myformula{x = y \label{own}}
+\end{document}
+`);
+  assert.deepEqual(problems(log).filter(line => /labforge/.test(line) && !/no starred form|in a row of/.test(line)), []);
+  assert.match(log, /\\myappendix has no starred form, so the \* is\s+(\(labforge\)\s+)?ignored/);
+  assert.match(log, /\\label in a row of \\myformula is ignored/);
+  const text = all.map(box => box.word).join(" ");
+  assert.match(text, /See Reactions R2 and R3, Reaction R3, Equations 1 and 2 and Reaction R1\./);
+  assert.doesNotMatch(text, /Abstractx \.|Partx \./, "starred headings are not in the contents");
+  assert.match(text, /I\. Introx/, "the first numbered section is I");
+  assert.match(text, /I\.I\. Aimx/);
+  const tags = all.filter(box => /^\((R?\d+)\)$/.test(box.word)).map(box => box.word);
+  assert.deepEqual(tags, ["(1)", "(2)", "(R1)", "(R2)", "(R3)", "(3)"], "unnumbered rows and starred blocks carry no tag");
+});
+
+test("header-align sets the other headings on the first line, halfway or on the last line of a wrapped heading, and the rows keep the grid", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");
+  const table = String.raw`\begin{labtable}{l[1.2] l l c}
+\tablehead{Enzymex organism longer heading text & Mutationx & Sitex & Sourcex}
+SacBx & Y429N & active & [1] \\
+\end{labtable}`;
+  const folder = temporaryFolder("labforge-header-");
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  mkdirSync(join(folder, "tables"));
+  writeFileSync(join(folder, "tables", "wrap.tex"), table);
+  writeFileSync(join(folder, "main.tex"), String.raw`\documentclass[language=english]{.labforge}
+\labforgesetup{header-align=bottom}
+\begin{document}
+\mytable[label=a, caption={Setup.}]{wrap}
+\mytable[label=b, caption={Top.}, header-align=top]{wrap}
+\mytable[label=c, caption={Middle.}, header-align=middle]{wrap}
+\end{document}
+`);
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 180_000 });
+  assert.equal(run.status, 0, run.stdout.slice(-1500));
+  assert.deepEqual(problems(readFileSync(join(folder, "main.log"), "utf8")), []);
+  const found = words(join(folder, "main.pdf"));
+  const tops = word => found.filter(box => box.word === word).map(box => box.top);
+  const [enzyme, mutation, sacb] = ["Enzymex", "Mutationx", "SacBx"].map(tops);
+  const line = sacb[0] - mutation[0];
+  assert.equal(enzyme.length, 3);
+  const offsets = mutation.map((top, index) => top - enzyme[index]);
+  const heights = sacb.map((top, index) => top - enzyme[index]);
+  assert.ok(heights.every(height => Math.abs(height - heights[0]) < 0.5), "every header is as many lines high, so the rows keep the grid");
+  const step = heights[0] / 2;   // a two-line header, then one row
+  assert.ok(Math.abs(offsets[0] - (line > 0 ? heights[0] - line : 0)) < 0.5, "bottom: on the last line");
+  assert.ok(Math.abs(offsets[1]) < 0.5, "top: on the first line");
+  assert.ok(Math.abs(offsets[2] - offsets[0] / 2) < 0.5, "middle: halfway");
+  assert.ok(offsets[0] > step / 2, "the heading wraps");
+});

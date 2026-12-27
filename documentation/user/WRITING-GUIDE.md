@@ -79,10 +79,10 @@ The mass was \qty{2.5}{\gram}, with $n = \num{12.5 \pm 0.3}$.
 
 \myreaction[label=neutral]{CH3COOH + NaOH -> CH3COONa + H2O}
 
-\myequation{\Delta G^\circ = -RT \ln K}
+\myformula*{\Delta G^\circ = -RT \ln K}
 ```
 
-`\myformula` is numbered, `\myequation` is not, and `\myreaction` takes a chemical formula numbered R1, R2 and so on. In `\myformula`, `&` aligns rows and `\\` ends one. Chemistry inside a sentence is `\ce{H2O}`.
+`\myformula` is numbered and `\myreaction` takes a chemical formula numbered R1, R2 and so on. In both, `&` aligns rows and `\\` ends one, and every row gets its own number; `\nonumber` at the end of a row leaves it without one. With a star, `\myformula*` and `\myreaction*`, nothing is numbered. A star on a heading works the same way: `\mysection*{Abstract}` has no number and is not in the table of contents. Chemistry inside a sentence is `\ce{H2O}`.
 
 ## Figures
 
@@ -159,6 +159,19 @@ References are numbered. For Harvard, add `bib-style=harvard` beside `bibliograp
 ## Table of contents
 
 Write `\mytableofcontents` after the title. It lists your sections, appendices and bibliography with their pages; `\mytableofcontents[depth=1]` lists sections only.
+
+## Nomenclature
+
+List your symbols and abbreviations before the introduction:
+
+```latex
+\begin{mynomenclature}
+    \mysymbol{DP}{degree of polymerisation}
+    \mysymbol{FOS}{fructooligosaccharides}
+\end{mynomenclature}
+```
+
+It prints its own heading, Nomenclature, and lines the meanings up after the widest symbol.
 
 ## Appendices
 

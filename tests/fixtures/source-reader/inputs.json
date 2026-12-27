@@ -36,7 +36,7 @@
  "\\mysecton | \\mysecton is not a LabForge command. Check the spelling or define it with \\newcommand.",
  "\\newcommand{\\myvec}[1]{\\mathbf{#1}}\n\\myvec{v} \\textbf{x}",
  "\\DeclareSIUnit{\\sampleunit}{su}\\qty{1}{\\sampleunit}",
- "\\documentclass[bibliography]{labforge}\\mysection{A}\\mysubsection{B}\\myfigure{a}\\myplot{b}\\mytable{c}\\myref{d}\\myformula{x}\\myequation{y}\\myreaction{z}\\mylineskip\\mytoday\\myreport\\mythesis\\mybibliography",
+ "\\documentclass[bibliography]{labforge}\\mysection{A}\\mysubsection{B}\\myfigure{a}\\myplot{b}\\mytable{c}\\myref{d}\\myformula{x}\\myformula*{y}\\myreaction{z}\\mylineskip\\mytoday\\myreport\\mythesis\\mybibliography",
  "every \\my command the class defines is known to the editor",
  "\\myfigure[captoin={Setup.}, width=0.5]{a}",
  "\\mytable[caption={A, b.}, spread=1.2, place=span]{t}",

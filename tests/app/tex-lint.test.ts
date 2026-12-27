@@ -79,7 +79,7 @@ test("only my… commands that do not exist are marked, and the report's own def
   assert.deepEqual(messages("\\mysecton{A}"), ["\\mysecton | \\mysecton is not a LabForge command. Check the spelling or define it with \\newcommand."]);
   assert.deepEqual(messages("\\newcommand{\\myvec}[1]{\\mathbf{#1}}\n\\myvec{v} \\textbf{x}"), []);
   assert.deepEqual(messages("\\DeclareSIUnit{\\sampleunit}{su}\\qty{1}{\\sampleunit}"), []);
-  assert.deepEqual(messages("\\documentclass[bibliography]{labforge}\\mysection{A}\\mysubsection{B}\\myfigure{a}\\myplot{b}\\mytable{c}\\myref{d}\\myformula{x}\\myequation{y}\\myreaction{z}\\mylineskip\\mytoday\\myreport\\mythesis\\mybibliography"), []);
+  assert.deepEqual(messages("\\documentclass[bibliography]{labforge}\\mysection{A}\\mysubsection{B}\\myfigure{a}\\myplot{b}\\mytable{c}\\myref{d}\\myformula{x}\\myformula*{y}\\myreaction*{z}\\mysection*{s}\\mylineskip\\mytoday\\myreport\\mythesis\\mybibliography"), []);
 });
 
 test("every \\my command the class defines is known to the editor", () => {

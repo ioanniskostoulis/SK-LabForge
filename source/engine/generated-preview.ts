@@ -29,9 +29,11 @@ export function previewClassOptions(mainTex: string): string {
   return (line?.[1] ?? "").split(",").map(option => option.trim()).filter(option => option && option !== "bibliography").join(", ");
 }
 
-const sizeKeys = /^(?:width|height)=(?:\d+\.?\d*|\.\d+)(?:cm|mm|in|pt|em)?(?:, ?(?:width|height)=(?:\d+\.?\d*|\.\d+)(?:cm|mm|in|pt|em)?)?$/;
-/** Width and height keys as given, or nothing when they are anything else. */
-export function previewKeys(keys = ""): string { return sizeKeys.test(keys.trim()) ? keys.trim() : ""; }
+const sizeKey = /^(?:width|height)=(?:\d+\.?\d*|\.\d+)(?:cm|mm|in|pt|em)?$/, headerKey = /^header-align=(?:top|middle|bottom)$/;
+/** The width, height and header-align keys of the include line, the others left out. */
+export function previewKeys(keys = ""): string {
+  return keys.split(",").map(key => key.trim()).filter(key => sizeKey.test(key) || headerKey.test(key)).join(", ");
+}
 
 /** The document that holds one generated block, set to the column width and cropped to it. */
 export function previewDocument(kind: "plot" | "table", options: string, keys = "", preamble = ""): string {

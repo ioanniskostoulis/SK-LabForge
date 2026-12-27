@@ -41,7 +41,7 @@ export const insertFamilies: readonly InsertFamily[] = [
     tool("mysection", "Section", icons.section), tool("mysubsection", "Subsection", icons.subsection), tool("mysubsubsection", "Subsubsection", icons.subsubsection), tool("myappendix", "Appendix", icons.appendix), tool("mytableofcontents", "Table of contents", icons.contents),
     tool("mylineskip", "Line skip", icons.lineskip), tool("mytoday", "Today's date", icons.today), tool("labforgesetup", "Setup options", icons.setup)] },
   { id: "insert-maths", label: "Maths", icon: icons.formula, tools: [
-    tool("myformula", "Formula", icons.formula), tool("myequation", "Equation", icons.equation), tool("myreaction", "Reaction", icons.reaction)] },
+    tool("myformula", "Formula", icons.formula), tool("myformula*", "Unnumbered formula", icons.equation), tool("myreaction", "Reaction", icons.reaction)] },
   { id: "insert-figures", label: "Figures", icon: icons.graphic, tools: [
     tool("myfigure", "Figure", icons.graphic), tool("myplot", "Plots", icons.plot), tool("mytable", "Tables", icons.table)] },
   { id: "insert-references", label: "References", icon: icons.reference, tools: [

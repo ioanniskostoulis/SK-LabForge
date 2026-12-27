@@ -41,6 +41,7 @@ export const settingRows: readonly SettingRow[] = [
   { key: "figure-caption-align", takes: "justify, center, left, right", initial: "caption-align", what: "Alignment of figure captions; overrides caption-align." },
   { key: "plot-caption-align", takes: "justify, center, left, right", initial: "caption-align", what: "Alignment of plot captions; overrides caption-align." },
   { key: "table-caption-align", takes: "justify, center, left, right", initial: "caption-align", what: "Alignment of table captions; overrides caption-align." },
+  { key: "header-align", takes: "top, middle, bottom", initial: "middle", what: "Where a table's other headings sit when one wraps onto more lines; header-align= on \\mytable changes one table." },
   { key: "caption-hyphenate", takes: "true, false", initial: "true", what: "Hyphenation inside captions; hyphenate= in a block's keys changes one caption." },
   { key: "caption-color", takes: "a colour name: black, blue", initial: "black", what: "Caption colour; ignored when caption-theme is on." },
   { key: "caption-theme", takes: "true, false", initial: "false", what: "Puts captions in the theme colour." },

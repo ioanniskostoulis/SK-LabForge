@@ -35,7 +35,7 @@ export function mathAtCursor(text: string, cursor: number): MathPreviewRange | n
   const start = Math.max(0, cursor - 8192), end = Math.min(text.length, cursor + 8192);
   const source = text.slice(start, end), masked = withoutComments(source), at = cursor - start;
   const ranges: MathPreviewRange[] = [];
-  for (const match of masked.matchAll(/\\(myformula|myequation)(?:\[[^\]\n]*\])?\s*\{/g)) {
+  for (const match of masked.matchAll(/\\myformula\*?(?:\[[^\]\n]*\])?\s*\{/g)) {
     const from = match.index + match[0].length, close = closingBrace(masked, from - 1), to = close < 0 ? at : close;
     if (from <= at && at <= to && to - from <= 4000) {
       let tex = masked.slice(from, to).trim();

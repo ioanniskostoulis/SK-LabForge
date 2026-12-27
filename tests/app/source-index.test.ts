@@ -115,3 +115,23 @@ test("a bare file name opens the file in its subfolder", async () => {
   assert.equal(existingFilePath("graphics/dup.png", files), null);
   assert.equal(existingFilePath("graphics/none.png", files), null);
 });
+
+test("reaction rows are numbered like formula rows, and starred formulas, reactions and headings have no number or label", () => {
+  const index = indexSource(String.raw`\documentclass[language=english]{.labforge}
+\begin{document}
+\mysection{One}
+\mysection*[label=sec:none]{Abstract}
+\myreaction[label=r:single]{A -> B}
+\myreaction[label=r:rows]{\ce{A &-> B} \\ \ce{B &-> C} \\ &\Delta H = 5 \nonumber}
+\myreaction*[label=r:none]{\ce{C &-> D} \\ \ce{D &-> E}}
+\myformula*[label=eq:none]{a &= b \\ c &= d}
+\myformula[label=eq:one]{x = y}
+\mysection{Two}
+\end{document}
+`);
+  assert.deepEqual(index.entries.map(entry => [entry.kind, entry.number]),
+    [["section", "1"], ["section", ""], ["reaction", "R1"], ["reaction", "R2–R3"], ["reaction", ""], ["formula", ""], ["formula", "(1)"], ["section", "2"]]);
+  assert.equal(index.labels.get("r:rows[2]")?.text, "Reaction (R3)");
+  assert.equal(index.labels.get("eq:one")?.text, "Equation (1)", "a starred formula does not count");
+  for (const label of ["sec:none", "r:none", "eq:none"]) assert.ok(!index.labels.has(label), label);
+});

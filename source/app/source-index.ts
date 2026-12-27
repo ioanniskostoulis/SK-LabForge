@@ -48,7 +48,7 @@ export interface SourceIndex {
 /** Standard headings count with the report's own: the class numbers both with the same counters. */
 const standardLevels: Record<string, number> = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 };
 const sectionLevels: Record<string, number> = { mysection: 1, myappendix: 1, mysubsection: 2, mysubsubsection: 3, ...standardLevels };
-const blockKinds: Record<string, BlockKind> = { myfigure: "figure", myplot: "plot", mytable: "table", myformula: "formula", myequation: "equation", myreaction: "reaction" };
+const blockKinds: Record<string, BlockKind> = { myfigure: "figure", myplot: "plot", mytable: "table", myformula: "formula", myreaction: "reaction" };
 const words = {
   greek: { figure: "Σχήμα", table: "Πίνακας", equation: "Σχέση", reaction: "Αντίδραση", section: "Ενότητα", appendix: "Παράρτημα" },
   english: { figure: "Figure", table: "Table", equation: "Equation", reaction: "Reaction", section: "Section", appendix: "Appendix" },
@@ -143,7 +143,7 @@ export function indexSource(source: string): SourceIndex {
   // In plain LaTeX \appendix letters the sections after it, or the chapters of a document that has them.
   const appendixFrom = readClassOptions(text) || /\\chapter\b/.test(text) ? -1 : text.search(/\\appendix\b/);
   const counts = { figure: 0, table: 0, equation: 0, reaction: 0 };
-  const commandPattern = /\\(mysection|mysubsection|mysubsubsection|myappendix|part|chapter|section|subsection|subsubsection|paragraph|myfigure|myplot|mytable|myformula|myequation|myreaction)\b(\*?)/g;
+  const commandPattern = /\\(mysection|mysubsection|mysubsubsection|myappendix|part|chapter|section|subsection|subsubsection|paragraph|myfigure|myplot|mytable|myformula|myreaction)\b(\*?)/g;
   for (let match; (match = commandPattern.exec(text));) {
     const command = match[1], star = match[2] === "*";
     let at = skipSpace(text, match.index + match[0].length);
@@ -169,7 +169,14 @@ export function indexSource(source: string): SourceIndex {
       }
     } else if (kind === "figure" || kind === "plot") { number = String(++counts.figure); reference = `${word.figure} ${number}`; }
     else if (kind === "table") { number = String(++counts.table); reference = `${word.table} ${number}`; }
-    else if (kind === "reaction") { number = `R${++counts.reaction}`; reference = `${word.reaction} (${number})`; }
+    else if (star) { /* \myformula* and \myreaction* have no numbers. */ }
+    else if (kind === "reaction") {
+      // A reaction with \\ numbers each row, as a formula does; without it, it is one \ce formula.
+      const first = counts.reaction + 1, rows = content.includes("\\\\") ? numberedRows(content) : 1;
+      counts.reaction += rows;
+      number = rows > 1 ? `R${first}–R${counts.reaction}` : `R${first}`;
+      reference = `${word.reaction} (${number})`;
+    }
     else if (kind === "formula") {
       const first = counts.equation + 1, rows = numberedRows(content);
       counts.equation += rows;
@@ -189,13 +196,17 @@ export function indexSource(source: string): SourceIndex {
     const prefix = defaultPrefix[kind];
     if (!entry.label && prefix && files[0]) entry.label = `${prefix}:${files[0].name.replace(/^.*\//, "").replace(/\.[^.]+$/, "")}`;
     entries.push(entry);
-    if (!entry.label) continue;
+    if (!entry.label || (star && kind !== "figure" && kind !== "plot" && kind !== "table")) continue;
     define(entry.label, { text: reference, entry, span: entry.labelSpan });
     if ((kind === "figure" || kind === "plot") && files.length > 1 && caption !== undefined)
       files.forEach((_, index) => define(`${entry.label}[${index + 1}]`, { text: `${reference}${String.fromCharCode(97 + index)}`, entry }));
     if (kind === "formula") {
       const rows = numberedRows(content), first = counts.equation - rows + 1;
       if (rows > 1) for (let row = 0; row < rows; row++) define(`${entry.label}[${row + 1}]`, { text: `${word.equation} (${first + row})`, entry });
+    }
+    if (kind === "reaction" && content.includes("\\\\")) {
+      const rows = numberedRows(content), first = counts.reaction - rows + 1;
+      if (rows > 1) for (let row = 0; row < rows; row++) define(`${entry.label}[${row + 1}]`, { text: `${word.reaction} (R${first + row})`, entry });
     }
   }
   for (const match of text.matchAll(/\\label\s*\{([^{}]+)\}/g)) {

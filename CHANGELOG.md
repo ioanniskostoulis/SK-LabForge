@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- When one heading of a table wraps onto more lines, the other headings sit halfway down it instead of on its first line. `header-align = top`, `middle` or `bottom` in `\labforgesetup` sets this for every table, and `header-align=` on `\mytable`, or Header alignment in the table generator, for one table. The rows below keep to the line grid.
+- Starred forms work as in LaTeX. `\mysection*`, `\mysubsection*` and `\mysubsubsection*` give a heading with no number, no label and no line in the table of contents. `\myformula*` and `\myreaction*` align their rows on `&` with no numbers.
+- `\myreaction` with rows split by `\\` numbers each row, R1, R2, as `\myformula` does, with `label=r` giving `r[1]`, `r[2]`; `\nonumber` leaves a row out. A reaction written before with a ΔH or conditions row now needs `\nonumber` on that row to keep one number.
+- `\myequation` is removed: write `\myformula*`. Insert › Maths offers Unnumbered formula in its place.
+- A star on a command that has no starred form (`\myfigure*`, `\myappendix*`) warns and is ignored, rather than being read as the content; a `\label` inside a formula or reaction row warns that `label=` names the rows.
+- The class has a nomenclature: `\begin{mynomenclature}` with one `\mysymbol{symbol}{meaning}` per line prints an unnumbered Nomenclature heading (Ονοματολογία in Greek) and the symbols with their meanings lined up after the widest one, on the line grid. `title=` changes or removes the heading and `width=` sets where the meanings start. A `main.tex` that defines its own `mynomenclature` or `\mysymbol` keeps them.
+
 ## 2.5.2
 
 - `place=span-top` puts a figure, plot or table at the top of the page it is written on when the text before it still fits there, else at the top of the next page; it never goes above a title.
