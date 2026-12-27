@@ -84,13 +84,11 @@ export function inspectorParts(state: InspectorState, handlers: InspectorHandler
   // While a build runs the same button cancels it: its label names what a click does next. A disabled button keeps its tip.
   const buildRows: RowPart[] = [
     { id: "build-actions", part: "buttons", buttons: [
-      { label: state.building ? "Cancel" : "Build PDF", icon: null, kind: "primary", disabled: !state.hasReport || state.previewOnly, busy: null, row: [2, 1], width: "full",
+      { label: state.building ? "Cancel" : "Build PDF", icon: null, kind: "primary", disabled: !state.hasReport || state.previewOnly, busy: null, row: [3, 1], width: "full",
         tip: state.previewOnly ? "Building needs the LabForge desktop app." : null,
         onClick: () => { if (state.building) handlers.cancelBuild(); else handlers.build(); } },
-      { label: "Open PDF", icon: null, kind: "button", disabled: !state.hasPdf, busy: null, row: [2, 2], width: "full", tip: state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.openPdf() },
-    ] },
-    { id: "pdf-reveal", part: "buttons", buttons: [
-      { label: `Show PDF in ${state.fileManager}`, icon: null, kind: "button", disabled: !state.hasPdf || state.previewOnly, busy: null, row: [1, 1], width: "full",
+      { label: "Open PDF", icon: null, kind: "button", disabled: !state.hasPdf, busy: null, row: [3, 2], width: "full", tip: state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.openPdf() },
+      { label: `Show in ${state.fileManager}`, icon: null, kind: "button", disabled: !state.hasPdf || state.previewOnly, busy: null, row: [3, 3], width: "full",
         tip: state.previewOnly ? `Showing files in ${state.fileManager} needs the LabForge desktop app.` : state.hasPdf ? null : "Build the PDF first.", onClick: () => handlers.revealPdf() },
     ] },
     { id: "builder", part: "dropdown", row: { label: "Builder", width: "fill", disabled: !state.hasReport },

@@ -135,8 +135,8 @@ export function generatorPaneHost(kind: GeneratorKind, app: GeneratorApp, redraw
       group("Size", [width, { kind: "number", key: "spread", label: "Row height", tip: `The line spread of the rows, such as ${numberText(1.2)}, where Auto follows the report.`, min: 0.5, max: 4, auto: "Auto" }]),
       group("Format", [text("align", "Alignment", "One letter per column, l, c or r, each with an optional width such as c[2]; Auto follows the data file.", "Auto"),
         check("header", "Header row", "The first row of the range is the table header."),
-        { kind: "select", key: "headerAlign", label: "Header alignment", tip: "Where the other headings sit when one wraps onto more lines: on its first line, halfway or on its last. Auto follows the report.",
-          choices: [["", "Auto"], ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]] },
+        { kind: "select", key: "headerAlign", label: "Header alignment", tip: "Where the other headings sit when one wraps. Auto follows the report.",
+          choices: [["", "Auto"], ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]], shape: { kind: "fixed" } },
         check("smart", "Smart formatting", "Writes formulas, units and symbols as TeX, such as H2O as \\ce{H2O}.")]),
     ];
     const data: GeneratorField[] = [sourceField];

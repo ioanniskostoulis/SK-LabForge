@@ -58,12 +58,12 @@ test("the Build button is Cancel while building, and cancels", () => {
 });
 
 test("a disabled button keeps its tip, which says why", () => {
-  assert.deepEqual(buttons(closed, "build-actions").map(button => [button.label, button.disabled, button.tip]),
+  assert.deepEqual(buttons(closed, "build-actions").slice(0, 2).map(button => [button.label, button.disabled, button.tip]),
     [["Build PDF", true, null], ["Open PDF", true, "Build the PDF first."]]);
   assert.equal(buttons({ ...open, previewOnly: true }, "build-actions")[0].tip, "Building needs the LabForge desktop app.");
-  assert.deepEqual(buttons(closed, "pdf-reveal").map(button => [button.label, button.disabled, button.tip]), [["Show PDF in Finder", true, "Build the PDF first."]]);
-  assert.deepEqual(buttons(open, "pdf-reveal").map(button => [button.disabled, button.tip]), [[false, null]]);
-  assert.equal(buttons({ ...open, previewOnly: true }, "pdf-reveal")[0].disabled, true);
+  assert.deepEqual(buttons(closed, "build-actions").slice(2).map(button => [button.label, button.disabled, button.tip]), [["Show in Finder", true, "Build the PDF first."]]);
+  assert.deepEqual(buttons(open, "build-actions").slice(2).map(button => [button.disabled, button.tip]), [[false, null]]);
+  assert.equal(buttons({ ...open, previewOnly: true }, "build-actions")[2].disabled, true);
   assert.deepEqual(buttons(closed, "file-actions").map(button => [button.label, button.disabled, button.tip]),
     [["New file", true, "Open a report first."], ["New folder", true, "Open a report first."], ["Add files…", true, "Open a report first."]]);
   assert.deepEqual(buttons(open, "file-actions").map(button => [button.disabled, button.tip]), [[false, null], [false, null], [false, "Copies files into the report."]]);
