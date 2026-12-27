@@ -925,6 +925,39 @@ ${table("D", "span-bottom")}
   }
 });
 
+test("a span-top block is set in the document's colour, not in the colour of the text where its page breaks", { timeout: 300_000 }, t => {
+  if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
+  if (spawnSync("pdftotext", ["-v"]).error || spawnSync("pdftoppm", ["-v"]).error) return t.skip("pdftotext and pdftoppm are not installed");
+  const folder = temporaryFolder("labforge-colour-");
+  cpSync("tests/tex", folder, { recursive: true });
+  cpSync("assets/framework/labforge.cls", join(folder, ".labforge.cls"));
+  writeFileSync(join(folder, "main.tex"), `${counted}\\begin{document}
+\\begin{multicols}{2}
+\\words{300}\\textcolor{red}{\\words{150}\\mytable[caption=BlockA., place=span-top]{constants.tex}\\words{400}}\\words{100}
+\\end{multicols}
+\\end{document}
+`);
+  const run = spawnSync("latexmk", ["-xelatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"], { cwd: folder, env, encoding: "utf8", timeout: 240_000 });
+  assert.equal(run.status, 0, run.stdout.slice(-1500));
+  const all = words(join(folder, "main.pdf"));
+  const block = all.find(box => box.word === "BlockA.");
+  const textTop = Math.min(...all.filter(box => box.page === block.page && /^w\d+$/.test(box.word)).map(box => box.top));
+  const red = number => number > 300 && number <= 850;
+  assert.ok(textNumbers(all.filter(box => box.page === block.page)).some(red), "the red text runs across the page the table is on");
+  // The page at 72 dpi, so a pixel is a point: no red above the text, where the table is.
+  spawnSync("pdftoppm", ["-r", "72", "-f", String(block.page), "-l", String(block.page), "-singlefile", "main.pdf", "page"], { cwd: folder });
+  const image = readFileSync(join(folder, "page.ppm"));
+  const header = /^P6\s+(\d+)\s+(\d+)\s+\d+\s/.exec(image.toString("latin1", 0, 40));
+  const [width, height, start] = [Number(header[1]), Number(header[2]), header[0].length];
+  let redInk = 0, ink = 0;
+  for (let y = 0; y < Math.min(height, Math.floor(textTop) - 2); y++) for (let x = 0; x < width; x++) {
+    const at = start + 3 * (y * width + x), [r, g, b] = [image[at], image[at + 1], image[at + 2]];
+    if (r > 150 && g < 100 && b < 100) redInk++; else if (r < 100 && g < 100 && b < 100) ink++;
+  }
+  assert.ok(ink > 500, "the table is drawn above the text");
+  assert.equal(redInk, 0, "the table is not red");
+});
+
 test("a span-top or span-bottom block still waiting when the columns end goes to the top or foot of that page or the next, and in one column they are top and bottom", { timeout: 300_000 }, t => {
   if (!installed) return t.skip("XeLaTeX and latexmk are not installed");
   if (spawnSync("pdftotext", ["-v"]).error) return t.skip("pdftotext is not installed");

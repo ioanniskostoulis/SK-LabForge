@@ -1351,7 +1351,13 @@
           \rightskip = \c_zero_skip
           \tex_parshape:D = 0 ~
           \everypar { }
-          #3
+          % The box goes onto a page later, in whatever colour the text has
+          % where that page breaks: it is set in the document's own colour,
+          % as LaTeX sets its floats.
+          \color@begingroup
+            \normalcolor
+            #3
+          \color@endgroup
         }
       \bool_gset_false:N \g_lf_aside_bool
       \clist_map_inline:nn { after_block, after_heading, heading_open, in_block }
