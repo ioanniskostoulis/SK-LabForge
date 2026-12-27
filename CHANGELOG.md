@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.5
+
+- On forge-shell 2.10.1. The bottom panel is now called the console (**View › Show console**).
+- **Settings › Terminal** is now **Settings › Console**, with options to show times, warnings and results in Messages; errors are always listed.
+- The inspector and the console slide in over the stage.
+- Double-clicking the word SETTINGS in the Settings window's title puts the window back at its default size and place.
+- The dots and arrows that show a selection's spaces and tabs stay in place on a wrapped line with indent guides.
+- The icons have tighter corners.
+- 2.5.4 had no installers; its changes are in this release.
+
 ## 2.5.4
 
 - The inspector's Outline lists the bibliography where `\mybibliography` (or `\printbibliography`) is written, with no number, as the PDF prints it: References (Βιβλιογραφία), or its `title=`. It is listed only when the `bibliography` option is on.
