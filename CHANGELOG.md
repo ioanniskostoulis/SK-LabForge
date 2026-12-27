@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.5.3
 
 - When one heading of a table wraps onto more lines, the other headings sit halfway down it instead of on its first line. `header-align = top`, `middle` or `bottom` in `\labforgesetup` sets this for every table, and `header-align=` on `\mytable`, or Header alignment in the table generator, for one table. The rows below keep to the line grid.
 - Starred forms work as in LaTeX. `\mysection*`, `\mysubsection*` and `\mysubsubsection*` give a heading with no number, no label and no line in the table of contents. `\myformula*` and `\myreaction*` align their rows on `&` with no numbers.
